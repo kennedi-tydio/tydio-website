@@ -208,3 +208,89 @@ describe('findAvailableCleaners with "Any day"', () => {
     expect(found).not.toContain('no-radius')
   })
 })
+
+describe('findAvailableCleaners with a recurring booking', () => {
+  const atlanta = { latitude: 33.75, longitude: -84.39 }
+  const cleaner = (id: string, availability: Record<string, { start: string; end: string }[]>) => ({
+    id,
+    active_for_booking: true,
+    cleaner_status: 'approved',
+    is_away: false,
+    rating: 5,
+    review_count: 1,
+    is_verified: true,
+    total_accepted_bookings: 0,
+    profile_photo_url: 'https://example.com/p.jpg',
+    bio: 'Hi',
+    stripe_onboarding_completed: true,
+    travel_radius_miles: 10,
+    services_provided: ['taskBased'],
+    ...atlanta,
+    availability,
+    time_off: [],
+  })
+  const morning = { start: '09:00', end: '12:00' }
+  const everyDay = Object.fromEntries(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((d) => [d, [morning]]))
+
+  const candidates = [
+    cleaner('mon-only', { mon: [morning] }),
+    cleaner('mon-thu', { mon: [morning], thu: [morning] }),
+    // Thursdays, but only afternoons: can't repeat a 9 AM start.
+    cleaner('thu-afternoon', { mon: [morning], thu: [{ start: '13:00', end: '17:00' }] }),
+    cleaner('every-day', everyDay),
+  ]
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function fakeAdmin(): any {
+    return {
+      from: (table: string) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const chain: any = {
+          select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          in: () => chain,
+          gte: () => chain,
+          lte: () => chain,
+          then: (resolve: (value: { data: unknown[] }) => void) =>
+            resolve({
+              data:
+                table === 'tidypro_profiles'
+                  ? candidates
+                  : table === 'push_subscriptions'
+                    ? candidates.map((c) => ({ profile_id: c.id }))
+                    : table === 'bookings'
+                      ? []
+                      : candidates.map((c) => ({ id: c.id, first_name: c.id, last_name: '' })),
+            }),
+        }
+        return chain
+      },
+    }
+  }
+
+  // 2026-11-30 is a Monday.
+  const ids = async (recurrence: string | null, time: string | null, endTime: string | null = null) =>
+    (await findAvailableCleaners({ ...atlanta, date: '2026-11-30', time, endTime, durationMinutes: 60, requiredServices: ['taskBased'], recurrence }, fakeAdmin()))
+      .map((c) => c.id)
+      .sort()
+
+  it('without a recurrence, only the first date counts', async () => {
+    expect(await ids(null, '09:00')).toEqual(['every-day', 'mon-only', 'mon-thu', 'thu-afternoon'])
+  })
+
+  it('leaves out Tidy Pros who don’t work every day it repeats', async () => {
+    expect(await ids('w1:1,4', '09:00')).toEqual(['every-day', 'mon-thu'])
+    expect(await ids('w2:1,4', '09:00')).toEqual(['every-day', 'mon-thu'])
+    expect(await ids('w1:1', '09:00')).toEqual(['every-day', 'mon-only', 'mon-thu', 'thu-afternoon'])
+  })
+
+  it('needs every day of the week for every few days', async () => {
+    expect(await ids('d2', '09:00')).toEqual(['every-day'])
+  })
+
+  it('with Anytime or a time window, needs one start that fits every day', async () => {
+    expect(await ids('w1:1,4', null)).toEqual(['every-day', 'mon-thu'])
+    expect(await ids('w1:1,4', '09:00', '11:00')).toEqual(['every-day', 'mon-thu'])
+  })
+})

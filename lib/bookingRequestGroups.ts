@@ -209,6 +209,9 @@ export async function getReplacementOptions(
     task_list: unknown
     // A booking's Standard / Deep Cleaning snapshot (lib/fullServiceBooking).
     full_service?: unknown
+    // The first visit of a recurring booking: whoever accepts takes every visit, so only
+    // Tidy Pros free on every day it repeats (lib/recurrence).
+    recurrence?: string | null
   },
   // A replacement chain prices each Tidy Pro on their own, charging or refunding the
   // difference (lib/replacementChain), so nobody is left out for costing more.
@@ -231,6 +234,7 @@ export async function getReplacementOptions(
         ...(fullService ? [requiredServiceForFullService(fullService.selection.type)] : []),
       ],
       customerId: booking.user_id ?? null,
+      recurrence: booking.recurrence ?? null,
     },
     admin
   )

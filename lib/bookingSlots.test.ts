@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  startTimesOnEveryWeekday,
   MAX_DATE_RANGE_DAYS,
   addDaysISO,
   datesInRange,
@@ -107,5 +108,14 @@ describe('normalizeScheduleRange', () => {
       time: null,
       endTime: null,
     })
+  })
+})
+
+describe('startTimesOnEveryWeekday', () => {
+  it('keeps only the starts that fit on every weekday', () => {
+    const availability = { mon: [{ start: '09:00', end: '12:00' }], thu: [{ start: '10:00', end: '13:00' }] }
+    expect(startTimesOnEveryWeekday(availability, [1, 4], 60)).toEqual(['10:00', '10:30', '11:00'])
+    expect(startTimesOnEveryWeekday(availability, [1, 4], 60, { start: '09:00', end: '10:00' })).toEqual(['10:00'])
+    expect(startTimesOnEveryWeekday(availability, [1, 2], 60)).toEqual([])
   })
 })

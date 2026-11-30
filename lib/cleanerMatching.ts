@@ -5,7 +5,8 @@ import { withPushStatus } from '@/lib/pushRequirement'
 import { blockedIdsFor } from '@/lib/userBlocks'
 import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
 import { isDateInTimeOff, overlapsTimeOff, parseTimeOff } from '@/lib/timeOff'
-import { datesInRange, hasStartInWindowOnSomeWeekday, openStartTimes, type Busy, type StartWindow } from '@/lib/bookingSlots'
+import { datesInRange, hasStartInWindowOnSomeWeekday, openStartTimes, startTimesOnEveryWeekday, type Busy, type StartWindow } from '@/lib/bookingSlots'
+import { isRecurrenceFrequency, recurrenceWeekdays } from '@/lib/recurrence'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -197,9 +198,16 @@ export async function findAvailableCleaners(
     // (lib/userBlocks), are left out, as are private Tidy Pros they can't see
     // (lib/privateTidyPros). Without one, private Tidy Pros are left out.
     customerId?: string | null
+    // A recurring booking from `date` (lib/recurrence). Only Tidy Pros whose weekly hours
+    // fit the same start time on every day it repeats are matched: one who works Mondays
+    // but not Thursdays isn't shown for a Monday & Thursday booking.
+    recurrence?: string | null
   },
   admin: AdminClient
 ): Promise<CleanerMatch[]> {
+  // The weekdays a recurring booking repeats on; only with one specific date.
+  const recurringWeekdays =
+    params.date && !params.endDate && isRecurrenceFrequency(params.recurrence) ? recurrenceWeekdays(params.recurrence, params.date) : null
   let query = admin
     .from('tidypro_profiles')
     .select('id, active_for_booking, cleaner_status, is_away, rating, review_count, is_verified, total_accepted_bookings, profile_photo_url, bio, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude, availability, time_off')
@@ -234,7 +242,7 @@ export async function findAvailableCleaners(
   // they like, then a day from that cleaner's calendar. With a time, it narrows further down.
   let available = nearby
   if ((params.date && params.endDate) || (params.time && params.endTime)) {
-    available = await filterByScheduleRange(nearby, params, admin)
+    available = await filterByScheduleRange(nearby, { ...params, recurringWeekdays }, admin)
   } else if (params.date) {
     const date = params.date
     const weekday = WEEKDAY_KEYS[new Date(`${date}T00:00:00`).getDay()]
@@ -246,9 +254,11 @@ export async function findAvailableCleaners(
       // With a time, only time off during the job counts; without one, only a whole day off.
       const timeOff = parseTimeOff(c.time_off)
       const off = params.time ? overlapsTimeOff(timeOff, date, params.time, params.durationMinutes) : isDateInTimeOff(timeOff, date)
+      const availability = (c.availability as WeeklyAvailability) ?? {}
       return (
         !off &&
-        hasAvailabilityBlock((c.availability as WeeklyAvailability) ?? {}, weekday, timeRange)
+        hasAvailabilityBlock(availability, weekday, timeRange) &&
+        fitsRecurringWeekdays(availability, recurringWeekdays, params.time, params.durationMinutes)
       )
     })
 
@@ -311,11 +321,29 @@ export async function findAvailableCleaners(
     .sort((a, b) => a.distanceMiles - b.distanceMiles)
 }
 
+// A recurring booking with an exact start (or "Anytime"): their weekly hours have to
+// fit the whole job at that start on every day it repeats (with "Anytime", some start
+// they can make every one of those days).
+function fitsRecurringWeekdays(availability: WeeklyAvailability, weekdays: number[] | null, time: string | null, durationMinutes: number): boolean {
+  if (!weekdays) return true
+  if (!time) return startTimesOnEveryWeekday(availability, weekdays, durationMinutes).length > 0
+  const timeRange = { start: time, end: minutesToTime(minutesSinceMidnight(time) + durationMinutes) }
+  return weekdays.every((w) => hasAvailabilityBlock(availability, WEEKDAY_KEYS[w], timeRange))
+}
+
 // A date range or time window: the cleaner needs at least one open start time in it,
 // by the same rules as the "Choose a time" calendar the customer picks from next.
 async function filterByScheduleRange<C extends { id: string; availability: unknown; time_off: unknown }>(
   cleaners: C[],
-  params: { date: string | null; endDate?: string | null; time: string | null; endTime?: string | null; durationMinutes: number },
+  params: {
+    date: string | null
+    endDate?: string | null
+    time: string | null
+    endTime?: string | null
+    durationMinutes: number
+    // A recurring booking's weekdays: the open start has to be one they can make on all of them.
+    recurringWeekdays?: number[] | null
+  },
   admin: AdminClient
 ): Promise<C[]> {
   const window: StartWindow | null = params.time ? { start: params.time, end: params.endTime ?? params.time } : null
@@ -348,16 +376,18 @@ async function filterByScheduleRange<C extends { id: string; availability: unkno
   return cleaners.filter((c) => {
     const availability = (c.availability as WeeklyAvailability) ?? {}
     const timeOff = parseTimeOff(c.time_off)
-    return dates.some(
-      (dateISO) =>
-        openStartTimes({
-          availability,
-          timeOff,
-          dateISO,
-          durationMinutes: params.durationMinutes,
-          bookings: busy.get(`${c.id} ${dateISO}`),
-          window,
-        }).length > 0
+    const repeatable = params.recurringWeekdays
+      ? new Set(startTimesOnEveryWeekday(availability, params.recurringWeekdays, params.durationMinutes, window))
+      : null
+    return dates.some((dateISO) =>
+      openStartTimes({
+        availability,
+        timeOff,
+        dateISO,
+        durationMinutes: params.durationMinutes,
+        bookings: busy.get(`${c.id} ${dateISO}`),
+        window,
+      }).some((t) => !repeatable || repeatable.has(t))
     )
   })
 }

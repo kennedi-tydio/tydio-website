@@ -6,6 +6,7 @@ import { userFacingError } from '@/lib/userFacingError'
 import { bookingBlockedByAccess } from '@/lib/accountSuspension'
 import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
 import { BLOCKED_BOOKING_MESSAGE } from '@/lib/userBlocks'
+import { includesDate, isRecurrenceFrequency } from '@/lib/recurrence'
 
 export async function confirmSelectionAction(
   draftId: string,
@@ -20,6 +21,18 @@ export async function confirmSelectionAction(
   const noAccess = await bookingBlockedByAccess(admin, session.profileId)
   if (noAccess) return { error: noAccess }
   if (isHiddenFromCustomer(cleanerId, session.profileId)) return { error: BLOCKED_BOOKING_MESSAGE }
+
+  // A recurring booking's first visit has to be on a day it repeats on.
+  const { data: draft } = await admin
+    .from('booking_drafts')
+    .select('recurrence_frequency')
+    .eq('id', draftId)
+    .eq('customer_user_id', session.profileId)
+    .maybeSingle()
+  const recurrence = draft?.recurrence_frequency
+  if (isRecurrenceFrequency(recurrence) && !includesDate(recurrence, date)) {
+    return { error: 'Your recurring booking doesn’t repeat on that day. Pick one of its days, or change how it repeats on Plan your booking.' }
+  }
 
   const { error } = await admin
     .from('booking_drafts')

@@ -64,6 +64,9 @@ export interface BookingToPlace {
   extraCleanerIds?: string[]
   // Set when this is one visit of a recurring booking (see lib/recurringBookings).
   recurringBookingId?: string | null
+  // The first visit of a recurring booking (lib/recurrence): Tidy Pros asked alongside it
+  // have to be free on every day it repeats, as they were when offered.
+  recurrence?: string | null
   // Stops a retried run charging the card twice for the same visit.
   idempotencyKey?: string
   stripeMetadata?: Record<string, string>
@@ -201,6 +204,7 @@ export async function placeBooking(
       // With Standard / Deep Cleaning, only Tidy Pros whose own price for it is no
       // more than this one's. Whoever accepts is paid the same as this Tidy Pro would be.
       full_service: fullServiceSnapshot,
+      recurrence: input.recurrence ?? null,
     })
     const selectionError = validateExtraCleanerSelection(extraCleanerIds, input.tidyProId, options.map((o) => o.id))
     if (selectionError) return { error: selectionError }

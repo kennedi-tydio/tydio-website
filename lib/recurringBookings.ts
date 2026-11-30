@@ -119,6 +119,9 @@ export async function startRecurringSeries(
   await (first?.request_group_id ? linked.eq('request_group_id', first.request_group_id) : linked.eq('id', input.firstBookingId))
 }
 
+// At most this many visits of one series are booked per run (a daily series needs ~8).
+const MAX_VISITS_PER_RUN = 14
+
 // Books every visit that's come due. Each series' next date is moved on before its visit
 // is booked, and only by the run that moved it, so overlapping runs never book (or
 // charge for) the same visit twice. A visit that can't be booked is skipped, and the
@@ -134,62 +137,81 @@ export async function bookDueRecurringVisits(admin: Admin, now: Date = new Date(
     .eq('status', 'active')
     .lte('next_date', horizon)
 
-  for (const series of (due ?? []) as RecurringSeries[]) {
-    if (!isRecurrenceFrequency(series.frequency)) continue
-    const timeZone = isValidTimeZone(series.time_zone) ? series.time_zone : DEFAULT_BOOKING_TIME_ZONE
-    if (!isVisitDue(series.next_date, todayInZone(timeZone, now))) continue
-
-    const visitDate = series.next_date
-    const { data: claimed } = await admin
-      .from('recurring_bookings')
-      .update({ next_date: nextVisitDate(visitDate, series.frequency), updated_at: now.toISOString() })
-      .eq('id', series.id)
-      .eq('status', 'active')
-      .eq('next_date', visitDate)
-      .select('id')
-    if (!claimed || claimed.length === 0) continue
-
-    // Canceled ahead of time by the customer or the Tidy Pro: not booked, and the date is
-    // dropped from the list now that it's been passed over.
-    const skipped = series.skipped_dates ?? []
-    if (skipped.includes(visitDate)) {
-      await admin
+  for (const row of (due ?? []) as RecurringSeries[]) {
+    if (!isRecurrenceFrequency(row.frequency)) continue
+    const timeZone = isValidTimeZone(row.time_zone) ? row.time_zone : DEFAULT_BOOKING_TIME_ZONE
+    // A series that repeats every few days can have several visits inside the lead
+    // window, so keep going until its next date isn't due (bounded, in case).
+    let series = row
+    for (let n = 0; n < MAX_VISITS_PER_RUN; n++) {
+      if (!isVisitDue(series.next_date, todayInZone(timeZone, now))) break
+      const visitDate = series.next_date
+      const nextDate = nextVisitDate(visitDate, series.frequency)
+      const { data: claimed } = await admin
         .from('recurring_bookings')
-        .update({ skipped_dates: skipped.filter((d) => d !== visitDate) })
+        .update({ next_date: nextDate, updated_at: now.toISOString() })
         .eq('id', series.id)
-      result.skipped += 1
-      continue
-    }
-
-    // Too late to be accepted (the job didn't run in time): skipped without a charge.
-    if (hasAcceptanceWindowClosed(visitDate, series.scheduled_time, now, timeZone)) {
-      result.skipped += 1
-      continue
-    }
-
-    const accepted = series.tidy_pro_accepted_at != null && series.tidy_pro_id != null
-    const outcome = await bookVisit(admin, series, visitDate, timeZone, accepted)
-    await admin
-      .from('recurring_bookings')
-      .update({ last_error: 'error' in outcome ? outcome.error : null, updated_at: new Date().toISOString() })
-      .eq('id', series.id)
-
-    if ('error' in outcome) {
-      result.failed += 1
-      const payload = outcome.tidyProUnavailable
-        ? notifyRecurringVisitCancelledByTidyPro(outcome.tidyProUnavailable, visitDate)
-        : notifyRecurringVisitFailed(visitDate, outcome.error)
-      await notifyCustomer(admin, series.user_id, payload).catch(() => {})
-    } else {
-      result.booked += 1
-      const payload = accepted
-        ? notifyRecurringVisitBooked(outcome.tidyProName, visitDate, outcome.bookingId)
-        : notifyRecurringVisitRequested(outcome.tidyProName, visitDate, outcome.bookingId)
-      await notifyCustomer(admin, series.user_id, payload).catch(() => {})
+        .eq('status', 'active')
+        .eq('next_date', visitDate)
+        .select('id')
+      if (!claimed || claimed.length === 0) break
+      series = { ...series, next_date: nextDate }
+      await bookClaimedVisit(admin, series, visitDate, timeZone, now, result)
+      // The skipped list may have changed.
+      series = { ...series, skipped_dates: (series.skipped_dates ?? []).filter((d) => d !== visitDate) }
     }
   }
 
   return result
+}
+
+// One visit whose date this run claimed: skipped, booked, or failed with the customer told.
+async function bookClaimedVisit(
+  admin: Admin,
+  series: RecurringSeries,
+  visitDate: string,
+  timeZone: string,
+  now: Date,
+  result: { booked: number; failed: number; skipped: number }
+): Promise<void> {
+  // Canceled ahead of time by the customer or the Tidy Pro: not booked, and the date is
+  // dropped from the list now that it's been passed over.
+  const skipped = series.skipped_dates ?? []
+  if (skipped.includes(visitDate)) {
+    await admin
+      .from('recurring_bookings')
+      .update({ skipped_dates: skipped.filter((d) => d !== visitDate) })
+      .eq('id', series.id)
+    result.skipped += 1
+    return
+  }
+
+  // Too late to be accepted (the job didn't run in time): skipped without a charge.
+  if (hasAcceptanceWindowClosed(visitDate, series.scheduled_time, now, timeZone)) {
+    result.skipped += 1
+    return
+  }
+
+  const accepted = series.tidy_pro_accepted_at != null && series.tidy_pro_id != null
+  const outcome = await bookVisit(admin, series, visitDate, timeZone, accepted)
+  await admin
+    .from('recurring_bookings')
+    .update({ last_error: 'error' in outcome ? outcome.error : null, updated_at: new Date().toISOString() })
+    .eq('id', series.id)
+
+  if ('error' in outcome) {
+    result.failed += 1
+    const payload = outcome.tidyProUnavailable
+      ? notifyRecurringVisitCancelledByTidyPro(outcome.tidyProUnavailable, visitDate)
+      : notifyRecurringVisitFailed(visitDate, outcome.error)
+    await notifyCustomer(admin, series.user_id, payload).catch(() => {})
+  } else {
+    result.booked += 1
+    const payload = accepted
+      ? notifyRecurringVisitBooked(outcome.tidyProName, visitDate, outcome.bookingId)
+      : notifyRecurringVisitRequested(outcome.tidyProName, visitDate, outcome.bookingId)
+    await notifyCustomer(admin, series.user_id, payload).catch(() => {})
+  }
 }
 
 // Accepted: the visit goes on the Tidy Pro's schedule unpaid, charged 3 days before. If
@@ -333,6 +355,8 @@ export async function newTidyProOptions(admin: Admin, series: RecurringSeries): 
       durationMinutes,
       requiredServices: [...requiredServicesForTasks(tasks), ...(fullService ? [requiredServiceForFullService(fullService.type)] : [])],
       customerId: series.user_id,
+      // Whoever takes over takes every visit: only Tidy Pros free on all its days.
+      recurrence: series.frequency,
     },
     admin
   )

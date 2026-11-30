@@ -1,6 +1,6 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { DEFAULT_BOOKING_TIME_ZONE, isLateCancellation, isValidTimeZone, shiftDateISO, todayInZone } from '@/lib/bookingTime'
-import { isRecurrenceFrequency, nextVisitDate, recurrenceIntervalDays, type RecurrenceFrequency } from '@/lib/recurrence'
+import { isRecurrenceFrequency, nextVisitDate, type RecurrenceFrequency } from '@/lib/recurrence'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -50,8 +50,10 @@ export function unbookedOccurrenceDates(
 // its rhythm). Pure, for testing.
 export function isUnbookedOccurrence(frequency: RecurrenceFrequency, nextDate: string, date: string): boolean {
   if (date < nextDate) return false
-  const days = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${nextDate}T00:00:00Z`)) / 86_400_000)
-  return days % recurrenceIntervalDays(frequency) === 0
+  let step = nextDate
+  // Bounded: a few years of daily visits at most.
+  for (let i = 0; i < 2000 && step < date; i++) step = nextVisitDate(step, frequency)
+  return step === date
 }
 
 // `tidyProId` limits booked visits to that Tidy Pro's (for their own list).

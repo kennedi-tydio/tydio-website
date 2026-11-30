@@ -114,6 +114,24 @@ export function hasStartInWindowOnSomeWeekday(
   return WEEKDAYS.some((w) => startTimesInBlocks({ blocks: availability[w] ?? [], durationMinutes, window }).length > 0)
 }
 
+// Start times their weekly hours allow on every one of these weekdays (0 = Sunday): the
+// times a recurring booking can repeat at. Bookings and time off on later dates aren't
+// checked; a visit they can't make is skipped when it's booked (lib/recurringBookings).
+export function startTimesOnEveryWeekday(
+  availability: WeeklyAvailability,
+  weekdays: number[],
+  durationMinutes: number,
+  window?: StartWindow | null
+): string[] {
+  let common: string[] | null = null
+  for (const w of new Set(weekdays)) {
+    const times = startTimesInBlocks({ blocks: availability[WEEKDAYS[w]] ?? [], durationMinutes, window })
+    common = common == null ? times : common.filter((t) => times.includes(t))
+    if (common.length === 0) return []
+  }
+  return common ?? []
+}
+
 export interface ScheduleRange {
   date: string | null
   endDate: string | null

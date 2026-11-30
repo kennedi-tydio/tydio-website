@@ -716,7 +716,7 @@ export interface Database {
           supplies_provided: boolean
           gift_code: string | null
           selected_payment_method_id: string | null
-          recurrence_frequency: 'weekly' | 'biweekly' | 'every_4_weeks' | null
+          recurrence_frequency: string | null
           created_at: string
           updated_at: string
           full_service: Json | null
@@ -739,7 +739,7 @@ export interface Database {
           supplies_provided?: boolean
           gift_code?: string | null
           selected_payment_method_id?: string | null
-          recurrence_frequency?: 'weekly' | 'biweekly' | 'every_4_weeks' | null
+          recurrence_frequency?: string | null
           created_at?: string
           updated_at?: string
           full_service?: Json | null
@@ -754,7 +754,7 @@ export interface Database {
           tidy_pro_id: string | null
           tidy_pro_name: string | null
           tidy_pro_photo_url: string | null
-          frequency: 'weekly' | 'biweekly' | 'every_4_weeks'
+          frequency: string
           start_date: string
           next_date: string
           scheduled_time: string
@@ -780,7 +780,7 @@ export interface Database {
           tidy_pro_id?: string | null
           tidy_pro_name?: string | null
           tidy_pro_photo_url?: string | null
-          frequency: 'weekly' | 'biweekly' | 'every_4_weeks'
+          frequency: string
           start_date: string
           next_date: string
           scheduled_time: string

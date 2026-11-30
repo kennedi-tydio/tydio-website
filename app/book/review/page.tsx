@@ -220,6 +220,7 @@ export default async function ReviewPage() {
     estimated_duration_minutes: breakdown.total_task_minutes,
     task_list: tasks,
     full_service: fullService && fullServiceQuote && fullServiceDuration ? buildSnapshot(fullService, fullServiceQuote, fullServiceDuration) : null,
+    recurrence: draft.recurrence_frequency,
   })
 
   const cleanerName = [tidyProIdentity?.first_name, tidyProIdentity?.last_name].filter(Boolean).join(' ') || 'your Tidy Pro'

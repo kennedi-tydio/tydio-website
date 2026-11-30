@@ -18,7 +18,7 @@ import { normalizeScheduleRange } from '@/lib/bookingSlots'
 import { serviceTimeZone } from '@/lib/serviceTimeZone'
 import { DEFAULT_BOOKING_TIME_ZONE } from '@/lib/bookingTime'
 import type { TidyTask } from '@/app/dashboard/types'
-import { isRecurrenceFrequency, type RecurrenceFrequency } from '@/lib/recurrence'
+import { fitRecurrenceToDate, isRecurrenceFrequency, type RecurrenceFrequency } from '@/lib/recurrence'
 import { hasQuoteTasks } from '@/lib/taskQuotes'
 import { bookingBlockedByAccess } from '@/lib/accountSuspension'
 
@@ -34,7 +34,7 @@ export interface Schedule {
   time: string | null // "HH:MM", null = Anytime
   // The latest start time of a time window, after `time`. null = exactly `time` (or Anytime).
   endTime: string | null
-  // Repeat on the same weekday and time. Only for a specific date (not Any day or a range).
+  // How it repeats (lib/recurrence), at the same time. Only for a specific date (not Any day or a range).
   recurrence?: RecurrenceFrequency | null
 }
 
@@ -74,7 +74,8 @@ export async function saveSchedule(draftId: string, input: Schedule): Promise<vo
       scheduled_time: schedule.time,
       scheduled_end_time: schedule.endTime,
       any_day_selected: schedule.date == null,
-      recurrence_frequency: schedule.date && !schedule.endDate && isRecurrenceFrequency(schedule.recurrence) ? schedule.recurrence : null,
+      recurrence_frequency:
+        schedule.date && !schedule.endDate && isRecurrenceFrequency(schedule.recurrence) ? fitRecurrenceToDate(schedule.recurrence, schedule.date) : null,
       ...(placeChanged ? { entry_instructions: null } : {}),
     })
     .eq('id', draftId)
@@ -188,6 +189,8 @@ export async function searchAvailableCleaners(
       durationMinutes,
       requiredServices,
       customerId: session.profileId,
+      // Only Tidy Pros free on every day it repeats.
+      recurrence: schedule.date && !schedule.endDate ? schedule.recurrence : null,
     },
     admin
   )

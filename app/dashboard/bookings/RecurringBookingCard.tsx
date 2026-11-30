@@ -3,13 +3,12 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
-import { recurrenceLabel, type RecurrenceFrequency } from '@/lib/recurrence'
+import { recurrenceScheduleLabel, type RecurrenceFrequency } from '@/lib/recurrence'
 import { cancelRecurringBookingAction, cancelRecurringOccurrencesAction } from './recurring/actions'
 import RecurringCancelSheet, { type OccurrenceOption } from '@/app/components/RecurringCancelSheet'
 import { CUSTOMER_CANCEL_REASONS } from '@/lib/cancellationReasons'
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec']
-const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 
 export type RecurringRow = {
   id: string
@@ -23,12 +22,6 @@ export type RecurringRow = {
   lastError: string | null
   // Upcoming visits, booked or not yet, to cancel one of (lib/recurringOccurrences).
   occurrences: OccurrenceOption[]
-}
-
-function formatTime(hhmm: string): string {
-  const [h, m] = hhmm.split(':').map(Number)
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`
 }
 
 function IconRepeat() {
@@ -46,8 +39,6 @@ export default function RecurringBookingCard({ series }: { series: RecurringRow 
   const router = useRouter()
   const [cancelling, setCancelling] = useState(false)
 
-  const next = new Date(`${series.nextDate}T00:00:00`)
-  const weekday = WEEKDAYS[next.getDay()]
   // The next date to be booked, past any the customer canceled ahead of time.
   const nextUnbooked = series.occurrences.find((o) => !o.booked)?.date ?? series.nextDate
   const nextDay = new Date(`${nextUnbooked}T00:00:00`)
@@ -57,7 +48,7 @@ export default function RecurringBookingCard({ series }: { series: RecurringRow 
     <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-4">
       <p className="flex items-center gap-1.5 text-xs font-semibold mb-2" style={{ color: 'var(--color-brand)' }}>
         <IconRepeat />
-        {recurrenceLabel(series.frequency)} · {weekday} at {formatTime(series.time)}
+        {recurrenceScheduleLabel(series.frequency, series.nextDate, series.time)}
       </p>
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full overflow-hidden bg-slate-200 flex-shrink-0">

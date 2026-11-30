@@ -99,6 +99,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 - [x] Apply `supabase/migrations/100_travel_radius_25.sql` (raises the `travel_radius_miles` check to 1–25). Tidy Pros saving a travel distance over 20 miles fail without it
 - [x] Apply `supabase/migrations/101_pricing_quote_details.sql` (`pricing_quotes.details`: the full booking on each abandoned cart). Without it no new abandoned carts are recorded
 - [x] Apply `supabase/migrations/102_message_photos.sql` (`booking_messages.photo_path` and the private `message-photos` bucket: photos in messages). Both message thread pages fail without it
+- [x] Apply `supabase/migrations/103_flexible_recurrence.sql` (CHECKs on `booking_drafts.recurrence_frequency` and `recurring_bookings.frequency` accept the new `w<N>:<days>` / `d<N>` rules). Saving a flexible recurring booking fails without it
 - [ ] Masked calling: in the Twilio console, make sure `TWILIO_PHONE_NUMBER` has Voice enabled and set its **Voice → A call comes in** webhook to `https://<domain>/api/webhooks/twilio/voice` (HTTP POST). Calls need `NEXT_PUBLIC_SITE_URL` set, since Twilio calls back on it and signs requests with it
 
 ## Deploy on Vercel

@@ -404,7 +404,7 @@ export default function ReviewRequestView({
                 <p className="text-xs font-semibold mt-1" style={{ color: 'var(--color-brand)' }}>
                   Repeats {recurrenceScheduleLabel(recurrence, date, time).replace(/^Every/, 'every')}
                 </p>
-                <p className="text-xs text-slate-500 mt-0.5">Each visit after this one is on the same day and time.</p>
+                <p className="text-xs text-slate-500 mt-0.5">Each visit after this one is at the same time.</p>
               </>
             )}
           </div>

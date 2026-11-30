@@ -474,11 +474,11 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'recurring',
         question: 'Can I book a recurring cleaning?',
-        keywords: 'repeat weekly biweekly monthly every week regular subscription charged payment failed declined card on hold reschedule',
+        keywords: 'repeat daily every day weekly biweekly monthly every week days of the week regular subscription charged payment failed declined card on hold reschedule',
         answer: [
           {
             type: 'p',
-            text: 'Yes. When you schedule, choose how often you’d like it to repeat: every week, every 2 weeks, or every 4 weeks.',
+            text: 'Yes. When you schedule, turn on Recurring booking and choose how it repeats: on the days of the week you pick (like Monday and Thursday) every week, every 2 weeks, or up to every 8 weeks, or every day, every 2 days, or up to every 6 days. Every visit is at the same time.',
           },
           {
             type: 'list',
@@ -973,7 +973,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'A request marked Recurring repeats every week, 2 weeks, or 4 weeks. Accepting it means you’ll take every visit, and each one is added to your schedule a week ahead. Can’t make one? Open it and tap Cancel this visit. To stop the whole thing, tap Cancel all recurring visits. Adding time off on a visit’s date cancels that visit too, and the customer is told.',
+            text: 'A request marked Recurring repeats on the schedule the customer chose, shown on the request: certain days of the week every few weeks, or every few days. Accepting it means you’ll take every visit, and each one is added to your schedule a week ahead. Can’t make one? Open it and tap Cancel this visit. To stop the whole thing, tap Cancel all recurring visits. Adding time off on a visit’s date cancels that visit too, and the customer is told.',
           },
           {
             type: 'p',

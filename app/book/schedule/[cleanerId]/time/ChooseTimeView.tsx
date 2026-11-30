@@ -6,7 +6,8 @@ import { confirmSelectionAction } from './actions'
 import { minutesSinceMidnight, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import LoadingScreen from '@/app/components/LoadingSpinner'
 import { isDateInTimeOff, type TimeOffRange } from '@/lib/timeOff'
-import { openStartTimes, type StartWindow } from '@/lib/bookingSlots'
+import { openStartTimes, startTimesOnEveryWeekday, type StartWindow } from '@/lib/bookingSlots'
+import { includesDate, isRecurrenceFrequency, recurrenceWeekdays } from '@/lib/recurrence'
 import { useLocalClock } from '@/app/components/useLocalClock'
 import { MIN_BOOKING_LEAD_MINUTES } from '@/lib/bookingTime'
 
@@ -53,6 +54,9 @@ export type TimePickerProps = {
   // dates and start times inside them are offered.
   dateRange: { start: string; end: string } | null
   timeWindow: StartWindow | null
+  // A recurring booking (lib/recurrence, already fitted to its first date): only dates it
+  // repeats on, and start times the Tidy Pro's weekly hours allow on every one of its days.
+  recurrence?: string | null
   title?: string
   intro?: string
   confirmLabel?: string
@@ -93,6 +97,7 @@ function ChooseTimeForm({
   initialTime,
   dateRange,
   timeWindow,
+  recurrence = null,
   title = 'Choose a time',
   intro,
   confirmLabel = 'Confirm time',
@@ -101,8 +106,11 @@ function ChooseTimeForm({
   const router = useRouter()
 
   const computeSlots = useMemo(() => {
+    const rule = recurrence && initialDate && isRecurrenceFrequency(recurrence) ? recurrence : null
+    const repeatable = rule && initialDate ? new Set(startTimesOnEveryWeekday(availability, recurrenceWeekdays(rule, initialDate), durationMinutes, timeWindow)) : null
     return (dateISO: string): string[] => {
       if (dateRange && (dateISO < dateRange.start || dateISO > dateRange.end)) return []
+      if (rule && !includesDate(rule, dateISO)) return []
       if (isDateInTimeOff(timeOff, dateISO)) return []
       // Part-day time off blocks slots the same way an existing booking does.
       return openStartTimes({
@@ -118,9 +126,9 @@ function ChooseTimeForm({
         // starting earlier than that isn't enough notice for a Tidy Pro.
         earliestStart: dateISO === todayISO ? nowMinutes + MIN_BOOKING_LEAD_MINUTES : 0,
         window: timeWindow,
-      })
+      }).filter((t) => !repeatable || repeatable.has(t))
     }
-  }, [availability, timeOff, busyByDate, durationMinutes, todayISO, nowMinutes, dateRange, timeWindow])
+  }, [availability, timeOff, busyByDate, durationMinutes, todayISO, nowMinutes, dateRange, timeWindow, recurrence, initialDate])
 
   const dateStatus = useMemo(() => {
     return (dateISO: string): DateStatus => {

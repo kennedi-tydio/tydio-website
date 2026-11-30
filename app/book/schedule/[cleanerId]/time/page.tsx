@@ -41,7 +41,7 @@ export default async function ChooseTimePage({
 
   const { data: draft, error: draftError } = await admin
     .from('booking_drafts')
-    .select('id, task_list, full_service, scheduled_location, scheduled_date, scheduled_end_date, scheduled_time, scheduled_end_time')
+    .select('id, task_list, full_service, scheduled_location, scheduled_date, scheduled_end_date, scheduled_time, scheduled_end_time, recurrence_frequency')
     .eq('customer_user_id', session.profileId)
     .order('updated_at', { ascending: false })
     .limit(1)
@@ -120,6 +120,7 @@ export default async function ChooseTimePage({
       initialTime={draft.scheduled_time}
       dateRange={rangeStart && rangeEnd ? { start: rangeStart, end: rangeEnd } : null}
       timeWindow={windowStart && windowEnd ? { start: windowStart, end: windowEnd } : null}
+      recurrence={draft.recurrence_frequency}
     />
   )
 }

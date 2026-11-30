@@ -26,7 +26,7 @@ export default async function ChooseOtherTidyProsPage() {
 
   const { data: draft, error } = await admin
     .from('booking_drafts')
-    .select('id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id')
+    .select('id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, recurrence_frequency')
     .eq('customer_user_id', session.profileId)
     .order('updated_at', { ascending: false })
     .limit(1)
@@ -66,6 +66,7 @@ export default async function ChooseOtherTidyProsPage() {
     estimated_duration_minutes: durationMinutes,
     task_list: tasks,
     full_service: fullServiceSnapshot,
+    recurrence: draft.recurrence_frequency,
   })
 
   return (

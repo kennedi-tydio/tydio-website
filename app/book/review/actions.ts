@@ -284,6 +284,7 @@ export async function confirmBookingAction(
     suppliesProvided: draft.supplies_provided,
     paymentMethodId,
     extraCleanerIds,
+    recurrence: draft.recurrence_frequency,
     stripeMetadata: { draft_id: draftId },
     // Only this first visit: a recurring series' later visits are full price.
     promoCode: draft.gift_code,

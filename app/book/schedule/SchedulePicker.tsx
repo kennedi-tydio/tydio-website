@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import RecurringBookingOption from './RecurringBookingOption'
-import type { RecurrenceFrequency } from '@/lib/recurrence'
+import { fitRecurrenceToDate, type RecurrenceFrequency } from '@/lib/recurrence'
 import Link from 'next/link'
 import { saveSchedule, searchAvailableCleaners, type CleanerSearchResult, type ScheduledLocation, type Schedule } from './actions'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -284,6 +284,8 @@ function SchedulePickerForm({
   const [recurrence, setRecurrence] = useState<RecurrenceFrequency | null>(initialSchedule.recurrence ?? null)
   // Recurring needs one specific date to repeat from.
   const canRecur = date != null && endDate == null
+  // On the date picked: a week rule always includes its weekday.
+  const recurrenceForDate = date != null && endDate == null && recurrence ? fitRecurrenceToDate(recurrence, date) : null
   const [timeMode, setTimeMode] = useState<TimeMode>(initialSchedule.endTime ? 'window' : 'exact')
   const [timePickerError, setTimePickerError] = useState<string | null>(null)
   const [locationError, setLocationError] = useState<string | null>(null)
@@ -320,7 +322,7 @@ function SchedulePickerForm({
     endDate,
     time,
     endTime,
-    canRecur ? recurrence : null,
+    recurrenceForDate,
   ])
   const [resultsKey, setResultsKey] = useState(searchKey)
   if (resultsKey !== searchKey) {
@@ -489,7 +491,7 @@ function SchedulePickerForm({
       return
     }
 
-    const schedule: Schedule = { location: loc, date, endDate, time, endTime, recurrence: canRecur ? recurrence : null }
+    const schedule: Schedule = { location: loc, date, endDate, time, endTime, recurrence: recurrenceForDate }
     const keyAtSearch = searchKey
     setSearching(true)
     try {
@@ -615,7 +617,7 @@ function SchedulePickerForm({
             )}
           </div>
 
-          {canRecur && <RecurringBookingOption value={recurrence} onChange={setRecurrence} />}
+          {canRecur && date && <RecurringBookingOption date={date} value={recurrenceForDate} onChange={setRecurrence} />}
 
           {/* Time */}
           <div className="rounded-2xl bg-slate-50 px-4 py-3.5">
