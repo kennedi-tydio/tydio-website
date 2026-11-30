@@ -126,7 +126,7 @@ export default function UpcomingBookingDetailView({
       addressLabel={addressLabel}
       addressSubline={addressLine}
       tasks={tasks}
-      suppliesNote={suppliesProvided ? "You'll provide the cleaning supplies" : 'Cleaning supplies will be provided'}
+      suppliesProvided={suppliesProvided}
       pets={pets}
       notes={notes}
       orderLines={orderLines}

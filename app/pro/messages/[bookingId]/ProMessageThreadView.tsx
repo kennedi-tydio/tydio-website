@@ -189,7 +189,7 @@ function BookingDetails({
           {task.overlapAnswer === 'different_room' && <span className="text-xs text-slate-400"> (a different room from the cleaning)</span>}
         </p>
       ))}
-      <SuppliesNotice provided={suppliesProvided} className="mt-1" />
+      <SuppliesNotice viewer="pro" provided={suppliesProvided} className="mt-1" />
       <PetTaskDetails tasks={tasks} photoUrls={photoUrls} className="mt-3" />
 
       {pets && (

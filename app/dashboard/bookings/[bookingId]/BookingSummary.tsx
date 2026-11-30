@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import type { BookingTaskRow } from './CurrentBookingView'
 import BookingFeesRow from '@/app/components/BookingFeesRow'
+import SuppliesNotice from '@/app/components/SuppliesNotice'
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -74,7 +75,8 @@ export default function BookingSummary({
   addressLabel,
   addressSubline,
   tasks,
-  suppliesNote,
+  suppliesProvided,
+  suppliesPast = false,
   pets,
   notes,
   orderLines,
@@ -91,7 +93,9 @@ export default function BookingSummary({
   addressLabel: string | null
   addressSubline: string | null
   tasks: BookingTaskRow[]
-  suppliesNote: string
+  // The customer is bringing the cleaning supplies.
+  suppliesProvided: boolean
+  suppliesPast?: boolean
   pets: string | null
   notes: string | null
   orderLines: OrderLine[]
@@ -155,7 +159,7 @@ export default function BookingSummary({
             </div>
           ))}
         </div>
-        <p className="text-xs text-slate-700 mb-5">{suppliesNote}</p>
+        <SuppliesNotice viewer="customer" provided={suppliesProvided} past={suppliesPast} className="mb-5" />
 
         {(pets || notes) && (
           <div className="border-t border-slate-200 pt-5 mb-5">

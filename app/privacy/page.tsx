@@ -6,7 +6,7 @@ import Footer from '../components/Footer'
 
 export const metadata: Metadata = { title: 'Privacy Policy — Tydio' }
 
-const EFFECTIVE_DATE = 'November 26, 2026'
+const EFFECTIVE_DATE = 'November 29, 2026'
 const CONTACT_EMAIL = 'kennedicoats@tydioapp.com'
 
 const sections = [
@@ -78,7 +78,7 @@ const providers: { name: string; purpose: string; data: string; href: string }[]
   {
     name: 'Brevo',
     purpose: 'Sending account and booking emails, and marketing emails to people who opt in',
-    data: 'Name, email address, account type (customer or Tidy Pro), email content, and whether you are subscribed to marketing emails. Brevo may also record whether an email was delivered and opened, and whether links in it were clicked',
+    data: 'Name, email address, ZIP code, account type (customer or Tidy Pro), email content, and whether you are subscribed to marketing emails. Brevo may also record whether an email was delivered and opened, and whether links in it were clicked',
     href: 'https://www.brevo.com/legal/privacypolicy/',
   },
   {
@@ -372,7 +372,8 @@ export default function PrivacyPolicyPage() {
               <p>
                 <strong>Marketing emails.</strong> If you tick the optional box when you sign up, or later choose to sign up
                 for emails from the link in your waitlist confirmation email, we add your name, email
-                address, and account type to our marketing list with Brevo and send you occasional emails about Tydio news,
+                address, ZIP code, and account type to our marketing list with Brevo (your ZIP code lets us send you news
+                about your area) and send you occasional emails about Tydio news,
                 tips, and offers. You can unsubscribe at any time using the link at the bottom of any marketing email; this
                 does not affect account or booking emails. If you delete your account, we remove you from the marketing list.
               </p>

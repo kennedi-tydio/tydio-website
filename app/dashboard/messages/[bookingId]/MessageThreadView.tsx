@@ -11,6 +11,7 @@ import ReportTidyProSheet from '@/app/dashboard/bookings/[bookingId]/ReportTidyP
 import TaskAdditionRecordCard, { TaskAdditionOutcomeBubble, type TaskAdditionRecordView } from '@/app/components/TaskAdditionRecordCard'
 import UpdatedBookingRequestCard from '@/app/components/UpdatedBookingRequestCard'
 import { CUSTOMER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
+import SuppliesNotice from '@/app/components/SuppliesNotice'
 
 export type ChatMessage = {
   id: string
@@ -138,9 +139,7 @@ function BookingDetails({
           {bookedTaskName(task)}
         </p>
       ))}
-      <p className="text-xs text-slate-400">
-        {suppliesProvided ? "You'll provide the cleaning supplies" : 'Cleaning supplies will be provided'}
-      </p>
+      <SuppliesNotice viewer="customer" provided={suppliesProvided} className="mt-1" />
     </>
   )
 }

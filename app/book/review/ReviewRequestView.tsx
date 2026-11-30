@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -269,7 +269,9 @@ export default function ReviewRequestView({
   }, [initialEntryInstructions])
   const [suppliesProvided, setSuppliesProvided] = useState(initialSupplies)
   const [giftCode, setGiftCode] = useState(initialGiftCode)
-  const [applyingGiftCode, setApplyingGiftCode] = useState(false)
+  // Both stay on until the refreshed page (with or without the promo) is showing.
+  const [applyingGiftCode, startApplyingGiftCode] = useTransition()
+  const [removingPromo, startRemovingPromo] = useTransition()
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoShake, setPromoShake] = useState(false)
   // Tracks the last code that's actually saved on the draft, so an
@@ -307,29 +309,29 @@ export default function ReviewRequestView({
     void updateDraftDetailsAction(draftId, { suppliesProvided: checked })
   }
 
-  async function handleApplyGiftCode() {
-    setApplyingGiftCode(true)
+  function handleApplyGiftCode() {
     setPromoError(null)
-    const result = await applyPromoCodeAction(draftId, giftCode)
-    setApplyingGiftCode(false)
-    if ('error' in result) {
-      setPromoError(result.error)
-      setPromoShake(true)
-      setTimeout(() => setPromoShake(false), 400)
-      return
-    }
-    committedGiftCodeRef.current = giftCode
-    router.refresh()
+    startApplyingGiftCode(async () => {
+      const result = await applyPromoCodeAction(draftId, giftCode)
+      if ('error' in result) {
+        setPromoError(result.error)
+        setPromoShake(true)
+        setTimeout(() => setPromoShake(false), 400)
+        return
+      }
+      committedGiftCodeRef.current = giftCode
+      router.refresh()
+    })
   }
 
-  async function handleRemovePromo() {
-    setApplyingGiftCode(true)
-    await removePromoCodeAction(draftId)
-    setApplyingGiftCode(false)
-    committedGiftCodeRef.current = ''
-    setGiftCode('')
-    setPromoError(null)
-    router.refresh()
+  function handleRemovePromo() {
+    startRemovingPromo(async () => {
+      await removePromoCodeAction(draftId)
+      committedGiftCodeRef.current = ''
+      setGiftCode('')
+      setPromoError(null)
+      router.refresh()
+    })
   }
 
   // If the user leaves this page with an unapplied/invalid promo code still
@@ -666,10 +668,10 @@ export default function ReviewRequestView({
                     <button
                       type="button"
                       onClick={handleRemovePromo}
-                      disabled={applyingGiftCode}
+                      disabled={applyingGiftCode || removingPromo}
                       className="text-xs font-bold tracking-wide text-slate-400 disabled:opacity-50"
                     >
-                      {applyingGiftCode ? 'REMOVING…' : 'REMOVE'}
+                      {removingPromo ? 'REMOVING…' : 'REMOVE'}
                     </button>
                   </div>
                   {promoProblem && <p role="alert" className="text-xs text-red-600 mt-1.5">{promoProblem}</p>}

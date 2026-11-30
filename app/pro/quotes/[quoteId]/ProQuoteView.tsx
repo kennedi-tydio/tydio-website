@@ -268,7 +268,7 @@ export default function ProQuoteView(props: Props) {
             <p className="text-sm text-slate-500 whitespace-pre-line break-words">{props.notes}</p>
           </div>
         )}
-        <SuppliesNotice provided={props.suppliesProvided} className="mb-5" />
+        <SuppliesNotice viewer="pro" provided={props.suppliesProvided} className="mb-5" />
 
         {editable && (
           <div className="mb-5">

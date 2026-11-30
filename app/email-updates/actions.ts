@@ -19,7 +19,7 @@ export async function optInToEmailsAction(formData: FormData): Promise<void> {
     .update({ marketing_opt_in_at: new Date().toISOString() })
     .eq('id', profileId)
     .is('marketing_opt_in_at', null)
-    .select('email, first_name, last_name, role')
+    .select('email, first_name, last_name, zip_code, role')
     .maybeSingle()
 
   // Already opted in (or the account is gone): nothing more to do.
@@ -28,6 +28,7 @@ export async function optInToEmailsAction(formData: FormData): Promise<void> {
       email: profile.email,
       firstName: profile.first_name ?? '',
       lastName: profile.last_name ?? '',
+      zipCode: profile.zip_code,
       role: profile.role as 'USER' | 'TIDYPRO' | 'ADMIN',
     }).catch((err) => console.error('[Tydio] Adding Brevo marketing contact failed:', err))
   }

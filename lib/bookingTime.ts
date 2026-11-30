@@ -89,6 +89,10 @@ export function scheduleForViewer<D extends string | null, T extends string | nu
 // accepted by 9am is canceled at 9am.
 export const ACCEPTANCE_CUTOFF_MINUTES = 60
 
+// How soon a customer can book a same-day start: times sooner than this aren't offered.
+// Longer than the acceptance cutoff so a Tidy Pro has time to see and accept the request.
+export const MIN_BOOKING_LEAD_MINUTES = 90
+
 export function hasAcceptanceWindowClosed(
   date: string | null,
   time: string | null,

@@ -11,13 +11,14 @@ import { BulkAccountActions, RowAccountActions, RowSelectCheckbox, SelectAllAcco
 import { UserNote } from './UserNote'
 import { FavoriteStar } from './FavoriteStar'
 import { zipLocation } from '@/lib/zipLocation'
-import { prosNearZip, type ProLocation, type ProNearby } from '@/lib/prosNearZip'
+import { customersNearPro, prosNearZip, type CustomerNearby, type CustomerPoint, type ProLocation, type ProNearby } from '@/lib/prosNearZip'
+import { zipCoordinatesFor } from '@/lib/zipCoordinates'
 import { isSamePhone } from '@/lib/smsPhone'
 import { IconLeaf } from '@/app/components/IconLeaf'
 import { IconMoon } from '@/app/components/IconMoon'
 import { onboardingStatusLabel, remainingOnboardingActions } from '@/lib/onboardingProgress'
 import { loadRatesFor, resolveRates, unpricedFullServices, type FullServiceRates } from '@/lib/fullServiceRates'
-import { WEEKDAY_KEYS, formatCompactTime, isAvailableForBooking, type WeeklyAvailability } from '@/lib/cleanerMatching'
+import { MAX_TRAVEL_RADIUS_MILES, WEEKDAY_KEYS, formatCompactTime, isAvailableForBooking, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import Link from 'next/link'
 import { NO_BOOKING_STATS, loadUserBookingStats } from '@/lib/adminUserBookingStats'
 import { ACCEPTANCE_RATE_THRESHOLD, NO_ACCEPTANCE_STATS, formatAcceptanceRate, getAcceptanceStats, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
@@ -152,6 +153,68 @@ function ProsNearby({ zip, nearby }: { zip: string | null; nearby: ProNearby[] |
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+// Every customer (not suspended or banned) placed at their ZIP's center, for the
+// "customers nearby" list under each Tidy Pro. Their signup ZIP, else their saved
+// address's, the same as the customer rows. Paged because PostgREST caps a
+// response at 1,000 rows.
+async function customerPoints(admin: ReturnType<typeof createAdminClient>): Promise<CustomerPoint[]> {
+  const customers: { id: string; name: string; zip: string | null }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin
+      .from('profiles')
+      .select('id, first_name, last_name, zip_code')
+      .eq('role', 'USER')
+      .is('suspended_at', null)
+      .is('banned_at', null)
+      .order('id')
+      .range(from, from + 999)
+    if (error) throw new Error(`Failed to load customer locations: ${error.message}`)
+    for (const c of data) customers.push({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Customer', zip: c.zip_code })
+    if (data.length < 1000) break
+  }
+  const missingZip = customers.filter((c) => !zipCoordinatesFor(c.zip)).map((c) => c.id)
+  const savedZip = new Map<string, string>()
+  for (let i = 0; i < missingZip.length; i += 200) {
+    const { data, error } = await admin
+      .from('user_addresses')
+      .select('user_id, zip_code')
+      .in('user_id', missingZip.slice(i, i + 200))
+      .order('is_default', { ascending: false })
+      .order('created_at', { ascending: true })
+    if (error) throw new Error(`Failed to load customer addresses: ${error.message}`)
+    for (const a of data) if (a.zip_code && !savedZip.has(a.user_id)) savedZip.set(a.user_id, a.zip_code)
+  }
+  return customers.flatMap((c) => {
+    const point = zipCoordinatesFor(c.zip) ?? zipCoordinatesFor(savedZip.get(c.id))
+    return point ? [{ id: c.id, name: c.name, ...point }] : []
+  })
+}
+
+// Under a Tidy Pro's name: how many customers live within their travel radius,
+// with the closest 3. Shown for every Tidy Pro, bookable or not. `note` says when
+// the location or radius is a stand-in (ZIP instead of address, radius not set).
+function CustomersNearby({ nearby, note }: { nearby: CustomerNearby[] | null; note: string | null }) {
+  const base = 'mt-1 text-[11px] font-semibold whitespace-nowrap'
+  if (!nearby) return <div className={`${base} text-slate-400`}>No address or ZIP · can&apos;t check customers</div>
+  return (
+    <div className="mt-1">
+      <div className={`${base} ${nearby.length ? 'text-green-700' : 'text-red-600'}`}>
+        {nearby.length ? '✓' : '✗'} {nearby.length.toLocaleString()} {nearby.length === 1 ? 'customer' : 'customers'} in area
+      </div>
+      {note && <div className="text-[11px] text-slate-400 whitespace-nowrap">{note}</div>}
+      {nearby.length > 0 && (
+        <ul className="mt-0.5 space-y-0.5">
+          {nearby.slice(0, 3).map((c) => (
+            <li key={c.id} className="text-[11px] text-slate-500 whitespace-nowrap">
+              {c.name} · {c.distanceMiles.toFixed(1)} mi away
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -316,6 +379,8 @@ export default async function UsersPage({
   for (const a of savedAddresses ?? []) if (!addressByUserId.has(a.user_id)) addressByUserId.set(a.user_id, a)
   // For the "Tidy Pros nearby" list: every bookable Tidy Pro's location and radius.
   const proLocations = customerIds.length ? await bookableTidyProLocations(admin) : []
+  // For the "customers in area" list: every customer's ZIP location.
+  const customerLocations = cleanerIds.length ? await customerPoints(admin) : []
 
   const { data: backgroundChecks } = cleanerIds.length
     ? await admin
@@ -607,6 +672,27 @@ export default async function UsersPage({
                         {proProfile?.is_away && <IconMoon size={14} title="Away — not taking bookings" />}
                         {proProfile?.uses_organic_products && <IconLeaf size={14} title="Uses organic cleaning products" />}
                       </span>
+                      {user.role === 'TIDYPRO' && (() => {
+                        // Their saved address's location, else their ZIP's center;
+                        // their radius, else the most they could choose.
+                        const exact = proProfile?.latitude != null && proProfile?.longitude != null
+                          ? { latitude: proProfile.latitude, longitude: proProfile.longitude }
+                          : null
+                        const proZip = proProfile?.zip_code || user.zip_code || null
+                        const point = exact ?? zipCoordinatesFor(proZip)
+                        if (!point) return <CustomersNearby nearby={null} note={null} />
+                        const radius = proProfile?.travel_radius_miles ?? null
+                        const notes = [
+                          !exact && `from ZIP ${proZip}`,
+                          radius == null ? `radius not set · using ${MAX_TRAVEL_RADIUS_MILES} mi` : `within ${radius} mi`,
+                        ].filter(Boolean)
+                        return (
+                          <CustomersNearby
+                            nearby={customersNearPro({ id: user.id, ...point, radiusMiles: radius ?? MAX_TRAVEL_RADIUS_MILES }, customerLocations)}
+                            note={notes.join(' · ')}
+                          />
+                        )
+                      })()}
                       {user.role === 'USER' && (() => {
                         // Their signup ZIP, else their saved address's.
                         const zip = user.zip_code || saved?.zip_code || null

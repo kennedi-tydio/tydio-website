@@ -43,6 +43,7 @@ import { UNPAID_HOLD_MESSAGE } from '@/lib/recurringPayments'
 import { CLEANER_CANCEL_REASONS, parseCancellation, type Cancellation } from '@/lib/cancellationReasons'
 import { parseDecline, type Decline } from '@/lib/declineReasons'
 import { bookingBlockedBySuspension } from '@/lib/accountSuspension'
+import { emailAdminBookingAccepted, emailAdminBookingDeclined } from '@/lib/bookingUpdateAdminEmail'
 import { checkAcceptanceRate } from '@/lib/acceptanceRate'
 import { acceptTaskAddition, declineTaskAddition } from '@/lib/bookingTaskAdditions'
 import { pendingAmendment } from '@/lib/legal/agreementAmendments'
@@ -135,6 +136,7 @@ export async function acceptBookingRequestAction(bookingId: string): Promise<{ s
 
   const { data: proProfile } = await admin.from('profiles').select('first_name').eq('id', session.profileId).maybeSingle()
   await notifyCustomer(admin, booking.user_id, notifyBookingAccepted(proProfile?.first_name ?? 'Your Tidy Pro', bookingId))
+  await emailAdminBookingAccepted(admin, bookingId).catch((err) => console.error('Accepted booking admin email failed', bookingId, err))
 
   revalidatePath(`/pro/messages/${bookingId}`)
   revalidatePath('/pro/messages')
@@ -405,6 +407,7 @@ export async function declineBookingRequestAction(bookingId: string, decline: De
   if (unsigned) return { error: unsigned }
   const result = await declineRequestForTidyPro(admin, { bookingId, tidyProId: session.profileId, reason: chosen })
   if ('error' in result) return result
+  await emailAdminBookingDeclined(admin, bookingId, chosen).catch((err) => console.error('Declined request admin email failed', bookingId, err))
   await checkAcceptanceRate(admin, session.profileId)
 
   revalidatePath(`/pro/messages/${bookingId}`)

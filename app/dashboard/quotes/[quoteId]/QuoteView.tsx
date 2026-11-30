@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import type { TidyTask } from '@/app/dashboard/types'
@@ -80,6 +80,8 @@ export default function QuoteView(props: Props) {
   const { quoteId, status, bookingId, tasks, pricing, cleanerName, selectedCard } = props
   const router = useRouter()
   const [busy, setBusy] = useState<'pay' | 'decline' | null>(null)
+  // Stays on until the refreshed quote (without the promo) is showing.
+  const [removingPromo, startRemovingPromo] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [paymentFailed, setPaymentFailed] = useState(false)
   const [promoFailed, setPromoFailed] = useState(false)
@@ -118,11 +120,13 @@ export default function QuoteView(props: Props) {
     router.refresh()
   }
 
-  async function handleRemovePromo() {
-    setError(null)
-    setPromoFailed(false)
-    await removeQuotePromoAction(quoteId)
-    router.refresh()
+  function handleRemovePromo() {
+    startRemovingPromo(async () => {
+      await removeQuotePromoAction(quoteId)
+      setError(null)
+      setPromoFailed(false)
+      router.refresh()
+    })
   }
 
   const heading =
@@ -278,8 +282,13 @@ export default function QuoteView(props: Props) {
               {pricing.promoProblem && (
                 <div className="px-4 py-3 border-b border-slate-100">
                   <p role="alert" className="text-xs text-red-600">{pricing.promoProblem}</p>
-                  <button type="button" onClick={handleRemovePromo} className="text-xs font-semibold text-slate-500 mt-1">
-                    Remove promo code
+                  <button
+                    type="button"
+                    onClick={handleRemovePromo}
+                    disabled={removingPromo}
+                    className="text-xs font-semibold text-slate-500 mt-1 disabled:opacity-50"
+                  >
+                    {removingPromo ? 'Removing…' : 'Remove promo code'}
                   </button>
                 </div>
               )}
@@ -313,8 +322,13 @@ export default function QuoteView(props: Props) {
                 <p>{error}</p>
                 {paymentFailed && <p className="mt-1 text-slate-600">Add a new card or choose another one. You haven&apos;t been charged.</p>}
                 {promoFailed && (
-                  <button type="button" onClick={handleRemovePromo} className="mt-1 font-semibold text-slate-700">
-                    Remove promo code
+                  <button
+                    type="button"
+                    onClick={handleRemovePromo}
+                    disabled={removingPromo}
+                    className="mt-1 font-semibold text-slate-700 disabled:opacity-50"
+                  >
+                    {removingPromo ? 'Removing…' : 'Remove promo code'}
                   </button>
                 )}
               </div>

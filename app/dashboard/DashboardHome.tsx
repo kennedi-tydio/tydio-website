@@ -395,12 +395,23 @@ export default function DashboardHome({
         )}
 
         {/* Location header */}
-        <button className="flex items-center gap-1 mb-7">
-          <span className="text-sm font-semibold text-slate-900">{firstName}&apos;s Home</span>
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round">
-            <path d="M3 5l4 4 4-4"/>
-          </svg>
-        </button>
+        <p className="text-sm font-semibold text-slate-900 mb-7">{firstName}&apos;s Home</p>
+
+        {/* Prices up front, before a booking is started. */}
+        {bookingAccessStatus === 'booking_allowed' && (
+          <Link
+            href="/dashboard/tidy-pros"
+            className="flex items-center justify-between gap-3 rounded-2xl bg-brand px-4 py-3.5 mb-8"
+          >
+            <span>
+              <span className="block text-base font-semibold text-white">Browse Tidy Pros</span>
+              <span className="block text-xs text-white/90 mt-0.5">See Tidy Pros near you and their prices</span>
+            </span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </Link>
+        )}
 
         {/* ── Bookings ── */}
         <h2 className="text-2xl font-bold text-slate-900 mb-3">Bookings</h2>

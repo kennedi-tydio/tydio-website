@@ -14,7 +14,7 @@ import TimeSelect from '@/app/components/form/TimeSelect'
 import LoadingScreen from '@/app/components/LoadingSpinner'
 import { VerifiedCheck } from '@/app/components/VerifiedCheck'
 import { useLocalClock } from '@/app/components/useLocalClock'
-import { ACCEPTANCE_CUTOFF_MINUTES } from '@/lib/bookingTime'
+import { MIN_BOOKING_LEAD_MINUTES } from '@/lib/bookingTime'
 import { MAX_DATE_RANGE_DAYS, addDaysISO } from '@/lib/bookingSlots'
 
 type Address = SavedAddress
@@ -55,8 +55,8 @@ function toHHMM(totalMinutes: number): string {
 
 // `date` of null means "Any day" — nothing specific to validate. A specific
 // date in the past is always invalid; today alone is only invalid once the
-// latest start time asked for (if any) is less than an hour away, since it
-// would be auto-canceled. A date range starting today still has later days.
+// latest start time asked for (if any) is less than 1½ hours away. A date range
+// starting today still has later days.
 function validateDateTime(
   date: string | null,
   endDate: string | null,
@@ -69,10 +69,10 @@ function validateDateTime(
   if (!date) return null
   if (date < todayISO) return 'That date has already passed. Please choose a current or future date.'
   const latestStart = endTime ?? time
-  if (date === todayISO && !endDate && latestStart && toMinutes(latestStart) < nowMinutes + ACCEPTANCE_CUTOFF_MINUTES) {
+  if (date === todayISO && !endDate && latestStart && toMinutes(latestStart) < nowMinutes + MIN_BOOKING_LEAD_MINUTES) {
     return endTime
-      ? 'That time window is less than an hour away. Please choose a later window or another day.'
-      : 'Please choose a time at least an hour from now.'
+      ? 'That time window is less than 1½ hours away. Please choose a later window or another day.'
+      : 'Please choose a time at least 1½ hours from now.'
   }
   return null
 }
@@ -305,6 +305,11 @@ function SchedulePickerForm({
   const timeLabel = time
     ? endTime ? `Starts ${formatTimeLabel(time)} – ${formatTimeLabel(endTime)}` : formatTimeLabel(time)
     : 'Anytime'
+  // A single day of today only offers start times at least 1½ hours away.
+  const minStartMinutes = date === todayISO && !endDate ? nowMinutes + MIN_BOOKING_LEAD_MINUTES : undefined
+  // The time the picker shows before one is chosen: the earliest one on offer today, else 8:30 AM.
+  const earliestSlot = minStartMinutes != null ? Math.ceil(minStartMinutes / 30) * 30 : null
+  const defaultTime = earliestSlot != null && earliestSlot <= 23 * 60 + 30 ? toHHMM(earliestSlot) : '08:30'
   const dateTimeError = validateDateTime(date, endDate, time, endTime, todayISO, nowMinutes)
 
   // Results only describe the exact values that were searched. Once the
@@ -446,16 +451,18 @@ function SchedulePickerForm({
       return
     }
     const lastSlot = 23 * 60 + 30
-    const start = time && toMinutes(time) < lastSlot ? time : '09:00'
-    setTime(start)
-    setEndTime(toHHMM(Math.min(toMinutes(start) + 240, lastSlot)))
+    let start = time && toMinutes(time) < lastSlot ? toMinutes(time) : 9 * 60
+    // Today, the window can't open before the earliest time still on offer.
+    if (minStartMinutes != null) start = Math.min(Math.max(start, Math.ceil(minStartMinutes / 30) * 30), lastSlot)
+    setTime(toHHMM(start))
+    setEndTime(toHHMM(Math.min(start + 240, lastSlot)))
   }
 
   // Commits immediately on pick, same as the date calendar — no separate
   // "Confirm" step, so the field's label updates the moment a time is chosen.
   function handleSelectTime(t: string) {
-    if (date === todayISO && toMinutes(t) < nowMinutes + ACCEPTANCE_CUTOFF_MINUTES) {
-      setTimePickerError('Please choose a time at least an hour from now.')
+    if (minStartMinutes != null && toMinutes(t) < minStartMinutes) {
+      setTimePickerError('Please choose a time at least 1½ hours from now.')
       return
     }
     setTimePickerError(null)
@@ -636,20 +643,21 @@ function SchedulePickerForm({
                 />
                 {timeMode === 'exact' ? (
                   <TimeSelect
-                    value={time ?? '08:30'}
+                    value={time ?? defaultTime}
                     onChange={handleSelectTime}
                     ariaLabel="Select time"
+                    minMinutes={minStartMinutes}
                   />
                 ) : (
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-slate-500">Your Tidy Pro will start at some point in this window.</p>
                     <div>
                       <p className="text-xs font-medium text-slate-700 mb-1.5">Earliest start</p>
-                      <TimeSelect value={time ?? '09:00'} onChange={setTime} ariaLabel="Earliest start time" />
+                      <TimeSelect value={time ?? '09:00'} onChange={setTime} ariaLabel="Earliest start time" minMinutes={minStartMinutes} />
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-700 mb-1.5">Latest start</p>
-                      <TimeSelect value={endTime ?? '13:00'} onChange={setEndTime} ariaLabel="Latest start time" />
+                      <TimeSelect value={endTime ?? '13:00'} onChange={setEndTime} ariaLabel="Latest start time" minMinutes={minStartMinutes} />
                     </div>
                     <button
                       type="button"

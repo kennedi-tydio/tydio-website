@@ -450,7 +450,7 @@ export default function TaskListView({
 
         <PetTaskDetails tasks={petTasks} photoUrls={photoUrls} className="mb-6" />
 
-        <SuppliesNotice provided={suppliesProvided} className="text-center mb-8" />
+        <SuppliesNotice viewer="pro" provided={suppliesProvided} className="text-center mb-8" />
 
         {pets && (
           <>

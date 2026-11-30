@@ -68,9 +68,11 @@ type Props = {
   onChange: (value: string) => void
   className?: string
   ariaLabel?: string
+  // Minutes since midnight; earlier times are left out of the list.
+  minMinutes?: number
 }
 
-export default function TimeSelect({ value, onChange, className, ariaLabel }: Props) {
+export default function TimeSelect({ value, onChange, className, ariaLabel, minMinutes }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -79,8 +81,15 @@ export default function TimeSelect({ value, onChange, className, ariaLabel }: Pr
 
   const parsedQuery = useMemo(() => parseQuery(query), [query])
   const filteredOptions = useMemo(
-    () => TIME_OPTIONS.filter((t) => matchesQuery(t, parsedQuery)),
-    [parsedQuery]
+    () =>
+      TIME_OPTIONS.filter((t) => {
+        if (minMinutes != null) {
+          const [h, m] = t.split(':').map(Number)
+          if (h * 60 + m < minMinutes) return false
+        }
+        return matchesQuery(t, parsedQuery)
+      }),
+    [parsedQuery, minMinutes]
   )
 
   useEffect(() => {
@@ -147,7 +156,7 @@ export default function TimeSelect({ value, onChange, className, ariaLabel }: Pr
           className="absolute z-10 mt-1 w-full min-w-[7.5rem] max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"
         >
           {filteredOptions.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-slate-400">No matching times</p>
+            <p className="px-3 py-2 text-sm text-slate-400">{query ? 'No matching times' : 'No times left today'}</p>
           ) : (
             filteredOptions.map((t) => {
               const selected = t === value

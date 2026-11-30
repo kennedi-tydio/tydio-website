@@ -69,9 +69,10 @@ export async function sendSms(to: string, body: string): Promise<void> {
 // hand (lib/manualTextEmail).
 export const SMS_DELIVERY = 'twilio' as 'twilio' | 'email_admin'
 
-// During the beta, the admin gets a copy of every text sent to a customer or Tidy Pro,
-// to see exactly what people receive. Set to null to stop the copies.
-export const SMS_MONITOR_PHONE: string | null = '+18503452532'
+// A phone number to get a copy of every text sent to a customer or Tidy Pro, to see
+// exactly what people receive. Off (null): the admin gets booking emails instead. Set it to
+// a number to turn the copies back on.
+export const SMS_MONITOR_PHONE: string | null = null
 
 function lastFour(phone: string): string {
   return normalizePhone(phone).slice(-4)

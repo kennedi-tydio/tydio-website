@@ -244,7 +244,7 @@ export async function signupAction(
     // Waitlisted accounts skip email verification, so they join the marketing
     // list now. Everyone else joins once they verify (app/verify-email/route.ts).
     if (marketingOptIn) {
-      await addMarketingContact({ email, firstName, lastName, role })
+      await addMarketingContact({ email, firstName, lastName, zipCode: zip, role })
         .catch((err) => console.error('[Tydio] Adding Brevo marketing contact failed:', err))
     }
     // Confirms their spot; without the marketing box ticked it also offers a
@@ -301,7 +301,7 @@ export async function signupAction(
   await linkGoogleIdentity(admin, profile.id, google)
   await clearPendingGoogleSignup()
   if (marketingOptIn) {
-    await addMarketingContact({ email, firstName, lastName, role })
+    await addMarketingContact({ email, firstName, lastName, zipCode: zip, role })
       .catch((err) => console.error('[Tydio] Adding Brevo marketing contact failed:', err))
   }
   await sendWelcomeEmail({ email, firstName, role, zip })

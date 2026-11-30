@@ -123,7 +123,7 @@ export default function VisitPaymentDueView({ bookingId, amountDue, cards, defau
       addressLabel={booking.addressLabel}
       addressSubline={booking.addressLine}
       tasks={booking.tasks}
-      suppliesNote={booking.suppliesProvided ? "You'll provide the cleaning supplies" : 'Cleaning supplies will be provided'}
+      suppliesProvided={booking.suppliesProvided}
       pets={booking.pets}
       notes={booking.notes}
       orderLines={booking.orderLines}

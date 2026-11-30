@@ -197,7 +197,7 @@ export default function PastBookingDetailView({
           ))}
         </div>
         <PetTaskDetails tasks={petTasks} photoUrls={photoUrls} className="mb-4" />
-        <SuppliesNotice provided={suppliesProvided} past={!isUpcoming} className="mb-5" />
+        <SuppliesNotice viewer="pro" provided={suppliesProvided} past={!isUpcoming} className="mb-5" />
 
         {fullService && (
           <FullServiceSummary selection={fullService.selection} lines={fullService.lines} showPrices={false} className="mb-5" />

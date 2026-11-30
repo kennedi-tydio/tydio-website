@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prosNearZip, type ProLocation } from './prosNearZip'
+import { customersNearPro, prosNearZip, type ProLocation } from './prosNearZip'
 import { zipCoordinatesFor } from './zipCoordinates'
 
 // Marietta (30060) is about 14 miles from downtown Atlanta (30303).
@@ -59,5 +59,30 @@ describe('prosNearZip', () => {
 
   it('gives null when the ZIP is unknown', () => {
     expect(prosNearZip(null, 'c1', [pro({})])).toBeNull()
+  })
+})
+
+describe('customersNearPro', () => {
+  const ATLANTA = { latitude: 33.753, longitude: -84.389 }
+  const customers = [
+    { id: 'far', name: 'Far', ...SAVANNAH },
+    { id: 'atl', name: 'Atlanta', ...ATLANTA },
+    { id: 'marietta', name: 'Marietta', ...MARIETTA },
+  ]
+
+  it('counts customers within the radius, nearest first', () => {
+    const result = customersNearPro({ id: 'p1', ...MARIETTA, radiusMiles: 20 }, customers)
+    expect(result.map((c) => c.id)).toEqual(['marietta', 'atl'])
+  })
+
+  it('leaves out customers past the radius, capped at the maximum', () => {
+    expect(customersNearPro({ id: 'p1', ...MARIETTA, radiusMiles: 10 }, customers).map((c) => c.id)).toEqual(['marietta'])
+    expect(customersNearPro({ id: 'p1', ...MARIETTA, radiusMiles: 500 }, customers).map((c) => c.id)).toEqual(['marietta', 'atl'])
+  })
+
+  it('a private Tidy Pro only counts the customers allowed to see them', () => {
+    const allowed = { id: 'df53cdfe-4ccf-4e13-a52f-19af0727ea33', name: 'Owner', ...MARIETTA }
+    const result = customersNearPro({ id: '26c6fa0a-3fff-4d86-97b5-340400c8d93d', ...MARIETTA, radiusMiles: 20 }, [...customers, allowed])
+    expect(result.map((c) => c.id)).toEqual([allowed.id])
   })
 })

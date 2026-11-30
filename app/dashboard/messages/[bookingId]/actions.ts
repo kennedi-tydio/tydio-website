@@ -38,6 +38,7 @@ import { userFacingError } from '@/lib/userFacingError'
 import { dropPendingUpcharges, refundUpchargesOfUnpaidVisit } from '@/lib/bookingUpcharges'
 import { CUSTOMER_CANCEL_REASONS, parseCancellation, type Cancellation } from '@/lib/cancellationReasons'
 import { withdrawTaskAddition } from '@/lib/bookingTaskAdditions'
+import { emailAdminCustomerCancel } from '@/lib/bookingUpdateAdminEmail'
 import { reportBookingIncident } from '@/lib/bookingIncidents'
 
 async function notifyTidyPro(
@@ -124,6 +125,9 @@ export async function cancelBookingRequestAction(
     await Promise.all(result.tidyProIds.map((id) => notifyTidyPro(admin, id, cancelledPayload)))
     // The customer canceled, so only the Tidy Pros are texted.
     await notifyCustomer(admin, session.profileId, notifyBookingCancelledConfirmation(), { sms: false })
+    await emailAdminCustomerCancel(admin, bookingId, { ...chosen, refund: 'minus_fee', wasAccepted: false }).catch((err) =>
+      console.error('Customer cancel admin email failed', bookingId, err)
+    )
 
     revalidatePath('/dashboard/messages')
     revalidatePath('/dashboard')
@@ -228,6 +232,11 @@ export async function cancelBookingRequestAction(
   await notifyCustomer(admin, session.profileId, isLate ? notifyLateCancelConfirmation(lateCancelRefund(total)) : notifyBookingCancelledConfirmation(), {
     sms: false,
   })
+  await emailAdminCustomerCancel(admin, bookingId, {
+    ...chosen,
+    refund: isLate ? 'late_cancel' : booking.stripe_payment_intent_id ? 'minus_fee' : 'none',
+    wasAccepted: booking.status === 'scheduled',
+  }).catch((err) => console.error('Customer cancel admin email failed', bookingId, err))
 
   revalidatePath(`/pro/messages/${bookingId}`)
   revalidatePath(`/dashboard/messages/${bookingId}`)

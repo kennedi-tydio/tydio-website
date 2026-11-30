@@ -217,7 +217,7 @@ export default function OnTheWayView({
         {scheduledDate && <p className="text-sm font-semibold text-slate-900">{formatDateLabel(scheduledDate)}</p>}
         {scheduledTime && <p className="text-sm text-slate-500 mb-5">{formatTimeRange(scheduledTime, durationMinutes)} · Est. visit {formatVisitDuration(durationMinutes)}</p>}
 
-        <SuppliesNotice provided={suppliesProvided} className="mb-5" />
+        <SuppliesNotice viewer="pro" provided={suppliesProvided} className="mb-5" />
 
         <LaundromatNotice tasks={laundromatTasks} className="mb-5" />
 

@@ -56,6 +56,7 @@ export async function GET(req: NextRequest) {
       email: profile.email,
       firstName: profile.first_name ?? '',
       lastName: profile.last_name ?? '',
+      zipCode: profile.zip_code,
       role: profile.role as 'USER' | 'TIDYPRO' | 'ADMIN',
     }).catch((err) => console.error('[Tydio] Adding Brevo marketing contact failed:', err))
   }

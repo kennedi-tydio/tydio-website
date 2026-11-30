@@ -8,6 +8,83 @@ import { IconLeaf } from '@/app/components/IconLeaf'
 import { VerifiedCheck } from '@/app/components/VerifiedCheck'
 import type { PortfolioItem } from '@/lib/portfolioItems'
 import PortfolioPhotos from '@/app/components/PortfolioPhotos'
+import { TaskRateNote } from '@/app/components/TaskRateNote'
+import { FULL_SERVICE_LABEL } from '@/lib/fullService'
+import { formatPrice, type ServicePriceList, type TaskRateNote as TaskRate } from '@/lib/upfrontPrices'
+
+// Prices shown before booking (lib/upfrontPrices). Each service's entireHome
+// already includes `extras`, the Tidy Pro's per-booking travel / Top Tidy Pro charge.
+export type ProfilePrices = {
+  services: ServicePriceList[]
+  extras: number
+  isStartingPrice: boolean
+  homeSizeLabel: string | null
+  taskRate: TaskRate | null
+}
+
+function PricesSection({ prices }: { prices: ProfilePrices }) {
+  const { services, extras, isStartingPrice, homeSizeLabel, taskRate } = prices
+  if (services.length === 0 && !taskRate) return null
+  return (
+    <section aria-labelledby="prices-heading" className="border-t border-slate-100 pt-4 mb-4">
+      <h2 id="prices-heading" className="font-semibold text-slate-900 mb-0.5">Prices</h2>
+      {services.length > 0 && (
+        <>
+          <p className="text-xs text-slate-400 mb-3">
+            {isStartingPrice
+              ? 'Whole home, starting price. Add your home size to your address to see your exact price.'
+              : `Whole home, ${homeSizeLabel}`}
+          </p>
+          <dl className="flex flex-col gap-1.5 mb-2">
+            {services.map((s) => (
+              <div key={s.type} className="flex items-center justify-between text-sm">
+                <dt className="text-slate-600">{FULL_SERVICE_LABEL[s.type]}</dt>
+                <dd className="font-semibold text-slate-900">
+                  {isStartingPrice && <span className="font-normal text-slate-500">From </span>}
+                  {formatPrice(s.entireHome)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <details className="mb-3">
+            <summary className="text-sm font-semibold text-brand cursor-pointer list-none">
+              Room-by-room and add-ons
+            </summary>
+            {services.map((s) => (
+              <div key={s.type} className="mt-3">
+                <h3 className="text-sm font-semibold text-slate-800 mb-1">{FULL_SERVICE_LABEL[s.type]}</h3>
+                <dl className="flex flex-col gap-1">
+                  {s.rooms.map((r) => (
+                    <div key={r.key} className="flex items-center justify-between text-sm">
+                      <dt className="text-slate-600">{r.label}</dt>
+                      <dd className="text-slate-900">{formatPrice(r.price)}</dd>
+                    </div>
+                  ))}
+                  {s.addOns.map((a) => (
+                    <div key={a.key} className="flex items-center justify-between text-sm">
+                      <dt className="text-slate-600">{a.label}</dt>
+                      <dd className="text-slate-900">
+                        {formatPrice(a.price)}
+                        <span className="text-slate-400"> / {a.per}</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            ))}
+            {extras > 0 && (
+              <p className="text-xs text-slate-400 mt-2">
+                Room and add-on prices don&apos;t include the {formatPrice(extras)} travel and Top Tidy Pro charge, added once per booking.
+              </p>
+            )}
+          </details>
+          <p className="text-xs text-slate-400 mb-3">Booking fees are added at checkout.</p>
+        </>
+      )}
+      {taskRate && <TaskRateNote rate={taskRate} />}
+    </section>
+  )
+}
 
 const DAY_LABELS: Record<WeekdayKey, string> = {
   sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat',
@@ -86,6 +163,10 @@ type Props = {
   // Opened from a list where the customer checks off extra or replacement Tidy Pros:
   // they're looking the profile over, so Book becomes a way back to that list.
   fromPickList?: boolean
+  // Opened from Browse Tidy Pros: no booking has been started, so Book goes to the
+  // home screen to start one, and Back returns to the list.
+  fromBrowse?: boolean
+  prices?: ProfilePrices
 }
 
 export default function CleanerDetailView({
@@ -108,6 +189,8 @@ export default function CleanerDetailView({
   previewBackHref,
   embedded = false,
   fromPickList = false,
+  fromBrowse = false,
+  prices,
 }: Props) {
   const Root = embedded ? 'div' : 'main'
   const router = useRouter()
@@ -131,7 +214,9 @@ export default function CleanerDetailView({
           )}
           <button
             type="button"
-            onClick={() => (previewBackHref ? router.push(previewBackHref) : router.back())}
+            onClick={() =>
+              previewBackHref ? router.push(previewBackHref) : fromBrowse ? router.push('/dashboard/tidy-pros') : router.back()
+            }
             aria-label="Back"
             className="absolute top-4 left-4 w-8 h-8 rounded-full bg-white flex items-center justify-center shadow"
           >
@@ -188,6 +273,8 @@ export default function CleanerDetailView({
               )}
             </div>
           )}
+
+          {prices && <PricesSection prices={prices} />}
 
           <div className="border-t border-slate-100 pt-4 mb-4">
             <Link href={reviewsHref} className="block">
@@ -248,6 +335,14 @@ export default function CleanerDetailView({
             >
               Back to choosing Tidy Pros
             </button>
+          ) : fromBrowse ? (
+            <Link
+              href="/dashboard"
+              className="block w-full py-3.5 rounded-2xl text-white font-semibold text-sm text-center mb-5"
+              style={{ backgroundColor: 'var(--color-brand)' }}
+            >
+              Start a booking
+            </Link>
           ) : previewBackHref ? (
             <button
               type="button"

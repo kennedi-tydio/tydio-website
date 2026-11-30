@@ -42,3 +42,33 @@ export function prosNearZip(
   }
   return nearby.sort((a, b) => a.distanceMiles - b.distanceMiles)
 }
+
+export interface CustomerPoint {
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+}
+
+export interface CustomerNearby {
+  id: string
+  name: string
+  distanceMiles: number
+}
+
+// The other direction, for Tidy Pro rows: customers whose ZIP center is within
+// the Tidy Pro's radius (capped at MAX_TRAVEL_RADIUS_MILES), nearest first. A
+// private Tidy Pro only counts the customers allowed to see them.
+export function customersNearPro(
+  pro: { id: string; latitude: number; longitude: number; radiusMiles: number },
+  customers: CustomerPoint[]
+): CustomerNearby[] {
+  const radiusMiles = Math.min(pro.radiusMiles, MAX_TRAVEL_RADIUS_MILES)
+  const nearby: CustomerNearby[] = []
+  for (const c of customers) {
+    if (isHiddenFromCustomer(pro.id, c.id)) continue
+    const distanceMiles = haversineDistanceMiles(pro, c)
+    if (distanceMiles <= radiusMiles) nearby.push({ id: c.id, name: c.name, distanceMiles })
+  }
+  return nearby.sort((a, b) => a.distanceMiles - b.distanceMiles)
+}

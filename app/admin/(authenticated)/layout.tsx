@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { label: 'Tidy Pros', href: '/admin/tidy-pros' },
   { label: 'Bookings', href: '/admin/bookings' },
   { label: 'Recurring', href: '/admin/recurring' },
+  { label: 'Messages', href: '/admin/messages' },
   { label: 'Live Board', href: '/admin/live' },
   { label: 'Cancellations', href: '/admin/cancellations' },
   { label: 'Refunds', href: '/admin/refunds' },

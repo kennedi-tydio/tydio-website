@@ -64,7 +64,8 @@ export default function PastBookingDetailView({
       addressLabel={addressLabel}
       addressSubline={cityAndState(addressLine)}
       tasks={tasks}
-      suppliesNote={suppliesProvided ? 'You provided the cleaning supplies' : 'Cleaning supplies provided'}
+      suppliesProvided={suppliesProvided}
+      suppliesPast
       pets={pets}
       notes={notes}
       orderLines={orderLines}

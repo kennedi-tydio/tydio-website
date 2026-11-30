@@ -8,13 +8,13 @@ import LoadingScreen from '@/app/components/LoadingSpinner'
 import { isDateInTimeOff, type TimeOffRange } from '@/lib/timeOff'
 import { openStartTimes, type StartWindow } from '@/lib/bookingSlots'
 import { useLocalClock } from '@/app/components/useLocalClock'
+import { MIN_BOOKING_LEAD_MINUTES } from '@/lib/bookingTime'
 
 export type BusyRange = { time: string; durationMinutes: number }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WEEKDAY_LABELS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const SEARCH_HORIZON_DAYS = 120
-const MIN_LEAD_MINUTES = 60
 
 function toISODate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -114,9 +114,9 @@ function ChooseTimeForm({
           const start = minutesSinceMidnight(b.time)
           return { start, end: start + b.durationMinutes }
         }),
-        // Same-day bookings need at least an hour's lead time — a slot
+        // Same-day bookings need at least 1½ hours' lead time — a slot
         // starting earlier than that isn't enough notice for a Tidy Pro.
-        earliestStart: dateISO === todayISO ? nowMinutes + MIN_LEAD_MINUTES : 0,
+        earliestStart: dateISO === todayISO ? nowMinutes + MIN_BOOKING_LEAD_MINUTES : 0,
         window: timeWindow,
       })
     }
