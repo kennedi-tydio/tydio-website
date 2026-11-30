@@ -51,6 +51,7 @@ export default async function SchedulePage() {
       draftId={draft.id}
       addresses={addresses ?? []}
       anyDaySelected={draft.any_day_selected}
+      isFullService={!!bookableSelection(draft.full_service)}
       initialSchedule={{
         location: (draft.scheduled_location as ScheduledLocation | null) ?? null,
         date: draft.scheduled_date,

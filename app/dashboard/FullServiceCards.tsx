@@ -1,9 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import posthog from 'posthog-js'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import {
   FULL_SERVICE_LABEL,
+  FULL_SERVICE_TYPES,
   isCompleteSelection,
   scopeLabel,
   type FullServiceSelection,
@@ -11,6 +13,7 @@ import {
 } from '@/lib/fullService'
 import { clearFullServiceAction, startFullServiceAction } from '@/app/book/full-service/actions'
 import { actionErrorMessage } from '@/lib/networkError'
+import { cardPriceLabel, cardPriceParts, type FullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 
 const BLURB: Record<FullServiceType, string> = {
   standard: 'Routine cleaning of your whole home or chosen rooms.',
@@ -44,13 +47,44 @@ function IconDeepClean() {
 
 // Top of the customer's Home: start a Standard or Deep Cleaning, or pick up
 // the one they're part-way through booking.
-export default function FullServiceCards({ selection }: { selection: FullServiceSelection | null }) {
+//
+// PostHog: full_service_card_viewed once per card each time they're shown,
+// full_service_card_tapped on a tap, and full_service_booking_completed when
+// the booking is placed (ReviewRequestView), all with `service`, so a funnel
+// broken down by service gives completed bookings per card view.
+export default function FullServiceCards({
+  selection,
+  prices = {},
+}: {
+  selection: FullServiceSelection | null
+  prices?: FullServiceCardPrices
+}) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const showingCards = !selection
+  const viewTracked = useRef(false)
+
+  useEffect(() => {
+    if (!showingCards) {
+      viewTracked.current = false
+      return
+    }
+    if (viewTracked.current) return
+    viewTracked.current = true
+    for (const type of FULL_SERVICE_TYPES) {
+      const price = prices[type]
+      posthog.capture('full_service_card_viewed', {
+        service: type,
+        price_shown: price ? cardPriceLabel(type, price) : null,
+      })
+    }
+  }, [showingCards, prices])
 
   function start(type: FullServiceType) {
     setError(null)
+    const price = prices[type]
+    posthog.capture('full_service_card_tapped', { service: type, price_shown: price ? cardPriceLabel(type, price) : null })
     startTransition(async () => {
       try {
         const result = await startFullServiceAction(type)
@@ -114,9 +148,24 @@ export default function FullServiceCards({ selection }: { selection: FullService
             </span>
             <span className="block text-sm font-bold text-slate-900 leading-snug">Book a {FULL_SERVICE_LABEL[type]}</span>
             <span className="block text-xs text-slate-500 mt-1 leading-snug">{BLURB[type]}</span>
+            {prices[type] && (() => {
+              const { caption, amount } = cardPriceParts(type, prices[type]!)
+              return (
+                <span className="block mt-auto pt-2">
+                  {caption && <span className="block text-[11px] font-medium text-slate-500 leading-tight">{caption}</span>}
+                  <span className="block text-sm font-bold text-slate-900 tabular-nums">{amount}</span>
+                </span>
+              )
+            })()}
           </button>
         ))}
       </div>
+      {(prices.standard || prices.deep) && (
+        <p className="text-xs text-slate-500 mt-2 leading-snug">
+          Based on recent prices for an entire home, including booking fees. Your final price depends on your home size, rooms,
+          add-ons and Tidy Pro.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-xs text-red-600 mt-2">
           {error}

@@ -32,6 +32,7 @@ import BookingMessages from './BookingMessages'
 import RecurringSeries from '../recurring/RecurringSeries'
 import { upchargeBlockedReason } from '@/lib/bookingUpcharges'
 import { isSamePhone } from '@/lib/smsPhone'
+import { isTestAccount, isTestBooking } from '@/lib/testAccounts'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -217,18 +218,20 @@ export default async function AdminBookingsPage() {
       .order('cleaner_marked_complete_at', { ascending: false, nullsFirst: false })
       .limit(COMPLETED_LIMIT),
   ])
-  const declines = declineData ?? []
-  const declineBookingIds = [...new Set(declines.map((d) => d.booking_id))]
+  const allDeclines = declineData ?? []
+  const declineBookingIds = [...new Set(allDeclines.map((d) => d.booking_id))]
   const { data: declinedBookings } = declineBookingIds.length
     ? await admin.from('bookings').select('id, user_id, scheduled_date, scheduled_time').in('id', declineBookingIds)
     : { data: [] }
   const declinedBookingById = new Map((declinedBookings ?? []).map((b) => [b.id, b]))
+  // The founder's own test bookings stay out of every list here.
+  const declines = allDeclines.filter((d) => !isTestAccount(d.tidy_pro_id) && !isTestAccount(declinedBookingById.get(d.booking_id)?.user_id))
 
   // A declined request in a group is settled with the group, so only declined bookings
   // still holding the customer's payment can be canceled here.
-  const rows = (data ?? []).filter((b) => b.status !== 'declined' || (isAwaitingReplacements(b) && !b.stripe_refund_id))
-  const canceledRows = canceledData ?? []
-  const completedRows = completedData ?? []
+  const rows = (data ?? []).filter((b) => !isTestBooking(b) && (b.status !== 'declined' || (isAwaitingReplacements(b) && !b.stripe_refund_id)))
+  const canceledRows = (canceledData ?? []).filter((b) => !isTestBooking(b))
+  const completedRows = (completedData ?? []).filter((b) => !isTestBooking(b))
 
   const allRows = [...rows, ...canceledRows, ...completedRows]
   const profileIds = [

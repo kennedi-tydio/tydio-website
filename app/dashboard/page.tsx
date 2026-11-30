@@ -5,7 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { hasBookingStarted, shiftDateISO, todayInZone } from '@/lib/bookingTime'
 import DashboardHome, { type UpcomingBooking } from './DashboardHome'
 import type { TidyTask } from './types'
-import { normalizeFullServiceSelection } from '@/lib/fullService'
+import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, normalizeFullServiceSelection } from '@/lib/fullService'
+import { loadFullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { completeBookingPayout, getUnreadMessageCountForUser } from '@/lib/bookings'
 import { CLEANER_CANCELLED_REASON, bookingsBeingReplaced, isAwaitingReplacements } from '@/lib/bookingRequestGroups'
 
@@ -22,12 +23,15 @@ function isoHoursAgo(hours: number): string {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ priceError?: string }>
+  searchParams: Promise<{ priceError?: string; tidyTask?: string }>
 }) {
   const session = await getSession()
   if (!session || session.role !== 'USER') redirect('/login')
 
-  const { priceError } = await searchParams
+  const { priceError, tidyTask } = await searchParams
+  // Arrived from "Get a Tidy Task quote" on a cleaning's Choose a Tidy Pro
+  // results: keep the date and time they'd chosen for the Tidy Task search.
+  const fromTidyTaskSwitch = tidyTask === '1'
 
   const admin = createAdminClient()
 
@@ -232,7 +236,7 @@ export default async function DashboardPage({
     }
   }
 
-  if (draft?.id && (draft.scheduled_date || draft.scheduled_time)) {
+  if (draft?.id && !fromTidyTaskSwitch && (draft.scheduled_date || draft.scheduled_time)) {
     admin
       .from('booking_drafts')
       .update({ scheduled_date: null, scheduled_end_date: null, scheduled_time: null, scheduled_end_time: null, any_day_selected: false })
@@ -242,7 +246,13 @@ export default async function DashboardPage({
       })
   }
 
-  const unreadMessageCount = await getUnreadMessageCountForUser(admin, session.profileId)
+  const [unreadMessageCount, fullServiceCardPrices] = await Promise.all([
+    getUnreadMessageCountForUser(admin, session.profileId),
+    // Only needed when the Standard / Deep Cleaning cards are shown.
+    FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(profile.booking_access_status)
+      ? loadFullServiceCardPrices(admin)
+      : Promise.resolve({}),
+  ])
 
   return (
     <DashboardHome
@@ -250,9 +260,11 @@ export default async function DashboardPage({
       initialTasks={(draft?.task_list as TidyTask[] | null) ?? []}
       draftId={draft?.id ?? null}
       fullService={normalizeFullServiceSelection(draft?.full_service)}
+      fullServiceCardPrices={fullServiceCardPrices}
       bookingAccessStatus={profile.booking_access_status ?? 'waitlisted'}
       savedRooms={(profile.custom_rooms as string[] | null) ?? []}
       priceError={priceError}
+      startTidyTask={fromTidyTaskSwitch}
       upcomingBookings={upcomingBookings}
       unreadMessageCount={unreadMessageCount}
     />

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRouter } from '@/app/components/NavigationSpinner'
+import posthog from 'posthog-js'
 import type { TidyTask } from '@/app/dashboard/types'
 import { lateCancelRefund } from '@/lib/pricingRules'
 import { MAX_ENTRY_INSTRUCTIONS_LENGTH } from '@/lib/entryInstructions'
@@ -367,6 +368,14 @@ export default function ReviewRequestView({
     }
     writePicks(`draft:${draftId}`, [])
     setSaveEntryInstructions(false)
+    // The end of the funnel that starts at the Home page's cleaning cards (FullServiceCards).
+    if (fullService) {
+      posthog.capture('full_service_booking_completed', {
+        service: fullService.selection.type,
+        scope: fullService.selection.scope,
+        booking_id: result.bookingId,
+      })
+    }
     router.push(`/dashboard/messages/${result.bookingId}?from=booking`)
   }
 

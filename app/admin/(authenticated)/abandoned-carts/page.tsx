@@ -15,6 +15,7 @@ import {
 } from '@/lib/pricingQuotes'
 import { quoteDetailRows, readQuoteDetails } from '@/lib/quoteDetails'
 import ReviewTabs from '../ReviewTabs'
+import { isTestAccount } from '@/lib/testAccounts'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -107,7 +108,8 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
     query = query.gte('first_viewed_at', daysAgoIso(Number(period)))
   }
   const { data, error } = await query
-  const all = (data ?? []) as QuoteRow[]
+  // The founder's own test quotes stay out of the list and the numbers.
+  const all = ((data ?? []) as QuoteRow[]).filter((q) => !isTestAccount(q.customer_user_id) && !isTestAccount(q.selected_tidy_pro_id))
 
   const stats = summarizeQuotes(all)
   const buckets = statsByPriceBucket(all)
@@ -166,7 +168,7 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
         <StatCard label="Saw pricing" value={String(stats.quotes)} hint={stats.open > 0 ? `${stats.open} still in progress` : undefined} />
         <StatCard label="Booked" value={String(stats.booked)} />
         <StatCard label="Abandoned" value={String(stats.abandoned)} />
-        <StatCard label="Booking rate" value={percent(stats.bookingRate)} hint="Of quotes that ended" />
+        <StatCard label="Quote-to-booking rate" value={percent(stats.bookingRate)} hint="Of quotes that ended" />
         <StatCard
           label="Avg price"
           value={`${money(stats.avgAbandonedPrice)}`}
@@ -176,7 +178,7 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
 
       <div className="grid lg:grid-cols-2 gap-4 mb-8">
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <h2 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Booking rate by price</h2>
+          <h2 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Quote-to-booking rate by price</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -185,7 +187,7 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
                   <th className={TH}>Quotes</th>
                   <th className={TH}>Booked</th>
                   <th className={TH}>Abandoned</th>
-                  <th className={TH}>Booking rate</th>
+                  <th className={TH}>Quote-to-booking rate</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -206,7 +208,7 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
                   <th className={TH}>Quotes</th>
                   <th className={TH}>Booked</th>
                   <th className={TH}>Abandoned</th>
-                  <th className={TH}>Booking rate</th>
+                  <th className={TH}>Quote-to-booking rate</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">

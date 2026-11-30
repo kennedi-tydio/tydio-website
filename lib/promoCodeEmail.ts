@@ -1,5 +1,5 @@
 import { emailShell, escapeHtml } from '@/lib/email'
-import { describePromoDiscount, describeUsesPerCustomer, type PromoDiscount } from '@/lib/promoCodes'
+import { describePromoDiscount, type PromoDiscount } from '@/lib/promoCodes'
 
 export type PromoEmailInput = PromoDiscount & {
   code: string
@@ -15,7 +15,23 @@ export function promoEmailSubject(promo: PromoDiscount): string {
 }
 
 function expiryLabel(expiresAt: string): string {
-  return new Date(expiresAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+  return new Date(expiresAt).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+}
+
+// Spelled out for the customer: "once", "twice", "up to 3 times", "as many times as you like".
+export function usesLabel(limit: number | null): string {
+  if (limit == null) return 'You can use it as many times as you like.'
+  if (limit === 1) return 'It can be used <strong>one time</strong>.'
+  if (limit === 2) return 'You can use it <strong>twice</strong>.'
+  return `You can use it <strong>up to ${limit} times</strong>.`
+}
+
+// Expiration date and use limit, so the customer knows the terms before they book.
+export function promoTermsHtml(expiresAt: string | null, maxUsesPerCustomer: number | null): string {
+  const expiry = expiresAt
+    ? `This code expires on <strong>${expiryLabel(expiresAt)}</strong> at 11:59 PM ET. `
+    : 'This code doesn&rsquo;t expire. '
+  return expiry + usesLabel(maxUsesPerCustomer)
 }
 
 export function promoEmailHtml(input: PromoEmailInput): string {
@@ -35,7 +51,7 @@ export function promoEmailHtml(input: PromoEmailInput): string {
     <p style="margin:0 0 20px;text-align:center;">
       <span style="display:inline-block;padding:12px 24px;border:2px dashed #38C7CA;border-radius:12px;font-size:22px;font-weight:800;letter-spacing:2px;color:#0f172a;">${escapeHtml(input.code)}</span>
     </p>
-    <p style="margin:0 0 20px;color:#64748b;font-size:13px;text-align:center;">${input.expiresAt ? `Use it by ${expiryLabel(input.expiresAt)}. ` : ''}${describeUsesPerCustomer(input.maxUsesPerCustomer)}.</p>
+    <p style="margin:0 0 20px;padding:12px 16px;background:#f1f5f9;border-radius:10px;color:#0f172a;font-size:14px;line-height:1.6;text-align:center;">${promoTermsHtml(input.expiresAt, input.maxUsesPerCustomer)}</p>
     <p style="margin:0 0 8px;text-align:center;">
       <a href="${siteUrl}/dashboard" style="display:inline-block;background:#38C7CA;color:white;text-decoration:none;font-weight:700;font-size:15px;padding:12px 28px;border-radius:12px;">Book a cleaning</a>
     </p>

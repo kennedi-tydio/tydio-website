@@ -285,3 +285,20 @@ export async function searchAvailableCleaners(
 
   return { cleaners: pricedCleaners }
 }
+
+// "Get a Tidy Task quote" on the Choose a Tidy Pro results of a Standard / Deep
+// Cleaning: books Tidy Tasks instead. Drops the cleaning but keeps the draft
+// (even with no tasks yet) so the address, date and time already chosen are
+// there when they search again. The dashboard keeps that schedule while it's
+// opened with ?tidyTask=1 (see app/dashboard/page.tsx).
+export async function switchToTidyTasksAction(draftId: string): Promise<void> {
+  const session = await getSession()
+  if (!session || session.role !== 'USER') return
+  const admin = createAdminClient()
+  const { error } = await admin
+    .from('booking_drafts')
+    .update({ full_service: null })
+    .eq('id', draftId)
+    .eq('customer_user_id', session.profileId)
+  if (error) console.error('[Tydio] Switching to Tidy Tasks failed:', error)
+}

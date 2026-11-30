@@ -7,6 +7,7 @@ import { saveTasks, deleteDraft, removeTaskPhotoAction } from './actions'
 import AddTaskModal from './AddTaskModal'
 import TidyTaskList from './TidyTaskList'
 import FullServiceCards from './FullServiceCards'
+import type { FullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, type FullServiceSelection } from '@/lib/fullService'
 import type { TidyTask } from './types'
 import ModalShell from '@/app/components/ModalShell'
@@ -225,9 +226,11 @@ export default function DashboardHome({
   initialTasks,
   draftId: initialDraftId,
   fullService = null,
+  fullServiceCardPrices = {},
   bookingAccessStatus,
   savedRooms,
   priceError,
+  startTidyTask = false,
   upcomingBookings,
   unreadMessageCount,
 }: {
@@ -236,9 +239,14 @@ export default function DashboardHome({
   draftId: string | null
   // A Standard / Deep Cleaning the customer is part-way through booking.
   fullService?: FullServiceSelection | null
+  // Price estimates for the Standard / Deep Cleaning cards (lib/fullServiceCardPrices).
+  fullServiceCardPrices?: FullServiceCardPrices
   bookingAccessStatus: string
   savedRooms: string[]
   priceError?: string
+  // Arrived from "Get a Tidy Task quote" on a cleaning's Choose a Tidy Pro
+  // results: open Add Task straight away, and select what they add.
+  startTidyTask?: boolean
   upcomingBookings: UpcomingBooking[]
   unreadMessageCount: number
 }) {
@@ -258,7 +266,7 @@ export default function DashboardHome({
     resetSelectionsOnMount ? initialTasks.map((t) => ({ ...t, completed: false })) : initialTasks
   )
   const [draftId, setDraftId] = useState<string | null>(initialDraftId)
-  const [showModal, setShowModal] = useState(false)
+  const [showModal, setShowModal] = useState(startTidyTask)
   // Rooms saved in Add Task during this visit. savedRooms is only read when
   // the page loads, so without this a new room would vanish from the next
   // Add Task (if the task was cancelled or later deleted) until a reload.
@@ -334,7 +342,8 @@ export default function DashboardHome({
   function addTask(task: TidyTask) {
     // A new Wash/Dry task for the same laundry as an existing one links both ways.
     const linked = tasks.map(t => (task.sameLaundryAsTaskId === t.id ? { ...t, sameLaundryAsTaskId: task.id } : t))
-    const updated = [...linked, task]
+    // Coming from the cleaning's results, what they add is what they're booking.
+    const updated = [...linked, startTidyTask ? { ...task, completed: true } : task]
     setTasks(updated)
     setShowModal(false)
     persist(updated)
@@ -485,11 +494,24 @@ export default function DashboardHome({
         )}
 
         {FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(bookingAccessStatus) && (
-          <FullServiceCards selection={fullService} />
+          <>
+            <FullServiceCards selection={fullService} prices={fullServiceCardPrices} />
+            {/* Points customers who only need a few things done away from a full cleaning. */}
+            <p className="text-sm text-slate-700 bg-[#f0fafa] rounded-xl px-3 py-2.5 -mt-3 mb-4 leading-snug">
+              <span className="font-semibold text-slate-900">Only need a few things done?</span> Book just those as Tidy Tasks
+              below for less than a full cleaning.
+            </p>
+          </>
         )}
 
         {/* ── Tidy Tasks ── */}
         <h2 className="text-2xl font-bold text-slate-900 mb-1">Tidy Tasks</h2>
+        {startTidyTask && (
+          <p className="text-sm text-slate-700 bg-slate-50 rounded-xl px-3 py-2 mb-3 leading-relaxed">
+            Your address and date are saved. Add the task you need done, then tap{' '}
+            <span className="font-semibold">Hire Tidy Pro</span> to see your price.
+          </p>
+        )}
         <ol className="text-sm text-slate-500 mb-3 list-decimal list-inside space-y-0.5">
           <li>Tap <span className="font-semibold text-slate-700">+ Add Task</span> to add each task you need done.</li>
           <li>Tap the tasks you want to book to select them.</li>

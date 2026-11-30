@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import RecurringBookingOption from './RecurringBookingOption'
 import { fitRecurrenceToDate, type RecurrenceFrequency } from '@/lib/recurrence'
 import Link from 'next/link'
-import { saveSchedule, searchAvailableCleaners, type CleanerSearchResult, type ScheduledLocation, type Schedule } from './actions'
+import posthog from 'posthog-js'
+import { saveSchedule, searchAvailableCleaners, switchToTidyTasksAction, type CleanerSearchResult, type ScheduledLocation, type Schedule } from './actions'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import { updateAddressSquareFootageAction, type SavedAddress } from '@/app/dashboard/profile/addresses/actions'
 import AddressForm from '@/app/dashboard/profile/addresses/AddressForm'
@@ -241,7 +242,14 @@ function ModeToggle<T extends string>({
 
 // ── component ────────────────────────────────────────────────────────────────
 
-export default function SchedulePicker(props: { draftId: string; addresses: Address[]; initialSchedule: Schedule; anyDaySelected: boolean }) {
+export default function SchedulePicker(props: {
+  draftId: string
+  addresses: Address[]
+  initialSchedule: Schedule
+  anyDaySelected: boolean
+  // A Standard / Deep Cleaning: the results offer a Tidy Task instead.
+  isFullService?: boolean
+}) {
   const clock = useLocalClock()
   if (!clock) return <LoadingScreen />
   return <SchedulePickerForm {...props} todayISO={clock.todayISO} nowMinutes={clock.nowMinutes} />
@@ -252,6 +260,7 @@ function SchedulePickerForm({
   addresses: initialAddresses,
   initialSchedule,
   anyDaySelected,
+  isFullService = false,
   todayISO,
   nowMinutes,
 }: {
@@ -259,6 +268,7 @@ function SchedulePickerForm({
   addresses: Address[]
   initialSchedule: Schedule
   anyDaySelected: boolean
+  isFullService?: boolean
   todayISO: string
   nowMinutes: number
 }) {
@@ -297,6 +307,7 @@ function SchedulePickerForm({
   const [sqftAddressId, setSqftAddressId] = useState<string | null>(null)
   const [savingSqft, setSavingSqft] = useState(false)
   const [sqftError, setSqftError] = useState<string | null>(null)
+  const [switchingToTidyTask, setSwitchingToTidyTask] = useState(false)
 
   const locationLabel = location?.type === 'address'
     ? location.label
@@ -504,6 +515,22 @@ function SchedulePickerForm({
   }
 
   const cleaners = results?.cleaners ?? null
+
+  // "Get a Tidy Task quote": the address and date just searched carry over,
+  // so they only have to add the task (see switchToTidyTasksAction).
+  async function handleTidyTaskInstead() {
+    setSwitchingToTidyTask(true)
+    posthog.capture('tidy_task_instead_tapped', {
+      cleaners_shown: cleaners?.length ?? 0,
+      lowest_price: cleaners?.reduce<number | null>((min, c) => (c.quotePending ? min : min == null ? c.price : Math.min(min, c.price)), null) ?? null,
+    })
+    try {
+      await switchToTidyTasksAction(draftId)
+      router.push('/dashboard?tidyTask=1')
+    } catch {
+      setSwitchingToTidyTask(false)
+    }
+  }
 
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
@@ -784,6 +811,24 @@ function SchedulePickerForm({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Most abandoned cleaning quotes end on this screen: offer a smaller job instead. */}
+        {isFullService && cleaners !== null && results?.error?.code !== 'STATE_PRICING_NOT_CONFIGURED' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 mt-4">
+            <p className="text-sm font-semibold text-slate-900">Only need help with one thing?</p>
+            <p className="text-sm text-slate-500 mt-1 leading-relaxed">
+              Book a Tidy Task for a quick job like wiping down kitchen counters or scrubbing the shower.
+            </p>
+            <button
+              type="button"
+              onClick={handleTidyTaskInstead}
+              disabled={switchingToTidyTask}
+              className="mt-3 w-full h-11 rounded-xl border-2 border-slate-900 text-slate-900 font-semibold text-sm disabled:opacity-60"
+            >
+              {switchingToTidyTask ? 'One moment…' : 'Get a Tidy Task quote'}
+            </button>
           </div>
         )}
       </div>
