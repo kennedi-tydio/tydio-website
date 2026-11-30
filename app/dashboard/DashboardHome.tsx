@@ -12,6 +12,7 @@ import type { TidyTask } from './types'
 import ModalShell from '@/app/components/ModalShell'
 import { LAUNDRY_ADDED_MESSAGE, type LaundryService } from '@/lib/laundry'
 import { isPetTask } from '@/lib/petTasks'
+import { WAITLISTED_BOOKING_MESSAGE } from '@/lib/waitlistMessage'
 
 // ── icons ────────────────────────────────────────────────────────────────────
 
@@ -264,6 +265,8 @@ export default function DashboardHome({
   const [roomsSavedThisVisit, setRoomsSavedThisVisit] = useState<string[]>([])
   const [showPriceError, setShowPriceError] = useState(!!priceError)
   const [noTasksError, setNoTasksError] = useState(false)
+  // Set when someone without booking access (e.g. waitlisted) taps Hire Tidy Pro.
+  const [bookingBlockedError, setBookingBlockedError] = useState<string | null>(null)
   const [laundryAddedNotice, setLaundryAddedNotice] = useState<LaundryService | null>(null)
   const priceErrorMessage =
     priceError === 'state_pricing_not_configured'
@@ -288,6 +291,13 @@ export default function DashboardHome({
   }, [])
 
   function handleHireTidyPro() {
+    if (bookingAccessStatus !== 'booking_allowed') {
+      setNoTasksError(false)
+      setBookingBlockedError(
+        bookingAccessStatus === 'waitlisted' ? WAITLISTED_BOOKING_MESSAGE : 'Booking isn’t available for your account right now.',
+      )
+      return
+    }
     if (!tasks.some((t) => t.completed)) {
       setNoTasksError(true)
       return
@@ -505,6 +515,11 @@ export default function DashboardHome({
             Select at least one task before hiring a Tidy Pro
           </p>
         )}
+        {bookingBlockedError && (
+          <p role="alert" className="pointer-events-none w-fit max-w-full mx-auto mb-2 text-center text-xs font-medium text-red-600 bg-white rounded-lg px-3 py-1.5 shadow-md">
+            {bookingBlockedError}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3 pointer-events-none">
           {/* Delete selected — hidden when nothing is selected */}
           <button
@@ -534,11 +549,12 @@ export default function DashboardHome({
               Hire Tidy Pro
             </button>
           ) : (
+            // Looks unavailable but stays tappable, so tapping explains why
+            // (e.g. they're on the waitlist) instead of doing nothing.
             <button
               type="button"
-              disabled
+              onClick={handleHireTidyPro}
               aria-disabled="true"
-              title={bookingAccessStatus === 'waitlisted' ? "You're on the waitlist and can't book yet" : 'Booking is not available yet'}
               className="pointer-events-auto px-5 py-3 rounded-full text-white font-semibold text-sm shadow-lg block opacity-50 cursor-not-allowed"
               style={{ backgroundColor: 'var(--color-slate-400)' }}
             >

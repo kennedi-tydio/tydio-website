@@ -6,6 +6,7 @@ import { laundryDetailLabel } from '@/lib/laundry'
 import FullServiceSummary from '@/app/components/FullServiceSummary'
 import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService'
 import { RoomIcon } from '@/app/components/RoomIcon'
+import { WAITLISTED_BOOKING_MESSAGE } from '@/lib/waitlistMessage'
 
 type GroupedTask = { name: string; detail: string | null; count: number }
 type RoomGroup = { room: string; tasks: GroupedTask[] }
@@ -41,6 +42,7 @@ export default function BookingSummary({
   firstName,
   photoUrls,
   canBook,
+  bookingAccessStatus,
   allTasksIncluded,
 }: {
   tasks: TidyTask[]
@@ -49,6 +51,7 @@ export default function BookingSummary({
   photoUrls: Record<string, string>
   // False while waitlisted / paused: they can't go on to find Tidy Pros yet.
   canBook: boolean
+  bookingAccessStatus: string | null
   // Every saved Tidy Task is already covered by the Standard / Deep Cleaning.
   allTasksIncluded: boolean
 }) {
@@ -125,9 +128,9 @@ export default function BookingSummary({
             </Link>
           ) : (
             <>
-              <p className="text-sm text-slate-600 text-center leading-relaxed mb-3">
-                You&apos;re on the Tydio waitlist, so you can&apos;t find a Tidy Pro yet. Your booking is saved on your
-                Home page, and we&apos;ll let you know when booking opens in your area.
+              <p role="alert" className="text-sm font-medium text-red-600 text-center leading-relaxed mb-3">
+                {bookingAccessStatus === 'waitlisted' ? WAITLISTED_BOOKING_MESSAGE : 'Booking isn’t available for your account right now.'}
+                {' '}Your booking is saved on your Home page.
               </p>
               <button
                 type="button"

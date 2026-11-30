@@ -71,6 +71,7 @@ const FLOOR_NOTES = {
   sweep: 'Sweeping floors does not include mopping floors. If you’d like the floor mopped too, add “Mop floor” as a separate task.',
   mop: 'Mopping floors does not include sweeping floors. If you’d like the floor swept first, add “Sweep floor” as a separate task.',
 } as const
+const NAME_REQUIRED_MESSAGE = 'Please type the task you’d like done in the task box before saving.'
 const HIDE_ENTIRE_HOME_TOAST_KEY = 'tydio:hideEntireHomeToast'
 
 function readFlag(key: string): boolean {
@@ -150,6 +151,8 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const [hasWasherDryer, setHasWasherDryer] = useState(false)
   const [showEntireHomeToast, setShowEntireHomeToast] = useState(false)
   const [roomError, setRoomError] = useState<string | null>(null)
+  // The task name was left blank.
+  const [nameError, setNameError] = useState(false)
   // Pet enclosure / litter box: options and photos, kept across Back.
   const [petDraft, setPetDraft] = useState<PetDraft | null>(null)
   const [savingRoom, setSavingRoom] = useState(false)
@@ -186,6 +189,8 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const isSweep = isSweepTask(name) && !isMopTask(name)
   const floorNote = isSweep ? FLOOR_NOTES.sweep : isMop ? FLOOR_NOTES.mop : null
   const isEntireHome = selectedRoom === ENTIRE_HOME_ROOM
+  // Next stays disabled until the task has a name.
+  const hasName = name.trim() !== ''
 
   useEffect(() => {
     if (!showEntireHomeToast) return
@@ -267,8 +272,16 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     }
   }
 
+  // Every task needs a name; it can be cleared on any step, so each save checks.
+  function requireName(): boolean {
+    if (name.trim()) return true
+    setNameError(true)
+    return false
+  }
+
   function handleStep1Save() {
     if (!selectedRoom) return
+    if (!requireName()) return
     const unsupported = unsupportedTaskMessage(name)
     if (unsupported) {
       setRoomError(unsupported)
@@ -358,6 +371,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   // estimate is null when the photo check was down: the Tidy Pro looks at
   // the photos and quotes the task instead.
   function handlePetAdd(details: PetTaskDetails, estimate: { tier: Tier; minutes: number } | null) {
+    if (!requireName()) return
     onSave({
       id: crypto.randomUUID(),
       name: name.trim() || selectedRoom,
@@ -383,6 +397,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
 
   async function handleFinalSave({ forQuote = false }: { forQuote?: boolean } = {}) {
     setValidationError(null)
+    if (!requireName()) return
     // Dishwashing and laundry are built-in task types with fixed price tiers
     // (dishwasher availability / load type), so they skip the free-text
     // 30-minute Tidy Task check and AI tier classification entirely. So do
@@ -464,13 +479,16 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
 
   // Shared task name + notes input block shown on all steps
   const taskInputs = (notesLabel = 'Notes (optional)') => (
-    <div className="rounded-xl border border-slate-200 overflow-hidden mb-5">
+    <>
+    <div className={`rounded-xl border overflow-hidden ${nameError ? 'border-red-300 mb-2' : 'border-slate-200 mb-5'}`}>
       <input
         aria-label="Task name"
+        aria-invalid={nameError || undefined}
+        aria-describedby={nameError ? 'task-name-error' : undefined}
         type="text"
-        placeholder="New task"
+        placeholder="Type your task (e.g. Wipe counters)"
         value={name}
-        onChange={e => { setName(e.target.value); setRoomError(null) }}
+        onChange={e => { setName(e.target.value); setRoomError(null); setNameError(false) }}
         className="w-full px-4 py-3 text-sm text-slate-800 placeholder-slate-400 border-b border-slate-200 focus:outline-none"
       />
       <textarea
@@ -482,6 +500,12 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
         className="w-full px-4 py-3 text-sm text-slate-800 placeholder-slate-400 focus:outline-none resize-none"
       />
     </div>
+    {nameError && (
+      <p id="task-name-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-5 leading-relaxed">
+        {NAME_REQUIRED_MESSAGE}
+      </p>
+    )}
+    </>
   )
 
   return (
@@ -615,7 +639,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
             </button>
             <button
               onClick={handleStep1Save}
-              disabled={!selectedRoom}
+              disabled={!selectedRoom || !hasName}
               className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
               style={{ backgroundColor: '#1a2332' }}
             >
@@ -655,7 +679,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
             </button>
             <button
               onClick={handleDishwasherSave}
-              disabled={hasDishwasher === null}
+              disabled={hasDishwasher === null || !hasName}
               className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
               style={{ backgroundColor: '#1a2332' }}
             >
@@ -826,7 +850,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
             </button>
             <button
               onClick={handleLaundrySave}
-              disabled={!laundryStepValid}
+              disabled={!laundryStepValid || !hasName}
               className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
               style={{ backgroundColor: '#1a2332' }}
             >
@@ -879,7 +903,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
             </button>
             <button
               onClick={handleStep2Save}
-              disabled={!dirtLevel}
+              disabled={!dirtLevel || !hasName}
               className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
               style={{ backgroundColor: '#1a2332' }}
             >

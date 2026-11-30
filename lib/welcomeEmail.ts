@@ -84,7 +84,7 @@ export function welcomeEmailHtml(opts: { firstName: string; role: Role }): strin
       ${highlightsHtml('What you get as a Tidy Pro', PRO_HIGHLIGHTS)}
       <h3 style="${H3}">What happens next</h3>
       <p style="${P}">
-        We&rsquo;re bringing Tidy Pros on a few at a time during early access. We&rsquo;ll email you as
+        We&rsquo;re bringing Tidy Pros on a few at a time. We&rsquo;ll email you as
         soon as your account is approved so you can finish onboarding: your profile, background check,
         and payout setup.
       </p>`
@@ -96,7 +96,7 @@ export function welcomeEmailHtml(opts: { firstName: string; role: Role }): strin
       ${highlightsHtml("Why you'll love Tydio", CUSTOMER_HIGHLIGHTS)}
       <h3 style="${H3}">What happens next</h3>
       <p style="${P}">
-        We&rsquo;re letting customers in a few at a time during early access. You&rsquo;re on the list,
+        We&rsquo;re letting customers in a few at a time. You&rsquo;re on the list,
         and we&rsquo;ll email you as soon as you can book your first cleaning.
       </p>
       <p style="${P}">

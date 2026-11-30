@@ -81,7 +81,8 @@ export async function unsuspendAccounts(admin: Admin, profileIds: string[]): Pro
   return data?.length ?? 0
 }
 
-export const WAITLISTED_BOOKING_MESSAGE = "You're on the waitlist and can't book Tidy Pros right now. We'll notify you as soon as you can."
+import { WAITLISTED_BOOKING_MESSAGE } from '@/lib/waitlistMessage'
+export { WAITLISTED_BOOKING_MESSAGE }
 
 // The error to show when a customer without booking access (waitlisted, paused,
 // closed, denied) tries to book, or null.

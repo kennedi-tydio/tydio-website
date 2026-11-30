@@ -11,6 +11,7 @@ import { notifyIfOnboardingComplete } from '@/lib/onboardingComplete'
 import { sendEmail, emailShell, escapeHtml, TYDIO_ADMIN_EMAIL } from '@/lib/email'
 import { researchAreaMarketPrice, researchStateMedianPrice } from '@/lib/marketPricing'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
+import { textOffWaitlist } from '@/lib/waitlistText'
 import { sendPush, sendPushForPayload } from '@/lib/push'
 import { listPushRecipients, parseAdminPushForm, pickRecipients } from '@/lib/adminPush'
 import { notifyInsuranceDenied } from '@/lib/notifications'
@@ -137,6 +138,7 @@ export async function addZipCodeAction(
       }).in('id', users.map(u => u.id))
 
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+      await Promise.allSettled(users.map(user => textOffWaitlist(admin, user.id, 'area')))
       await Promise.allSettled(users.map(user =>
         sendEmail({
           to: [{ email: user.email, name: user.first_name ?? undefined }],
@@ -217,6 +219,7 @@ export async function activateAreaAction(
     }).in('id', users.map(u => u.id))
 
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+    await Promise.allSettled(users.map(user => textOffWaitlist(admin, user.id, 'area')))
     await Promise.allSettled(users.map(user =>
       sendEmail({
         to: [{ email: user.email, name: user.first_name ?? undefined }],
@@ -479,6 +482,7 @@ export async function grantAccessAction(
     } catch (err) {
       console.error('[Tydio] Access granted email failed:', err)
     }
+    await textOffWaitlist(admin, profileId)
   }
 
   revalidatePath('/admin/users')
@@ -512,7 +516,7 @@ export async function denyAccessAction(
           </h2>
           <p style="margin:0 0 12px;color:#475569;font-size:15px;line-height:1.6;">
             Thanks for your interest in Tydio. We're only able to bring a limited number of people on
-            during early access, and we can't offer you access at this time.
+            right now, and we can't offer you access at this time.
           </p>
           <p style="margin:0;color:#94a3b8;font-size:13px;">
             You were notified because you signed up for Tydio.

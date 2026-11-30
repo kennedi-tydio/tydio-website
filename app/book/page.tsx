@@ -103,6 +103,7 @@ export default async function BookPage() {
       firstName={profile.first_name ?? 'Your'}
       photoUrls={photoUrls}
       canBook={canBook}
+      bookingAccessStatus={profile.booking_access_status}
       allTasksIncluded={allTasksIncluded}
     />
   )

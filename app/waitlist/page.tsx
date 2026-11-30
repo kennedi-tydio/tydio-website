@@ -44,7 +44,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
               Thanks for your interest{profile.first_name ? `, ${profile.first_name}` : ''}
             </h1>
             <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-              We&apos;re only able to bring a limited number of people on during early access, and we
+              We&apos;re only able to bring a limited number of people on right now, and we
               can&apos;t offer you access at this time.
             </p>
           </div>
@@ -74,8 +74,8 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
           </h1>
           <p className="text-sm text-slate-500 mt-2 leading-relaxed">
             {isPro
-              ? "Thanks for applying to be a Tidy Pro. We're bringing cleaners on a few at a time during early access, and we'll let you know as soon as you can start setting up your profile."
-              : "Thanks for signing up. We're letting customers in a few at a time during early access, and we'll let you know as soon as you can book your first cleaning. In the meantime, you can set up your profile and add Tidy Tasks."}
+              ? "Thanks for applying to be a Tidy Pro. We're bringing cleaners on a few at a time, and we'll let you know as soon as you can start setting up your profile."
+              : "Thanks for signing up. We're letting customers in a few at a time, and we'll let you know as soon as you can book your first cleaning. In the meantime, you can set up your profile and add Tidy Tasks."}
           </p>
           <p className="text-sm text-slate-500 mt-3 leading-relaxed">
             Keep an eye on <span className="font-medium text-slate-700">{profile.email}</span>.
