@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { isAdminSecret } from '@/lib/auth/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail, emailShell, escapeHtml } from '@/lib/email'
+import { textOffWaitlist } from '@/lib/waitlistText'
 
 // POST /api/admin/activate-service-area
 // Body: { service_area_id: string, secret: string }
@@ -77,7 +78,8 @@ export async function POST(req: NextRequest) {
       })
       .in('id', users.map(u => u.id))
 
-    // Send notification emails
+    // Text the ones who opted in, then email everyone
+    await Promise.allSettled(users.map(user => textOffWaitlist(admin, user.id, 'area')))
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
 
     await Promise.allSettled(
