@@ -18,10 +18,20 @@ const inputClass =
   'w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-brand transition-colors'
 const cardClass = 'bg-white rounded-2xl border border-slate-100 shadow-sm p-5'
 
+// A customer a code was emailed to.
+export type PromoEmailedRecipient = {
+  customerId: string
+  name: string
+  email: string | null
+  emailedAt: string
+}
+
 type Props = {
   promos: AdminPromoCode[]
   customers: PromoRecipientCandidate[]
   emailedTo: Record<string, string[]>
+  // Per code, newest first.
+  emailedList: Record<string, PromoEmailedRecipient[]>
 }
 
 function displayName(c: PromoRecipientCandidate): string {
@@ -190,7 +200,7 @@ function SendPromoCodeForm({
   emailedTo,
   selectedPromoId,
   onSelectPromo,
-}: Props & { selectedPromoId: string; onSelectPromo: (id: string) => void }) {
+}: Omit<Props, 'emailedList'> & { selectedPromoId: string; onSelectPromo: (id: string) => void }) {
   const [state, action] = useActionState(async (prev: PromoFormState, formData: FormData) => {
     const result = await sendPromoCodeAction(prev, formData)
     // Once a send goes out, start fresh so the same people/message aren't re-sent by accident.
@@ -360,11 +370,11 @@ function SendPromoCodeForm({
   )
 }
 
-function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
+function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; emailedList: Record<string, PromoEmailedRecipient[]> }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  // The code whose per-customer uses are open.
-  const [openId, setOpenId] = useState<string | null>(null)
+  // The code whose per-customer uses, or whose emailed customers, are open.
+  const [open, setOpen] = useState<{ id: string; list: 'uses' | 'emailed' } | null>(null)
 
   function setActive(id: string, active: boolean) {
     setError(null)
@@ -401,7 +411,9 @@ function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
             <tbody className="divide-y divide-slate-100">
               {promos.map((p) => {
                 const expired = isExpired(p)
-                const isOpen = openId === p.id
+                const isOpen = open?.id === p.id && open.list === 'uses'
+                const emailedOpen = open?.id === p.id && open.list === 'emailed'
+                const sentTo = emailedList[p.id] ?? []
                 return (
                   <Fragment key={p.id}>
                   <tr>
@@ -413,7 +425,7 @@ function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
                         <button
                           type="button"
                           aria-expanded={isOpen}
-                          onClick={() => setOpenId(isOpen ? null : p.id)}
+                          onClick={() => setOpen(isOpen ? null : { id: p.id, list: 'uses' })}
                           className="font-medium underline decoration-dotted underline-offset-2 hover:text-slate-900"
                           title="See uses per customer"
                         >
@@ -430,7 +442,22 @@ function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
                     <td className="py-2.5 pr-4 text-slate-500">
                       {p.max_uses_per_customer == null ? 'No limit' : p.max_uses_per_customer}
                     </td>
-                    <td className="py-2.5 pr-4 text-slate-700">{p.emailed}</td>
+                    <td className="py-2.5 pr-4 text-slate-700">
+                      {sentTo.length > 0 ? (
+                        <button
+                          type="button"
+                          aria-expanded={emailedOpen}
+                          onClick={() => setOpen(emailedOpen ? null : { id: p.id, list: 'emailed' })}
+                          className="font-medium underline decoration-dotted underline-offset-2 hover:text-slate-900"
+                          title="See who it was emailed to"
+                        >
+                          {p.emailed}
+                          <span className="ml-1 text-slate-400">{emailedOpen ? '▴' : '▾'}</span>
+                        </button>
+                      ) : (
+                        p.emailed
+                      )}
+                    </td>
                     <td className="py-2.5 pr-4 text-slate-700">{money(p.discountGiven)}</td>
                     <td className="py-2.5 pr-4 text-slate-500">{p.expires_at ? shortDate(p.expires_at) : '—'}</td>
                     <td className="py-2.5">
@@ -489,6 +516,39 @@ function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
                       </td>
                     </tr>
                   )}
+                  {emailedOpen && (
+                    <tr>
+                      <td colSpan={9} className="pb-3">
+                        <div className="rounded-lg border border-slate-100 bg-slate-50 overflow-hidden">
+                          <table className="w-full text-xs">
+                            <thead>
+                              <tr className="text-left text-slate-400">
+                                <th className="px-3 py-2 font-medium">Customer</th>
+                                <th className="px-3 py-2 font-medium">Email</th>
+                                <th className="px-3 py-2 font-medium">Emailed</th>
+                                <th className="px-3 py-2 font-medium">Used it</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {sentTo.map((r) => {
+                                const uses = p.usesByCustomer.find((u) => u.customerId === r.customerId)?.uses ?? 0
+                                return (
+                                  <tr key={r.customerId}>
+                                    <td className="px-3 py-2 text-slate-900">{r.name}</td>
+                                    <td className="px-3 py-2 text-slate-700">{r.email ?? '—'}</td>
+                                    <td className="px-3 py-2 text-slate-500">{shortDate(r.emailedAt)}</td>
+                                    <td className="px-3 py-2 text-slate-700">
+                                      {uses > 0 ? `Yes${uses > 1 ? ` (${uses} times)` : ''}` : <span className="text-slate-400">Not yet</span>}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
                   </Fragment>
                 )
               })}
@@ -500,7 +560,7 @@ function PromoCodeTable({ promos }: { promos: AdminPromoCode[] }) {
   )
 }
 
-export default function PromoCodesAdmin({ promos, customers, emailedTo }: Props) {
+export default function PromoCodesAdmin({ promos, customers, emailedTo, emailedList }: Props) {
   // The code the email form sends; a newly created code is picked automatically.
   const [chosenPromoId, setChosenPromoId] = useState<string | null>(null)
   const firstSendable = promos.find((p) => p.active && !isExpired(p))?.id ?? ''
@@ -517,7 +577,7 @@ export default function PromoCodesAdmin({ promos, customers, emailedTo }: Props)
           onSelectPromo={setChosenPromoId}
         />
       </div>
-      <PromoCodeTable promos={promos} />
+      <PromoCodeTable promos={promos} emailedList={emailedList} />
     </div>
   )
 }
