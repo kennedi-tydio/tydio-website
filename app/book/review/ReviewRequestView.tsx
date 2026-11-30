@@ -772,7 +772,7 @@ export default function ReviewRequestView({
               </span>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed px-4 pb-3.5">
-              The ${processingFee.toFixed(2)} in booking fees is nonrefundable. If your booking is canceled, you&apos;ll be refunded ${discountedPrice.toFixed(2)}. If you cancel an accepted booking less than 2 hours before it starts, you&apos;ll be refunded 50% (${lateCancelRefund(totalPrice).toFixed(2)}).
+              The ${processingFee.toFixed(2)} in booking fees is nonrefundable. If your booking is canceled, you&apos;ll be refunded ${discountedPrice.toFixed(2)}. If you cancel an accepted booking less than 2 hours before it starts, you&apos;ll be refunded 50% of ${discountedPrice.toFixed(2)} (${lateCancelRefund(discountedPrice).toFixed(2)}).
             </p>
             </>)}
           </div>
@@ -803,7 +803,7 @@ export default function ReviewRequestView({
               {confirmError}
             </p>
           ) : null}
-          {!quoteMode && startsSoon && <LateCancelNotice refund={lateCancelRefund(totalPrice)} className="mb-3" />}
+          {!quoteMode && startsSoon && <LateCancelNotice refund={lateCancelRefund(discountedPrice)} className="mb-3" />}
           {quoteMode ? (
             <button
               type="button"

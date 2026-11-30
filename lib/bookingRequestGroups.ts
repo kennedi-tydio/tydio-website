@@ -1,3 +1,4 @@
+import type Stripe from 'stripe'
 import { stripe } from '@/lib/stripe'
 import { requiredServicesForTasks } from '@/lib/tidyProServices'
 import type { createAdminClient } from '@/lib/supabase/admin'
@@ -327,6 +328,19 @@ async function refundAfterDifferences(
   return refund.id
 }
 
+// The nonrefundable part of a payment: the fee Stripe actually took on it, plus the Trust
+// & Support fee when the payment carried one. Needs the intent retrieved with
+// latest_charge.balance_transaction expanded; until Stripe's record appears, its fee is
+// worked out from the card's country.
+function nonrefundableFeeCents(intent: Stripe.PaymentIntent): number {
+  const charge = typeof intent.latest_charge === 'object' ? intent.latest_charge : null
+  const balance = charge && typeof charge.balance_transaction === 'object' ? charge.balance_transaction : null
+  const percentage = stripePercentageForCardCountry(charge?.payment_method_details?.card?.country)
+  const stripeFeeCents = balance?.fee ?? Math.round(stripeProcessingFee(intent.amount_received / 100, percentage) * 100)
+  const trustSupportFee = Number(intent.metadata?.trust_support_fee)
+  return stripeFeeCents + (Number.isFinite(trustSupportFee) && trustSupportFee > 0 ? Math.round(trustSupportFee * 100) : 0)
+}
+
 // Refunds what the customer paid minus the fee Stripe actually took on this charge, and
 // minus the Trust & Support fee when the payment carried one (its metadata says so;
 // payments made before it existed don't). Stripe's record can take a moment to appear
@@ -334,12 +348,7 @@ async function refundAfterDifferences(
 // this, it's only refunded once.
 export async function refundBookingPayment(paymentIntentId: string): Promise<string> {
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge.balance_transaction'] })
-  const charge = typeof intent.latest_charge === 'object' ? intent.latest_charge : null
-  const balance = charge && typeof charge.balance_transaction === 'object' ? charge.balance_transaction : null
-  const percentage = stripePercentageForCardCountry(charge?.payment_method_details?.card?.country)
-  const stripeFeeCents = balance?.fee ?? Math.round(stripeProcessingFee(intent.amount_received / 100, percentage) * 100)
-  const trustSupportFee = Number(intent.metadata?.trust_support_fee)
-  const feeCents = stripeFeeCents + (Number.isFinite(trustSupportFee) && trustSupportFee > 0 ? Math.round(trustSupportFee * 100) : 0)
+  const feeCents = nonrefundableFeeCents(intent)
 
   const plan = await afterDifferenceRefunds(intent, 'minus_fee')
   if (plan && 'done' in plan) return plan.done
@@ -367,30 +376,33 @@ export async function refundBookingInFull(paymentIntentId: string): Promise<stri
   return refund.id
 }
 
-// For a customer canceling late: 50% of what they paid comes back.
+// For a customer canceling late: 50% of what they paid comes back, worked out on the
+// price after the booking fees, which are nonrefundable (none of them comes back).
 export async function refundLateCancellation(paymentIntentId: string): Promise<string> {
-  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge.balance_transaction'] })
+  const feeCents = nonrefundableFeeCents(intent)
   const plan = await afterDifferenceRefunds(intent, 'late')
   if (plan && 'done' in plan) return plan.done
-  if (plan) return refundAfterDifferences(paymentIntentId, 'late', plan, Math.round(lateCancelRefund(plan.baseCents / 100) * 100))
+  if (plan) return refundAfterDifferences(paymentIntentId, 'late', plan, Math.round(lateCancelRefund(Math.max(0, plan.baseCents - feeCents) / 100) * 100))
 
   const refund = await stripe.refunds.create(
-    { payment_intent: paymentIntentId, amount: Math.round(lateCancelRefund(intent.amount_received / 100) * 100) },
+    { payment_intent: paymentIntentId, amount: Math.round(lateCancelRefund(Math.max(0, intent.amount_received - feeCents) / 100) * 100) },
     { idempotencyKey: `refund-booking-late-${paymentIntentId}` }
   )
   return refund.id
 }
 
 // The admin's half refund (an admin cancellation or a settled incident): half of what
-// they paid comes back.
+// they paid comes back, worked out on the price after the nonrefundable booking fees.
 export async function refundHalf(paymentIntentId: string): Promise<string> {
-  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge.balance_transaction'] })
+  const feeCents = nonrefundableFeeCents(intent)
   const plan = await afterDifferenceRefunds(intent, 'half')
   if (plan && 'done' in plan) return plan.done
-  if (plan) return refundAfterDifferences(paymentIntentId, 'half', plan, Math.round(halfRefund(plan.baseCents / 100) * 100))
+  if (plan) return refundAfterDifferences(paymentIntentId, 'half', plan, Math.round(halfRefund(Math.max(0, plan.baseCents - feeCents) / 100) * 100))
 
   const refund = await stripe.refunds.create(
-    { payment_intent: paymentIntentId, amount: Math.round(halfRefund(intent.amount_received / 100) * 100) },
+    { payment_intent: paymentIntentId, amount: Math.round(halfRefund(Math.max(0, intent.amount_received - feeCents) / 100) * 100) },
     { idempotencyKey: `refund-booking-half-${paymentIntentId}` }
   )
   return refund.id
@@ -731,7 +743,7 @@ async function emailAdminCancellation(
   const outcome = {
     full: `Full refund${amount}, including the Stripe processing fee.`,
     minus_fee: `Refund${amount}. Booking fees aren’t refundable, so they were kept back.`,
-    half: `Partial refund (50%)${amount}.`,
+    half: `Partial refund (50%)${amount}. Booking fees aren’t refundable, so they were kept back.`,
     custom: `Partial refund${amount}.`,
     none: 'No refund.',
   }[refund]

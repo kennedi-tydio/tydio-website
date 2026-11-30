@@ -10,8 +10,11 @@ describe('incident settlement', () => {
     expect(incidentCleanerPay('full', 80)).toBe(0)
   })
 
-  it('splits a half refund like a late cancellation', () => {
-    expect(incidentRefundAmount('half', 100)).toBe(50)
+  it('splits a half refund like a late cancellation, leaving out the nonrefundable booking fees', () => {
+    // $100 less Stripe's estimated fee is $96.80; half is $48.40.
+    expect(incidentRefundAmount('half', 100)).toBe(48.4)
+    // And less the $1.99 Trust & Support fee: half of $94.81.
+    expect(incidentRefundAmount('half', 100, 1.99)).toBe(47.41)
     expect(incidentCleanerPay('half', 80)).toBe(40)
   })
 

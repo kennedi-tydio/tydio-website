@@ -552,7 +552,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'Still waiting for a Tidy Pro to accept, or more than 2 hours before the start: you’re refunded in full, except for the booking fees.',
-              'Within 2 hours of the start: you’re refunded 50%. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
+              'Within 2 hours of the start: you’re refunded 50% of what you paid, not counting the booking fees, which are never refunded. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
               'Once your Tidy Pro has arrived, the booking can’t be canceled.',
             ],
           },
@@ -735,7 +735,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'You cancel before a Tidy Pro accepts, or more than 2 hours before the start: everything except the booking fees.',
-              'You cancel within 2 hours of the start: 50% of what you paid. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
+              'You cancel within 2 hours of the start: 50% of what you paid, not counting the booking fees. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
               'No Tidy Pro accepts in time (at least an hour before the start): we cancel it and refund everything except the booking fees.',
               'Your Tidy Pro declines or cancels and you don’t choose a replacement: everything except the booking fees.',
               'Your Tidy Pro cancels less than an hour before the start: everything, including the booking fees.',

@@ -35,6 +35,7 @@ type Visit = {
   suspended_for_payment_at: string | null
   stripe_payment_intent_id: string | null
   total_customer_charge: number | null
+  pricing_breakdown: unknown
   cleaner_pay: number | null
   tidy_pro_id: string | null
 }
@@ -84,7 +85,7 @@ async function getVisits(admin: Admin): Promise<{ rows: Visit[]; error: string |
     const { data, error } = await admin
       .from('bookings')
       .select(
-        'id, recurring_booking_id, scheduled_date, scheduled_time, status, decision_status, progress_status, cleaner_marked_complete_at, payment_due_at, payment_failed_at, suspended_for_payment_at, stripe_payment_intent_id, total_customer_charge, cleaner_pay, tidy_pro_id'
+        'id, recurring_booking_id, scheduled_date, scheduled_time, status, decision_status, progress_status, cleaner_marked_complete_at, payment_due_at, payment_failed_at, suspended_for_payment_at, stripe_payment_intent_id, total_customer_charge, pricing_breakdown, cleaner_pay, tidy_pro_id'
       )
       .not('recurring_booking_id', 'is', null)
       .order('id')

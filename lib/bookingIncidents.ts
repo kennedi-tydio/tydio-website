@@ -51,7 +51,8 @@ export function incidentRefundAmount(level: SettledRefundLevel, totalCharge: num
   if (level === 'full') return totalCharge
   // An estimate at a US card's rate; the real amount is what Stripe refunds.
   if (level === 'minus_fee') return Math.max(0, Math.round((netOfStripeFee(totalCharge) - trustSupportFee) * 100) / 100)
-  if (level === 'half') return halfRefund(totalCharge)
+  // Half of what's left after the nonrefundable booking fees (same US-rate estimate).
+  if (level === 'half') return halfRefund(Math.max(0, Math.round((netOfStripeFee(totalCharge) - trustSupportFee) * 100) / 100))
   return 0
 }
 
@@ -295,7 +296,7 @@ export async function resolveBookingIncident(
       const { refundId, refunded } = await refundBookingTotal(admin, booking, level)
       await admin.from('bookings').update({ stripe_refund_id: refundId }).eq('id', bookingId)
       // Less the fee Stripe actually took, which the estimate can't know.
-      if (level === 'minus_fee' && refunded != null) refund = refunded
+      if ((level === 'minus_fee' || level === 'half') && refunded != null) refund = refunded
     } catch (err) {
       await admin
         .from('bookings')

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { INCIDENT_LABELS, REFUND_LEVEL_LABELS, incidentCleanerPay, incidentRefundAmount } from '@/lib/bookingIncidents'
 import { serviceAddressText } from '@/lib/bookingIncidentEmail'
 import { bookingStartInstant } from '@/lib/bookingTime'
+import { trustSupportFeeOf } from '@/lib/pricingRules'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import ResolveIncidentForm from './ResolveIncidentForm'
 
@@ -66,7 +67,7 @@ export default async function AdminIncidentPage({ params }: { params: Promise<{ 
   const options = (['full', 'half', 'none'] as const).map((level) => ({
     level,
     label: REFUND_LEVEL_LABELS[level],
-    refund: booking.stripe_payment_intent_id ? incidentRefundAmount(level, booking.total_customer_charge ?? 0) : 0,
+    refund: booking.stripe_payment_intent_id ? incidentRefundAmount(level, booking.total_customer_charge ?? 0, trustSupportFeeOf(booking.pricing_breakdown)) : 0,
     cleanerPay: incidentCleanerPay(level, booking.cleaner_pay ?? 0),
   }))
   const start =

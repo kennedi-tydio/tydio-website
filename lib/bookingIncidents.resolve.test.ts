@@ -64,9 +64,11 @@ beforeEach(() => vi.clearAllMocks())
 describe('resolveBookingIncident', () => {
   it('refunds half, pays the cleaner half their pay, and emails both', async () => {
     const { admin, updates } = fakeAdmin()
+    // What Stripe refunded: half of the payment after the nonrefundable booking fees.
+    vi.mocked(refundBookingTotal).mockResolvedValueOnce({ refundId: 're_half', refunded: 48.4 })
     const result = await resolveBookingIncident(admin, 'b1', 'half', 'Sorry about this', false)
 
-    expect(result).toEqual({ success: true, refund: 50, cleanerPay: 40 })
+    expect(result).toEqual({ success: true, refund: 48.4, cleanerPay: 40 })
     expect(refundBookingTotal).toHaveBeenCalledWith(admin, expect.objectContaining({ stripe_payment_intent_id: 'pi_1' }), 'half')
     expect(updates.find((u) => u.values.incident_refund_level)?.values).toMatchObject({ incident_refund_level: 'half', cleaner_pay: 40, incident_note: 'Sorry about this' })
     expect(updates.some((u) => u.values.stripe_refund_id === 're_half')).toBe(true)

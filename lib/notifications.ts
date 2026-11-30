@@ -89,10 +89,13 @@ export function notifyBookingCancelledConfirmation(): NotificationPayload {
   }
 }
 
-export function notifyLateCancelConfirmation(refund: number): NotificationPayload {
+// `refund` leaves out the booking fees, which are nonrefundable; null when Stripe's
+// amount couldn't be read back.
+export function notifyLateCancelConfirmation(refund: number | null): NotificationPayload {
+  const amount = refund != null ? `$${refund.toFixed(2)} (50%, not counting the nonrefundable booking fees)` : '50% (not counting the nonrefundable booking fees)'
   return {
     title: 'Booking canceled',
-    body: `Your booking has been canceled. Because it was less than 2 hours away, $${refund.toFixed(2)} (50%) has been refunded. Your tasks are back on your list.`,
+    body: `Your booking has been canceled. Because it was less than 2 hours away, ${amount} has been refunded. Your tasks are back on your list.`,
     url: siteUrl('/dashboard'),
   }
 }
@@ -119,7 +122,7 @@ export function notifyAdminCancelledBooking(refund: 'full' | 'minus_fee' | 'half
   const outcome = {
     full: `${amount} has been refunded in full`,
     minus_fee: `${amount} has been refunded, minus the nonrefundable booking fees`,
-    half: `${amount} has been refunded, half of what you paid`,
+    half: `${amount} has been refunded, half of what you paid not counting the nonrefundable booking fees`,
     custom: `${amount} has been refunded`,
     none: 'your payment was not refunded. We’ve emailed you the reason',
   }[refund]

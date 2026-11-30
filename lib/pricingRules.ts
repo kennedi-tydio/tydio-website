@@ -375,7 +375,9 @@ export function refundableAmount(totalCharge: number, percentage: number = STRIP
 }
 
 // A customer canceling an accepted booking within LATE_CANCEL_WINDOW_HOURS of its start
-// (see lib/bookingTime) gets 50% of what they paid back. The 50% kept is split as usual:
+// (see lib/bookingTime) gets 50% of what they paid back, worked out on the price after the
+// booking fees (Stripe's and the Trust & Support fee), which are nonrefundable — pass that
+// amount, not the total charge. The 50% kept is split as usual:
 // the cleaner, who held that time for them, gets 80% of it and Tydio 20%. That makes the
 // cleaner's pay 50% of what they would have earned (the booking's `cleaner_pay`), i.e.
 // 40% of the Service Price.
@@ -391,7 +393,8 @@ export function lateCancelCleanerPay(cleanerPay: number): number {
 }
 
 // The admin's "half refund" (canceling a booking, or settling an incident): half of
-// what they paid back, and the cleaner is paid half their usual pay.
+// what they paid back, and the cleaner is paid half their usual pay. Like the late cancel,
+// pass the price after the nonrefundable booking fees, not the total charge.
 export const HALF_REFUND_RATE = 0.5
 
 export function halfRefund(totalCharge: number): number {

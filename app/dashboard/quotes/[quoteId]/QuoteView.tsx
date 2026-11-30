@@ -302,7 +302,7 @@ export default function QuoteView(props: Props) {
               <p className="text-xs text-slate-500 leading-relaxed px-4 pb-3.5">
                 The ${pricing.processingFee.toFixed(2)} in booking fees is nonrefundable. If your booking is canceled or {cleanerName}{' '}
                 doesn&apos;t accept it, you&apos;ll be refunded ${pricing.discountedPrice.toFixed(2)}. If you cancel an accepted booking less than
-                2 hours before it starts, you&apos;ll be refunded 50% (${lateCancelRefund(pricing.totalPrice).toFixed(2)}).
+                2 hours before it starts, you&apos;ll be refunded 50% of ${pricing.discountedPrice.toFixed(2)} (${lateCancelRefund(pricing.discountedPrice).toFixed(2)}).
               </p>
             </div>
           </>
@@ -355,7 +355,7 @@ export default function QuoteView(props: Props) {
               </div>
             ) : status === 'quoted' ? (
               <div className="flex flex-col gap-2">
-                {startsSoon && pricing && <LateCancelNotice refund={lateCancelRefund(pricing.totalPrice)} className="mb-1" />}
+                {startsSoon && pricing && <LateCancelNotice refund={lateCancelRefund(pricing.discountedPrice)} className="mb-1" />}
                 {paymentFailed || !selectedCard ? (
                   <Link
                     href={paymentHref}

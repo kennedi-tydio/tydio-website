@@ -18,7 +18,7 @@ import {
   liveReplacementGroup,
 } from '@/lib/bookingRequestGroups'
 import { bookingStartInstant, hasAcceptanceWindowClosed, isLateCancellation } from '@/lib/bookingTime'
-import { lateCancelCleanerPay, lateCancelRefund } from '@/lib/pricingRules'
+import { lateCancelCleanerPay } from '@/lib/pricingRules'
 import { canChangeStartTime, hasScheduleConflict } from '@/lib/bookingTimeProposals'
 import type { TidyTask } from '@/app/dashboard/types'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
@@ -188,9 +188,10 @@ export async function cancelBookingRequestAction(
 
   // On the booking's whole total, including any upcharges they paid.
   let refundId: string | null = null
+  let refunded: number | null = null
   if (booking.stripe_payment_intent_id) {
     try {
-      refundId = (await refundBookingTotal(admin, booking, isLate ? 'late_cancel' : 'minus_fee')).refundId
+      ;({ refundId, refunded } = await refundBookingTotal(admin, booking, isLate ? 'late_cancel' : 'minus_fee'))
     } catch (err) {
       return { error: userFacingError(err, 'Failed to refund this booking.') }
     }
@@ -223,13 +224,13 @@ export async function cancelBookingRequestAction(
   await restoreBookingTasks(admin, session.profileId, (booking.task_list as TidyTask[] | null) ?? [])
 
   // The cleaner who declined has already moved on, so they don't need to hear about it.
-  const total = booking.total_customer_charge ?? 0
   if (booking.tidy_pro_id && !declinedAndHeld) {
     const firstName = customer?.first_name ?? 'The customer'
     await notifyTidyPro(admin, booking.tidy_pro_id, isLate ? notifyCustomerCancelledLate(firstName, lateCancelCleanerPay(booking.cleaner_pay ?? 0), bookingId) : cancelledPayload)
   }
-  // The customer canceled, so only the Tidy Pro is texted.
-  await notifyCustomer(admin, session.profileId, isLate ? notifyLateCancelConfirmation(lateCancelRefund(total)) : notifyBookingCancelledConfirmation(), {
+  // The customer canceled, so only the Tidy Pro is texted. The amount is what Stripe
+  // actually refunded, which leaves out the nonrefundable booking fees.
+  await notifyCustomer(admin, session.profileId, isLate ? notifyLateCancelConfirmation(refunded) : notifyBookingCancelledConfirmation(), {
     sms: false,
   })
   await emailAdminCustomerCancel(admin, bookingId, {

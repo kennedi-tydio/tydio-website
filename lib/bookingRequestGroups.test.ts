@@ -182,10 +182,16 @@ describe('cancellation refunds', () => {
     expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_1' }, { idempotencyKey: 'refund-booking-full-pi_1' })
   })
 
-  it('refunds 50% when the customer cancels late', async () => {
+  it('refunds 50% of what was paid after the nonrefundable fees when the customer cancels late', async () => {
+    // $37.74 paid, Stripe took $1.39 and the Trust & Support fee was $1.99: 50% of $34.36.
+    vi.mocked(stripe.paymentIntents.retrieve).mockResolvedValueOnce({
+      amount_received: 3774,
+      metadata: { trust_support_fee: '1.99' },
+      latest_charge: { amount_refunded: 0, balance_transaction: { fee: 139 } },
+    } as any)
     await refundLateCancellation('pi_1')
     expect(stripe.refunds.create).toHaveBeenCalledWith(
-      { payment_intent: 'pi_1', amount: 1887 },
+      { payment_intent: 'pi_1', amount: 1718 },
       { idempotencyKey: 'refund-booking-late-pi_1' }
     )
   })
@@ -201,14 +207,14 @@ describe('refundBookingTotal', () => {
   // Later tests rely on the default mock.
   afterEach(() => vi.mocked(stripe.paymentIntents.retrieve).mockReset().mockResolvedValue({ amount_received: 3774 } as any))
 
-  it('takes the same share of an upcharge as of the booking, so it adds up to that share of the total', async () => {
+  it('takes the same share of an upcharge as of the booking (after each payment’s fees), so it adds up to that share of the total', async () => {
     vi.mocked(stripe.paymentIntents.retrieve).mockImplementation(async (id: string) => ({ amount_received: id === 'pi_up' ? 2090 : 3774 }) as any)
     const { admin, updates } = fakeAdmin({ booking_upcharges: [{ data: [paidUpcharge] }] })
 
     const result = await refundBookingTotal(admin, { id: 'b1', stripe_payment_intent_id: 'pi_1' }, 'half')
 
-    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1887 }, { idempotencyKey: 'refund-booking-half-pi_1' })
-    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_up', amount: 1045 }, { idempotencyKey: 'refund-booking-half-pi_up' })
+    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1818 }, { idempotencyKey: 'refund-booking-half-pi_1' })
+    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_up', amount: 999 }, { idempotencyKey: 'refund-booking-half-pi_up' })
     expect(result.refundId).toBe('re_x')
     expect(updates.find((u) => u.table === 'booking_upcharges')?.values).toMatchObject({ status: 'refunded', stripe_refund_id: 're_x' })
   })
@@ -385,9 +391,11 @@ describe('cancelBookingAsAdmin', () => {
 
   it('refunds half when the admin chooses it, and says how much', async () => {
     const { admin } = fakeAdmin({ bookings: [{ data: [{ id: 'b1' }] }] }, { bookings: { ...booking, total_customer_charge: 40 } })
+    vi.mocked(stripe.refunds.retrieve).mockResolvedValueOnce({ amount: 1818 } as any)
     expect(await cancelBookingAsAdmin(admin, 'b1', 'half')).toEqual({ success: true })
-    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1887 }, { idempotencyKey: 'refund-booking-half-pi_1' })
-    expect(push.mock.calls.some(([, payload]: any) => payload.body.includes('$18.87 has been refunded'))).toBe(true)
+    // Half of $37.74 less Stripe's $1.39 fee, which isn't refundable.
+    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1818 }, { idempotencyKey: 'refund-booking-half-pi_1' })
+    expect(push.mock.calls.some(([, payload]: any) => payload.body.includes('$18.18 has been refunded'))).toBe(true)
   })
 
   it('refunds exactly the amount the admin enters', async () => {
@@ -422,7 +430,7 @@ describe('cancelBookingAsAdmin', () => {
     )
     expect(await cancelBookingAsAdmin(admin, 'b1', 'half')).toEqual({ success: true })
     expect(refundCreate).toHaveBeenCalledOnce()
-    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1887 }, { idempotencyKey: 'refund-booking-half-pi_1' })
+    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_1', amount: 1818 }, { idempotencyKey: 'refund-booking-half-pi_1' })
   })
 
   it('refuses a custom refund of nothing, or more than was paid', async () => {

@@ -157,10 +157,11 @@ export default async function CurrentBookingPage({
   ]
 
   // Shown on the cancel button, so the customer knows before they tap it. A recurring
-  // visit not paid yet costs nothing to cancel.
+  // visit not paid yet costs nothing to cancel. The booking fees (on the booking and any
+  // upcharges) are nonrefundable, so the 50% is of what's left after them.
   const lateCancelRefundAmount =
     booking.stripe_payment_intent_id && isLateCancellation(booking.scheduled_date, booking.scheduled_time, new Date(), booking.time_zone)
-      ? lateCancelRefund(totalPrice)
+      ? lateCancelRefund(bookingPrice + upchargeAmount)
       : null
 
   // Its recurring series, while still active: Cancel then asks this visit or the whole series.

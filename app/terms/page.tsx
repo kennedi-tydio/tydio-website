@@ -475,7 +475,8 @@ export default function TermsPage() {
               ]} />
               <p>
                 <strong>Late cancellations.</strong> If you cancel an accepted booking less than 2 hours before its
-                scheduled start time, you will be refunded 50% of the amount you paid. The rest is split between your Tidy
+                scheduled start time, you will be refunded 50% of the amount you paid, not counting the booking fees, which are
+                nonrefundable. The rest is split between your Tidy
                 Pro, who reserved that time for you and receives 80% of it, and Tydio, which receives 20%.
               </p>
               <p>
