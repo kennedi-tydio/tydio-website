@@ -66,6 +66,8 @@ export async function deleteOwnAccount(admin: Admin, profileId: string): Promise
   const folders = [
     ...PROFILE_BUCKETS.map(bucket => ({ bucket, prefix: profileId })),
     ...(bookings ?? []).map(b => ({ bucket: 'task-photos', prefix: b.id })),
+    // Photos sent in these bookings' messages (lib/messagePhotos), by either side.
+    ...(bookings ?? []).map(b => ({ bucket: 'message-photos', prefix: b.id })),
   ]
   await Promise.all(folders.map(({ bucket, prefix }) => removeFolder(admin, bucket, prefix)))
 

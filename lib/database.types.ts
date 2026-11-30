@@ -514,6 +514,7 @@ export interface Database {
           proposed_date: string | null
           proposed_time: string | null
           proposal_status: string | null
+          photo_path: string | null
         }
         Insert: {
           id?: string
@@ -525,6 +526,7 @@ export interface Database {
           proposed_date?: string | null
           proposed_time?: string | null
           proposal_status?: string | null
+          photo_path?: string | null
         }
         Update: Partial<Database['public']['Tables']['booking_messages']['Insert']>
         Relationships: []

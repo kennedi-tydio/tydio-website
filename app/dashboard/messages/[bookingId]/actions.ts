@@ -58,7 +58,13 @@ async function notifyTidyPro(
   await sendPushForPayload(tidyProId, payload).catch(() => {})
 }
 
-export async function sendMessageAction(bookingId: string, body: string): Promise<{ success: true } | { error: string }> {
+// `photoForm` carries an attached photo as "photo" (shrunk in the browser first); the
+// text is then an optional caption.
+export async function sendMessageAction(
+  bookingId: string,
+  body: string,
+  photoForm: FormData | null = null
+): Promise<{ success: true } | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'USER') return { error: 'Not authorized' }
 
@@ -73,7 +79,7 @@ export async function sendMessageAction(bookingId: string, body: string): Promis
 
   if (!booking) return { error: 'Booking not found.' }
 
-  const result = await sendBookingMessage(admin, bookingId, 'USER', body)
+  const result = await sendBookingMessage(admin, bookingId, 'USER', body, photoForm?.get('photo') ?? null)
   if ('error' in result) return result
 
   if (booking.tidy_pro_id) {

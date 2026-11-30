@@ -53,3 +53,12 @@ export async function readJpegExif(file: Blob): Promise<Blob | null> {
     return null
   }
 }
+
+// A photo for a booking message, shrunk the same way. Unlike a job photo, its
+// EXIF isn't sent: the other person sees this photo, and Tydio keeps no
+// location for it (the server strips any metadata left on it too).
+export async function prepareMessagePhoto(file: File): Promise<File | { error: string }> {
+  const photo = await prepareImage(file)
+  if (photo.size > MAX_UPLOAD_BYTES) return { error: PHOTO_TOO_LARGE_MESSAGE }
+  return photo
+}

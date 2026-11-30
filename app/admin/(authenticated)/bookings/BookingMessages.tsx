@@ -70,6 +70,12 @@ export default function BookingMessages({
                       fromCustomer ? 'bg-white border border-slate-200 text-slate-700' : 'bg-brand/10 border border-brand/20 text-slate-800'
                     }`}
                   >
+                    {m.photoUrl && (
+                      <a href={m.photoUrl} target="_blank" rel="noopener noreferrer" className={`block ${m.body ? 'mb-1' : ''}`}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- served by our own authenticated route */}
+                        <img src={m.photoUrl} alt="Photo sent in this message" className="max-h-48 rounded-md object-cover" />
+                      </a>
+                    )}
                     {m.body}
                     {m.proposal && (
                       <div className="mt-1 text-slate-500">

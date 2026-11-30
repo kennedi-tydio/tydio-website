@@ -31,6 +31,8 @@ export default function CleaningPhotos({
     onAfterCountChange?.(afterCount)
   }, [afterCount, onAfterCountChange])
   const [busy, setBusy] = useState<TaskPhotoKind | null>(null)
+  // Photos picked but still uploading, shown right away from the device.
+  const [pending, setPending] = useState<{ kind: TaskPhotoKind; url: string }[]>([])
   const [error, setError] = useState<string | null>(null)
 
   async function upload(kind: TaskPhotoKind, files: FileList | null) {
@@ -40,7 +42,9 @@ export default function CleaningPhotos({
     const room = MAX_PER_KIND - photos.filter((p) => p.kind === kind).length
     const chosen = Array.from(files).slice(0, Math.max(0, room))
     if (files.length > room) setError(`Only ${MAX_PER_KIND} ${kind} photos fit, so ${files.length - room} weren’t added.`)
-    for (const file of chosen) {
+    const previews = chosen.map((file) => ({ kind, url: URL.createObjectURL(file) }))
+    setPending(previews)
+    for (const [i, file] of chosen.entries()) {
       let result: Awaited<ReturnType<typeof addCleaningPhotoAction>>
       try {
         const form = await photoUploadForm(file)
@@ -54,7 +58,10 @@ export default function CleaningPhotos({
         break
       }
       setPhotos((prev) => [...prev, result.photo])
+      setPending((prev) => prev.filter((p) => p !== previews[i]))
     }
+    setPending([])
+    for (const p of previews) URL.revokeObjectURL(p.url)
     setBusy(null)
   }
 
@@ -84,6 +91,7 @@ export default function CleaningPhotos({
             kind={kind}
             photos={photos.filter((p) => p.kind === kind)}
             busy={busy === kind}
+            pending={pending.filter((p) => p.kind === kind).map((p) => p.url)}
             disabled={busy != null}
             onFiles={(files) => void upload(kind, files)}
             onRemove={(p) => void remove(p)}
@@ -103,6 +111,7 @@ function PhotoGroup({
   kind,
   photos,
   busy,
+  pending,
   disabled,
   onFiles,
   onRemove,
@@ -110,6 +119,8 @@ function PhotoGroup({
   kind: TaskPhotoKind
   photos: CleaningPhoto[]
   busy: boolean
+  // Device previews of photos still uploading.
+  pending: string[]
   disabled: boolean
   onFiles: (files: FileList | null) => void
   onRemove: (photo: CleaningPhoto) => void
@@ -130,7 +141,7 @@ function PhotoGroup({
           {photos.length}/{MAX_PER_KIND}
         </p>
       </div>
-      {photos.length > 0 && (
+      {(photos.length > 0 || pending.length > 0) && (
         <div className="grid grid-cols-4 gap-2 mb-2">
           {photos.map((p) => (
             <div key={p.id} className="relative aspect-square rounded-lg overflow-hidden bg-slate-100">
@@ -146,6 +157,15 @@ function PhotoGroup({
                   <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
                 </svg>
               </button>
+            </div>
+          ))}
+          {pending.map((url) => (
+            <div key={url} className="relative aspect-square rounded-lg overflow-hidden bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={`${label} photo uploading`} className="w-full h-full object-cover opacity-60" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-5 h-5 rounded-full border-2 border-white border-t-transparent animate-spin" aria-hidden="true" />
+              </span>
             </div>
           ))}
         </div>

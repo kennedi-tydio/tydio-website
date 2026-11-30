@@ -1,5 +1,6 @@
 'use client'
 
+import { AttachPhotoButton, DraftPhotoPreview, MessagePhoto, releasePhoto, useDraftPhoto } from '@/app/components/MessagePhotos'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -17,6 +18,8 @@ export type ChatMessage = {
   id: string
   senderRole: 'USER' | 'TIDYPRO'
   body: string
+  // A photo sent with the message (the body is then its caption, possibly empty).
+  photoUrl?: string | null
   createdAt: string
   // A new start time the Tidy Pro suggested, in the booking's time zone.
   proposal?: { date: string; time: string; status: string } | null
@@ -212,6 +215,7 @@ export default function MessageThreadView({
   // hasn't echoed back yet needs to live in local state.
   const [pendingMessages, setPendingMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const draftPhoto = useDraftPhoto()
   const [sending, setSending] = useState(false)
   // Why the last message didn't send (e.g. it had a phone number or email in it).
   const [sendError, setSendError] = useState<string | null>(null)
@@ -227,6 +231,12 @@ export default function MessageThreadView({
     const thread = threadRef.current
     if (thread) thread.scrollTop = thread.scrollHeight
   }, [messages.length])
+
+  // A photo's height is only known once it loads, so the thread scrolls down again then.
+  function keepAtBottom() {
+    const thread = threadRef.current
+    if (thread) thread.scrollTop = thread.scrollHeight
+  }
 
   // Picks up the cleaner's replies without the customer needing to reload —
   // this thread has no realtime subscription yet, so polling is the cheapest
@@ -254,22 +264,35 @@ export default function MessageThreadView({
 
   async function handleSend() {
     const body = draft.trim()
-    if (!body || sending) return
+    if ((!body && !draftPhoto.photo) || sending || draftPhoto.preparing) return
     setSending(true)
     setSendError(null)
+    const photo = draftPhoto.take()
     const optimisticId = `optimistic-${Date.now()}`
-    setPendingMessages((prev) => [...prev, { id: optimisticId, senderRole: 'USER', body, createdAt: new Date().toISOString() }])
+    setPendingMessages((prev) => [
+      ...prev,
+      { id: optimisticId, senderRole: 'USER', body, photoUrl: photo?.previewUrl ?? null, createdAt: new Date().toISOString() },
+    ])
     setDraft('')
-    const result = await sendMessageAction(bookingId, body)
+    let photoForm: FormData | null = null
+    if (photo) {
+      photoForm = new FormData()
+      photoForm.append('photo', photo.file)
+    }
+    const result = await sendMessageAction(bookingId, body, photoForm).catch(() => ({
+      error: 'Check your connection and try again.',
+    }))
     setSending(false)
+    setPendingMessages((prev) => prev.filter((m) => m.id !== optimisticId))
     if ('error' in result) {
-      setPendingMessages((prev) => prev.filter((m) => m.id !== optimisticId))
       setDraft(body)
+      if (photo) draftPhoto.restore(photo)
       setSendError(result.error)
       return
     }
-    setPendingMessages((prev) => prev.filter((m) => m.id !== optimisticId))
     router.refresh()
+    // The sent message now loads its own copy; give the refresh a moment first.
+    setTimeout(() => releasePhoto(photo), 5000)
   }
 
   // The cleaner's own accept/decline actions aren't wired up yet (that's the
@@ -586,7 +609,15 @@ export default function MessageThreadView({
               className="rounded-2xl rounded-br-sm px-4 py-3 mt-4 ml-auto max-w-[85%] text-sm leading-relaxed text-white"
               style={{ backgroundColor: 'var(--color-brand)' }}
             >
-              <p className="whitespace-pre-wrap break-words">{message.body}</p>
+              {message.photoUrl && (
+                <MessagePhoto
+                  src={message.photoUrl}
+                  alt="Photo you sent"
+                  hasCaption={message.body !== ''}
+                  onLoad={keepAtBottom}
+                />
+              )}
+              {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
               <p className="text-[10px] text-white/70 mt-1 text-right">{formatMessageTime(message.createdAt)}</p>
             </div>
           ) : (
@@ -595,7 +626,15 @@ export default function MessageThreadView({
               className="rounded-2xl rounded-bl-sm px-4 py-3 mt-4 mr-auto max-w-[85%] text-sm leading-relaxed text-white"
               style={{ backgroundColor: '#1a2332' }}
             >
-              <p className="whitespace-pre-wrap break-words">{message.body}</p>
+              {message.photoUrl && (
+                <MessagePhoto
+                  src={message.photoUrl}
+                  alt={`Photo from ${firstName}`}
+                  hasCaption={message.body !== ''}
+                  onLoad={keepAtBottom}
+                />
+              )}
+              {message.body && <p className="whitespace-pre-wrap break-words">{message.body}</p>}
               <p className="text-[10px] text-white/50 mt-1">{formatMessageTime(message.createdAt)}</p>
             </div>
           )
@@ -660,7 +699,20 @@ export default function MessageThreadView({
                 Your message wasn&apos;t sent. {sendError}
               </p>
             )}
+            {draftPhoto.error && (
+              <p role="alert" className="max-w-sm mx-auto w-full mb-2 text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 leading-relaxed">
+                {draftPhoto.error}
+              </p>
+            )}
+            <DraftPhotoPreview photo={draftPhoto.photo} preparing={draftPhoto.preparing} onRemove={draftPhoto.clear} />
             <div className="flex items-center gap-2 max-w-sm mx-auto w-full">
+              <AttachPhotoButton
+                disabled={sending || draftPhoto.preparing}
+                onPick={(file) => {
+                  if (sendError) setSendError(null)
+                  draftPhoto.pick(file)
+                }}
+              />
               <input
                 aria-label="Message"
                 aria-invalid={sendError ? true : undefined}
@@ -677,13 +729,13 @@ export default function MessageThreadView({
                     handleSend()
                   }
                 }}
-                placeholder="Message..."
+                placeholder={draftPhoto.photo ? 'Add a caption...' : 'Message...'}
                 className="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-sm placeholder-slate-400"
               />
               <button
                 type="button"
                 onClick={handleSend}
-                disabled={sending || !draft.trim()}
+                disabled={sending || draftPhoto.preparing || (!draft.trim() && !draftPhoto.photo)}
                 aria-label="Send"
                 className="w-9 h-9 flex items-center justify-center rounded-full text-white disabled:opacity-40"
                 style={{ backgroundColor: 'var(--color-brand)' }}

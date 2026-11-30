@@ -213,7 +213,7 @@ export default function PrivacyPolicyPage() {
                 <><strong>Profile details:</strong> time zone and notification preferences.</>,
                 <><strong>Waitlist sign-ups:</strong> anything you enter in the waitlist form on our homepage, which is hosted by Tally.</>,
                 <><strong>Consent records:</strong> when you accepted our Terms and this Privacy Policy, and whether you opted in to text messages and push notifications.</>,
-                <><strong>Messages:</strong> messages you send through Tydio to a customer or Tidy Pro about a booking.</>,
+                <><strong>Messages:</strong> messages you send through Tydio to a customer or Tidy Pro about a booking, including any photos you attach to them.</>,
                 <><strong>Call records:</strong> when you call a customer or Tidy Pro through Tydio, which booking it was for, who started it, when, how it ended, and how long it lasted. We do not record calls.</>,
                 <><strong>Reviews and ratings:</strong> ratings and written feedback you leave after a booking.</>,
                 <><strong>Support conversations:</strong> anything you send us by email or type into the chat widget on our site.</>,
@@ -295,7 +295,7 @@ export default function PrivacyPolicyPage() {
                 <><strong>Work photos taken in your home:</strong> if you are a customer, your Tidy Pro may add before and after photos of your tasks to their profile, where any customer viewing that profile can see them. Only the photos and the task name are shown, never your name, address, or the photo&apos;s location. Contact us to ask for a photo of your home to be removed. Please put away anything private, like mail or photos of people, in the areas being cleaned.</>,
                 <><strong>If your Tidy Pro can&apos;t get in:</strong> before canceling a booking because they couldn&apos;t get into your home, your Tidy Pro must take a photo of the outside of your home, including the house or apartment number. Only Tydio sees this photo; we use it to review the no-access report, and it is deleted with the booking&apos;s other photos (see Task photos below).</>,
                 <><strong>What Tidy Pros see about customers:</strong> when a booking request is sent to or accepted by a Tidy Pro, they see the customer&apos;s full name, how long they&apos;ve been a member, the service address, the requested tasks and notes (including any photos added to pet enclosure and litter box tasks), the customer&apos;s pets (including any pet photos), the bio and cleaning preferences on the customer&apos;s profile, directions and entry instructions, and the ratings and written reviews other Tidy Pros have left of the customer (with each reviewer&apos;s first name). Customers don&apos;t see the reviews Tidy Pros leave of them. Please share only what your Tidy Pro needs to do the job.</>,
-                <><strong>Messages</strong> you send about a booking are visible to the other party on that booking.</>,
+                <><strong>Messages</strong> you send about a booking, and any photos you attach, are visible to the other party on that booking.</>,
               ]} />
             </Sub>
             <Sub title="With service providers">
@@ -466,7 +466,7 @@ export default function PrivacyPolicyPage() {
               <List items={[
                 'Your account and profile, including your name, email, phone, password, photo, and notification and consent settings.',
                 'Your saved addresses, pets and pet photos, booking drafts, saved card records, and push notification subscriptions. We also delete your customer record at Stripe, which removes your saved cards there.',
-                'For customers: your booking history, including the tasks, notes, entry instructions, messages, call records, task photos and their recorded locations, payment records, and reviews tied to those bookings, plus any work photos from your bookings that Tidy Pros added to their profiles.',
+                'For customers: your booking history, including the tasks, notes, entry instructions, messages and the photos sent in them, call records, task photos and their recorded locations, payment records, and reviews tied to those bookings, plus any work photos from your bookings that Tidy Pros added to their profiles.',
                 'For Tidy Pros: your professional profile, availability, service areas, uploaded profile photo, work photos, and insurance documents, and your identity verification and background check status records.',
               ]} />
             </Sub>
@@ -499,6 +499,11 @@ export default function PrivacyPolicyPage() {
             <p>
               Pet photos you add in your profile are also stored privately. They are shown only to you and to Tidy Pros you
               have a booking with, through links that expire after about an hour. They are not sent to OpenAI.
+            </p>
+            <p>
+              Photos attached to booking messages are stored privately, with the location and other camera details removed.
+              They are shown only to the customer and the Tidy Pro on that booking, and to Tydio, and only after Tydio
+              confirms the person viewing is signed in to one of those accounts. They are not sent to OpenAI.
             </p>
             <p>
               Profile photos, the before and after photos Tidy Pros take of tasks, and work photos on Tidy Pro profiles

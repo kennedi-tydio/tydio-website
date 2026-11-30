@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import { updateProfileAction, updateProfilePhotoAction } from '../actions'
 import type { PortfolioItem } from '@/lib/portfolioItems'
+import { prepareImage } from '@/lib/prepareImage'
 import CleaningPhotosSection, { type SavePendingPhotos } from './CleaningPhotosSection'
 
 function IconHome() {
@@ -110,15 +111,34 @@ export default function EditProfileView({
     if (!file) return
     setUploadingPhoto(true)
     setError(null)
-    const formData = new FormData()
-    formData.set('photo', file)
-    const result = await updateProfilePhotoAction(formData)
-    setUploadingPhoto(false)
-    if ('error' in result) {
-      setError(result.error)
-      return
+    // Show the chosen photo right away (shrunk to a JPEG first, so HEIC
+    // photos show too); put the old one back if the upload fails.
+    const previousUrl = photoUrl
+    let localUrl: string | null = null
+    try {
+      const prepared = await prepareImage(file)
+      localUrl = URL.createObjectURL(prepared)
+      setPhotoUrl(localUrl)
+      const formData = new FormData()
+      formData.set('photo', prepared)
+      const result = await updateProfilePhotoAction(formData)
+      if ('error' in result) {
+        setError(result.error)
+        setPhotoUrl(previousUrl)
+        return
+      }
+      setPhotoUrl(result.photoUrl)
+    } catch {
+      setError('That photo didn’t upload. Please try again.')
+      setPhotoUrl(previousUrl)
+    } finally {
+      setUploadingPhoto(false)
+      if (localUrl) {
+        const url = localUrl
+        // Let the uploaded copy load before dropping the local one.
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      }
     }
-    setPhotoUrl(result.photoUrl)
   }
 
   async function save(): Promise<boolean> {
@@ -192,7 +212,11 @@ export default function EditProfileView({
         <div className="flex flex-col items-center mb-5">
           {photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl} alt="Your profile" className="w-20 h-20 rounded-full object-cover mb-2" />
+            <img
+              src={photoUrl}
+              alt="Your profile"
+              className={`w-20 h-20 rounded-full object-cover mb-2 ${uploadingPhoto ? 'opacity-60' : ''}`}
+            />
           ) : (
             <div
               className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl font-bold mb-2"

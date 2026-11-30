@@ -32,6 +32,8 @@ export default function EntireHomeTaskPhotosModal({
 }) {
   const [photos, setPhotos] = useState<TaskPhoto[]>(initialPhotos)
   const [busy, setBusy] = useState<TaskPhotoKind | null>(null)
+  // Photos picked but still uploading, shown right away from the device.
+  const [pending, setPending] = useState<{ kind: TaskPhotoKind; url: string }[]>([])
   const [error, setError] = useState<string | null>(null)
 
   // Keeps the task list (ticks, counts, the Complete button) in step.
@@ -57,7 +59,9 @@ export default function EntireHomeTaskPhotosModal({
     if (files.length > room) {
       setError(`Only ${MAX_ENTIRE_HOME_TASK_PHOTOS} ${kind} photos fit, so ${files.length - room} weren’t added.`)
     }
-    for (const file of chosen) {
+    const previews = chosen.map((file) => ({ kind, url: URL.createObjectURL(file) }))
+    setPending(previews)
+    for (const [i, file] of chosen.entries()) {
       let result: Awaited<ReturnType<typeof addEntireHomeTaskPhotoAction>>
       try {
         const form = await photoUploadForm(file)
@@ -71,7 +75,10 @@ export default function EntireHomeTaskPhotosModal({
         break
       }
       setPhotos((prev) => [...prev, result.photo])
+      setPending((prev) => prev.filter((p) => p !== previews[i]))
     }
+    setPending([])
+    for (const p of previews) URL.revokeObjectURL(p.url)
     setBusy(null)
   }
 
@@ -118,6 +125,7 @@ export default function EntireHomeTaskPhotosModal({
             taskName={taskName}
             photos={photos.filter((p) => p.kind === kind)}
             busy={busy === kind}
+            pending={pending.filter((p) => p.kind === kind).map((p) => p.url)}
             disabled={busy != null}
             locked={kind === 'before' && beforeLocked}
             onFiles={(files) => void upload(kind, files)}
@@ -150,6 +158,7 @@ function PhotoGroup({
   taskName,
   photos,
   busy,
+  pending,
   disabled,
   locked,
   onFiles,
@@ -159,6 +168,8 @@ function PhotoGroup({
   taskName: string
   photos: TaskPhoto[]
   busy: boolean
+  // Device previews of photos still uploading.
+  pending: string[]
   disabled: boolean
   // No adding or removing (before photos once the task is done).
   locked: boolean
@@ -181,7 +192,7 @@ function PhotoGroup({
           {photos.length}/{MAX_ENTIRE_HOME_TASK_PHOTOS}
         </p>
       </div>
-      {photos.length > 0 && (
+      {(photos.length > 0 || pending.length > 0) && (
         <div className="grid grid-cols-3 gap-2 mb-2">
           {photos.map((p, i) => (
             <div key={p.id} className="relative aspect-square rounded-lg overflow-hidden bg-slate-100">
@@ -200,6 +211,15 @@ function PhotoGroup({
                   </svg>
                 </button>
               )}
+            </div>
+          ))}
+          {pending.map((url) => (
+            <div key={url} className="relative aspect-square rounded-lg overflow-hidden bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={`${label} photo uploading`} className="w-full h-full object-cover opacity-60" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-5 h-5 rounded-full border-2 border-white border-t-transparent animate-spin" aria-hidden="true" />
+              </span>
             </div>
           ))}
         </div>

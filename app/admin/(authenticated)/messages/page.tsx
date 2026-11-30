@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { messagePreviewText } from '@/lib/messagePhotos'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildThreads, filterThreads, type ThreadMessage, type ThreadPerson } from '@/lib/adminMessageThreads'
 import BookingMessages from '../bookings/BookingMessages'
@@ -17,12 +18,12 @@ async function getAllMessages(admin: Admin): Promise<{ rows: ThreadMessage[]; er
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
       .from('booking_messages')
-      .select('booking_id, sender_role, body, created_at')
+      .select('booking_id, sender_role, body, created_at, photo_path')
       .order('created_at', { ascending: false })
       .order('id')
       .range(from, from + PAGE - 1)
     if (error) return { rows, error: error.message }
-    rows.push(...(data ?? []))
+    rows.push(...(data ?? []).map(({ photo_path, ...m }) => ({ ...m, body: messagePreviewText({ body: m.body, photo_path }) })))
     if (!data || data.length < PAGE) return { rows, error: null }
   }
 }

@@ -42,9 +42,15 @@ export default function InsuranceView({ status, denialReason, nextInsuranceUrl }
     setShowUpload(true)
   }
 
+  // A thumbnail of a chosen photo; PDFs show their name instead.
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+
   function handleFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
     setError(null)
-    setSelectedFile(e.target.files?.[0] ?? null)
+    const file = e.target.files?.[0] ?? null
+    setSelectedFile(file)
+    if (previewUrl) URL.revokeObjectURL(previewUrl)
+    setPreviewUrl(file && file.type.startsWith('image/') ? URL.createObjectURL(file) : null)
   }
 
   function handleUpload() {
@@ -182,9 +188,18 @@ export default function InsuranceView({ status, denialReason, nextInsuranceUrl }
                   >
                     Choose File
                   </button>
-                  <span className={`text-sm truncate min-w-0 ${selectedFile ? 'text-slate-700' : 'text-slate-400'}`}>
-                    {selectedFile?.name ?? 'No file chosen'}
-                  </span>
+                  {previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={previewUrl}
+                      alt="Proof of insurance you chose"
+                      className="w-16 h-16 rounded-lg object-cover border border-slate-200"
+                    />
+                  ) : (
+                    <span className={`text-sm truncate min-w-0 ${selectedFile ? 'text-slate-700' : 'text-slate-400'}`}>
+                      {selectedFile?.name ?? 'No file chosen'}
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"

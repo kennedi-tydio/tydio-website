@@ -95,6 +95,8 @@ export default function PetsView({
   const [formError, setFormError] = useState<string | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  // The photo they just picked, shown while it uploads.
+  const [localPreview, setLocalPreview] = useState<string | null>(null)
   const [saving, startSaving] = useTransition()
   const [busy, startBusy] = useTransition()
 
@@ -116,9 +118,13 @@ export default function PetsView({
     if (!file || !form) return
     setUploading(true)
     setFormError(null)
+    let localUrl: string | null = null
     try {
+      const prepared = await prepareImage(file)
+      localUrl = URL.createObjectURL(prepared)
+      setLocalPreview(localUrl)
       const body = new FormData()
-      body.append('photo', await prepareImage(file))
+      body.append('photo', prepared)
       const result = await uploadPetPhotoAction(body)
       if ('error' in result) {
         setFormError(result.error)
@@ -130,6 +136,8 @@ export default function PetsView({
       setFormError('That photo didn’t upload. Please try again.')
     } finally {
       setUploading(false)
+      setLocalPreview(null)
+      if (localUrl) URL.revokeObjectURL(localUrl)
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -253,7 +261,7 @@ export default function PetsView({
             </h2>
 
             <div className="flex items-center gap-3 mb-4">
-              <PetAvatar url={form.photoUrl} label="Pet photo" />
+              <PetAvatar url={localPreview ?? form.photoUrl} label="Pet photo" />
               <div className="flex flex-col items-start gap-1">
                 <button
                   type="button"

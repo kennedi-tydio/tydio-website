@@ -59,7 +59,13 @@ async function blockedByUnsignedAmendment(admin: ReturnType<typeof createAdminCl
   return (await pendingAmendment(admin, profileId)) ? UNSIGNED_AMENDMENT_ERROR : null
 }
 
-export async function sendMessageAction(bookingId: string, body: string): Promise<{ success: true } | { error: string }> {
+// `photoForm` carries an attached photo as "photo" (shrunk in the browser first); the
+// text is then an optional caption.
+export async function sendMessageAction(
+  bookingId: string,
+  body: string,
+  photoForm: FormData | null = null
+): Promise<{ success: true } | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') return { error: 'Not authorized' }
 
@@ -74,7 +80,7 @@ export async function sendMessageAction(bookingId: string, body: string): Promis
 
   if (!booking) return { error: 'Booking not found.' }
 
-  const result = await sendBookingMessage(admin, bookingId, 'TIDYPRO', body)
+  const result = await sendBookingMessage(admin, bookingId, 'TIDYPRO', body, photoForm?.get('photo') ?? null)
   if ('error' in result) return result
 
   await notifyCustomer(admin, booking.user_id, notifyNewMessage('USER', bookingId), { email: false })

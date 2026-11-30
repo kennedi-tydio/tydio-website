@@ -1,5 +1,6 @@
 'use server'
 
+import { messagePhotoUrl } from '@/lib/messagePhotos'
 import { redirect } from 'next/navigation'
 import { REPORT_SEVERITIES, type ReportSeverity } from '@/lib/reportCategories'
 import { revalidatePath } from 'next/cache'
@@ -1530,6 +1531,7 @@ export type AdminBookingMessage = {
   id: string
   senderRole: string
   body: string
+  photoUrl: string | null
   createdAt: string
   proposal: { date: string; time: string; status: string } | null
 }
@@ -1541,7 +1543,7 @@ export async function getBookingMessagesAction(bookingId: string): Promise<{ mes
 
   const { data, error } = await createAdminClient()
     .from('booking_messages')
-    .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status')
+    .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status, photo_path')
     .eq('booking_id', bookingId)
     .order('created_at', { ascending: true })
   if (error) return { error: error.message }
@@ -1551,6 +1553,7 @@ export async function getBookingMessagesAction(bookingId: string): Promise<{ mes
       id: m.id,
       senderRole: m.sender_role,
       body: m.body,
+      photoUrl: m.photo_path ? messagePhotoUrl(m.id) : null,
       createdAt: m.created_at,
       proposal:
         m.kind === 'time_proposal' && m.proposed_date && m.proposed_time

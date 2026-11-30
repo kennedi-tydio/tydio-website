@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { messagePhotoUrl } from '@/lib/messagePhotos'
 import { redirect } from 'next/navigation'
 import { isRecurrenceFrequency, recurrenceScheduleLabel } from '@/lib/recurrence'
 import { getSession } from '@/lib/auth/session'
@@ -58,7 +59,7 @@ export default async function ProMessageThreadPage({
     admin.from('tidypro_profiles').select('latitude, longitude, time_zone').eq('id', session.profileId).maybeSingle(),
     admin
       .from('booking_messages')
-      .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status')
+      .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status, photo_path')
       .eq('booking_id', bookingId)
       .order('created_at', { ascending: true }),
   ])
@@ -75,6 +76,7 @@ export default async function ProMessageThreadPage({
       id: m.id,
       senderRole: m.sender_role as 'USER' | 'TIDYPRO',
       body: m.body,
+      photoUrl: m.photo_path ? messagePhotoUrl(m.id) : null,
       createdAt: m.created_at,
       proposal: proposed ? { date: proposed.date, time: proposed.time, status: m.proposal_status ?? 'pending' } : null,
     }

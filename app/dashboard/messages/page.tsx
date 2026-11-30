@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { messagePreviewText } from '@/lib/messagePhotos'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -29,14 +30,14 @@ export default async function MessagesPage() {
   const { data: chatRows } = bookingIds.length
     ? await admin
         .from('booking_messages')
-        .select('booking_id, sender_role, body, created_at')
+        .select('booking_id, sender_role, body, created_at, photo_path')
         .in('booking_id', bookingIds)
         .order('created_at', { ascending: true })
     : { data: [] }
 
   const lastMessageByBooking = new Map<string, { senderRole: string; body: string; at: string }>()
   for (const m of chatRows ?? []) {
-    lastMessageByBooking.set(m.booking_id, { senderRole: m.sender_role, body: m.body, at: m.created_at })
+    lastMessageByBooking.set(m.booking_id, { senderRole: m.sender_role, body: messagePreviewText(m), at: m.created_at })
   }
 
   // The latest added-task request per booking: when it was sent, or answered.

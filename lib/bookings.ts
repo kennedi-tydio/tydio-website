@@ -9,6 +9,7 @@ import { emailAdminContactInfoAttempt } from '@/lib/contactInfoAttemptEmail'
 import { payOutTip } from '@/lib/tipPayout'
 import { isPayoutHeld } from '@/lib/payoutHold'
 import { BLOCKED_MESSAGE, isBlockedBetween } from '@/lib/userBlocks'
+import { removeMessagePhoto, storeMessagePhoto } from '@/lib/messagePhotos'
 
 // Bookings that pay the cleaner something: completed, canceled late by the customer, an
 // incident the admin settled, or one where the admin set the payout while refunding it.
@@ -17,33 +18,46 @@ export const OWES_CLEANER_FILTER = `status.eq.completed,cancelled_reason.eq.${LA
 // Shared by both sides' "send message" actions — inserts the chat message
 // and flips the *other* side's unread dot on the Messages list. Doesn't
 // check booking ownership; callers must verify the sender actually owns
-// this booking before calling.
+// this booking before calling. `photo` is the File from the sender's form
+// (lib/messagePhotos); with one, the text is an optional caption.
 export async function sendBookingMessage(
   admin: ReturnType<typeof createAdminClient>,
   bookingId: string,
   senderRole: 'USER' | 'TIDYPRO',
-  body: string
+  body: string,
+  photo: unknown = null
 ): Promise<{ success: true } | { error: string }> {
   const trimmed = body.trim()
-  if (!trimmed) return { error: 'Message cannot be empty.' }
+  if (!trimmed && !photo) return { error: 'Message cannot be empty.' }
   if (trimmed.length > 2000) return { error: 'Message is too long.' }
 
   // Nothing goes through once either side has blocked the other (lib/userBlocks).
   const { data: parties } = await admin.from('bookings').select('user_id, tidy_pro_id').eq('id', bookingId).maybeSingle()
   if (await isBlockedBetween(admin, parties?.user_id ?? null, parties?.tidy_pro_id ?? null)) return { error: BLOCKED_MESSAGE }
 
-  const contactInfo = detectContactInfo(trimmed)
+  const contactInfo = trimmed ? detectContactInfo(trimmed) : null
   if (contactInfo) {
     await emailAdminContactInfoAttempt(admin, { bookingId, senderRole, body: trimmed, kind: contactInfo })
     return { error: CONTACT_INFO_BLOCKED_MESSAGE }
+  }
+
+  let photoPath: string | null = null
+  if (photo) {
+    const stored = await storeMessagePhoto(admin, bookingId, photo)
+    if ('error' in stored) return stored
+    photoPath = stored.path
   }
 
   const { error } = await admin.from('booking_messages').insert({
     booking_id: bookingId,
     sender_role: senderRole,
     body: trimmed,
+    photo_path: photoPath,
   })
-  if (error) return { error: userFacingError(error) }
+  if (error) {
+    if (photoPath) await removeMessagePhoto(admin, photoPath)
+    return { error: userFacingError(error) }
+  }
 
   const unreadColumn = senderRole === 'USER' ? 'tidy_pro_unread' : 'user_unread'
   await admin
