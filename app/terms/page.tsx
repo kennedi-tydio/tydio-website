@@ -3,16 +3,28 @@ import Image from 'next/image'
 import Link from 'next/link'
 import Footer from '../components/Footer'
 import { FULL_SERVICE_CUSTOMER_ENABLED } from '@/lib/fullService'
+import { TERMS_LAST_UPDATED, TERMS_VERSION } from '@/lib/legal/legalAcceptances'
+import { backgroundCheckChargeCents, formatFeeCents } from '@/lib/backgroundCheckFee'
 
 export const metadata: Metadata = { title: 'Terms and Conditions — Tydio' }
 
-// Updated for the Trust & Support fee on bookings. The Standard and Deep Cleaning
-// section appears once customers can book them (FULL_SERVICE_CUSTOMER_ENABLED).
-const LAST_UPDATED = 'November 23, 2026'
+// Updated to describe how bookings, booking fees, refunds, recurring visits, badges and
+// private booking content actually work. The rules restated here live in code: keep
+// them in step with lib/pricingRules.ts, lib/bookingTime.ts, lib/bookingRequestGroups.ts,
+// lib/tidyProCancellation.ts, lib/bookingIncidents.ts, lib/recurrence.ts,
+// lib/recurringBookings.ts and lib/recurringPayments.ts, and with the FAQ
+// (app/components/faq/faqContent.ts). The Standard and Deep Cleaning section appears
+// once customers can book them (FULL_SERVICE_CUSTOMER_ENABLED), which shifts the
+// numbers of later sections, so cross-references use SectionRef rather than a number.
+// The date lives in lib/legal/legalAcceptances.ts so signups log which version they accepted.
+const LAST_UPDATED = TERMS_LAST_UPDATED
 const CONTACT_EMAIL = 'kennedicoats@tydioapp.com'
 const CONTACT_PHONE = '(850) 345-2532'
 const CONTACT_PHONE_HREF = 'tel:+18503452532'
 const SITE_URL = 'https://www.tydioapp.com'
+// The screening fee Tidy Pros are charged (BACKGROUND_CHECK_FEE_USD), or null while it isn't set.
+const FEE_CENTS = backgroundCheckChargeCents()
+const SCREENING_FEE = FEE_CENTS != null ? formatFeeCents(FEE_CENTS) : null
 
 const sections = [
   { id: 'services', title: 'Our services' },
@@ -48,8 +60,12 @@ const sections = [
   { id: 'contact', title: 'Contact us' },
 ]
 
+function sectionNumber(id: string): number {
+  return sections.findIndex(s => s.id === id) + 1
+}
+
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  const number = sections.findIndex(s => s.id === id) + 1
+  const number = sectionNumber(id)
   return (
     <section id={id} className="scroll-mt-24 space-y-4">
       <h2 className="text-xl font-semibold text-slate-900">{number}. {title}</h2>
@@ -79,6 +95,41 @@ function SectionLink({ id, children }: { id: string; children: React.ReactNode }
   return <a href={`#${id}`} className="text-sky-600 underline underline-offset-2">{children}</a>
 }
 
+// "Section N", numbered from the contents list so it stays right when a section is
+// shown or hidden.
+function SectionRef({ id }: { id: string }) {
+  return <SectionLink id={id}>Section {sectionNumber(id)}</SectionLink>
+}
+
+// A plain-language summary table. Scrolls sideways on narrow screens rather than
+// squeezing four columns.
+function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-slate-100">
+      <table className="w-full min-w-[40rem] text-left text-sm">
+        <thead className="bg-slate-50 text-slate-900">
+          <tr>
+            {head.map(h => (
+              <th key={h} scope="col" className="px-4 py-3 font-semibold align-bottom">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((cells, i) => (
+            <tr key={i} className="align-top">
+              {cells.map((cell, j) =>
+                j === 0
+                  ? <th key={j} scope="row" className="px-4 py-3 font-medium text-slate-800">{cell}</th>
+                  : <td key={j} className="px-4 py-3">{cell}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function EmailLink() {
   return <a href={`mailto:${CONTACT_EMAIL}`} className="text-sky-600 underline underline-offset-2">{CONTACT_EMAIL}</a>
 }
@@ -106,7 +157,7 @@ export default function TermsPage() {
         <article className="max-w-3xl mx-auto px-6 py-12 text-slate-600 leading-relaxed space-y-10">
           <div className="space-y-4">
             <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">Terms and Conditions</h1>
-            <p className="text-sm text-slate-400">Last updated {LAST_UPDATED}</p>
+            <p className="text-sm text-slate-400">Version {TERMS_VERSION} &middot; Last updated {LAST_UPDATED}</p>
 
             <h2 className="text-xl font-semibold text-slate-900 pt-2">Agreement to our legal terms</h2>
             <p>
@@ -196,6 +247,24 @@ export default function TermsPage() {
                 obligations; these terms do not override nonwaivable worker rights.
               </p>
             </Sub>
+            <Sub title="Who does what">
+              <p><strong>Tydio, as the marketplace:</strong></p>
+              <List items={[
+                'runs the Site and App, including search, booking, scheduling, messaging, masked calling, and notifications;',
+                'sets and shows the price of each booking before you confirm it, and charges, refunds, and pays out through Stripe;',
+                <>requires and arranges identity verification and background screening of Tidy Pros (see{' '}
+                <SectionLink id="screening">Screening and badges</SectionLink> below);</>,
+                'reviews reports, no-shows, no-access reports, and payment problems, and decides refunds under the Refund policy; and',
+                'enforces these Legal Terms, including by pausing, suspending, or removing accounts.',
+              ]} />
+              <p><strong>Tidy Pros, as independent providers:</strong></p>
+              <List items={[
+                'decide which requests to accept and set their own availability, and for Standard and Deep Cleaning, their own prices;',
+                'travel to the home, perform the cleaning that was booked, and mark tasks done with the photos the App asks for;',
+                'supply their own tools and, unless you choose to provide them, cleaning supplies; and',
+                'are responsible for their own conduct, work quality, taxes, licenses, and any insurance they carry.',
+              ]} />
+            </Sub>
             <Sub title="Third-party conduct, service quality, and screening">
               <p>
                 To the fullest extent permitted by law, Tydio is not responsible or vicariously liable for the independent
@@ -215,18 +284,72 @@ export default function TermsPage() {
                 every record or risk. Tydio&rsquo;s screening and approval obligations remain subject to applicable law. No
                 provision excludes liability for Tydio&rsquo;s own fraud, willful misconduct, gross negligence, or other
                 responsibility that cannot lawfully be excluded, or waives mandatory consumer or worker protections.{' '}
-                <SectionLink id="liability">Section 23</SectionLink> applies to claims against Tydio only to the extent
-                permitted by law.
+                <SectionRef id="liability" /> applies to claims against Tydio only to the extent permitted by law.
               </p>
               <p>
                 Customers must provide accurate task and access information, disclose known hazards, and secure valuables,
                 pets, and sensitive information. Tidy Pros must perform only the agreed lawful services and promptly report
-                unsafe conditions. Report incidents promptly through the App or the contact details in{' '}
-                <SectionLink id="contact">Section 30</SectionLink>; contact emergency services for immediate danger. Tydio
-                may assist with reports, refunds, and disputes, but that assistance does not make it the provider of the
-                cleaning service or create a guarantee of compensation. Nothing here limits an express refund obligation in{' '}
-                <SectionLink id="refunds">Section 7</SectionLink> or a nonwaivable legal remedy.
+                unsafe conditions. Tydio may assist with reports, refunds, and disputes, but that assistance does not make it
+                the provider of the cleaning service or create a guarantee of compensation. Nothing here limits an express
+                refund obligation in <SectionRef id="refunds" /> or a nonwaivable legal remedy.
               </p>
+            </Sub>
+            <Sub title="Reporting damage, unsafe conditions, or incomplete work">
+              <p>
+                <strong>If anyone is in immediate danger, contact emergency services (911) first.</strong> Then tell us as
+                soon as you can:
+              </p>
+              <List items={[
+                <><strong>Customers:</strong> open the booking and tap <strong>Report Tidy Pro</strong>. You can report
+                lateness or a no-show, skipped or unfinished tasks, quality issues, damaged or missing items, feeling unsafe,
+                harassment or inappropriate behavior, and payment or refund problems.</>,
+                <><strong>Tidy Pros:</strong> open the booking and tap <strong>Report customer</strong>. You can report access
+                problems, work that differs from the booking, requests for extra work, unsafe conditions (including hazardous
+                conditions or an aggressive or unsecured pet), harassment, property damaged during the job, injury, and payout
+                problems.</>,
+                <>Anyone can also email <EmailLink /> or call <PhoneLink />.</>,
+              ]} />
+              <p>
+                Please describe what happened and include photos where it is safe to take them. Our team reviews every
+                report, may contact both people on the booking, and may pause or remove an account while it looks into a
+                report. What you can get back for a booking problem is in <SectionRef id="refunds" />. Claims for property
+                damage or injury beyond a refund of the booking are between you and the person responsible, subject to{' '}
+                <SectionRef id="liability" />; Tydio does not provide insurance for customers or Tidy Pros.
+              </p>
+            </Sub>
+            <Sub title="Screening and badges">
+              <div id="screening" className="scroll-mt-24 space-y-2">
+                <p>
+                  <strong>Background screening.</strong> Every Tidy Pro must verify their identity and complete a
+                  background check through Checkr, and Tydio&rsquo;s team approves a Tidy Pro to accept bookings only after
+                  confirming that their background check has cleared. Screening is limited to the records and sources Checkr
+                  searches and is not a guarantee, as described above. The Tidy Pro pays a background screening fee
+                  {SCREENING_FEE ? <> of <strong>{SCREENING_FEE}</strong></> : null}, shown again before they pay, which
+                  covers both identity verification and the background check. It is nonrefundable except as stated in{' '}
+                  <SectionRef id="refunds" />.
+                </p>
+                <p>
+                  Accepting these Legal Terms is not consent to a background check. A Tidy Pro authorizes screening only
+                  through Checkr&rsquo;s own disclosure and authorization form, which is separate from these Legal Terms,
+                  from the Tidy Pro&rsquo;s contractor agreement, and from the screening fee terms, and is completed before
+                  any report is ordered. Any adverse action based on a report follows the notice process required by law.
+                </p>
+                <p>
+                  <strong>Verified Tidy Pro</strong> (teal check mark): Tydio&rsquo;s team has reviewed the Tidy Pro and
+                  confirmed their professional cleaning background. It is separate from background screening, which every
+                  approved Tidy Pro completes, and it is not a guarantee of work quality.
+                </p>
+                <p>
+                  <strong>Insured Cleaner:</strong> the Tidy Pro uploaded proof of an insurance policy, and Tydio&rsquo;s
+                  team reviewed the document and recorded its expiration date. The badge is removed when that date passes
+                  unless a new policy is approved. Tydio does not confirm the type or amount of coverage or that a policy will
+                  pay a particular claim, and does not provide insurance itself.
+                </p>
+                <p>
+                  <strong>Top Tidy Pro:</strong> status earned automatically from a high rating across many bookings. Booking
+                  a Top Tidy Pro adds $5 to the booking price (see <SectionRef id="purchases" />).
+                </p>
+              </div>
             </Sub>
           </Section>
 
@@ -286,23 +409,52 @@ export default function TermsPage() {
                 obligations you have when you post or upload any content through the Services.
               </p>
               <p>
-                <strong>Submissions:</strong> By directly sending us any question, comment, suggestion, idea, feedback, or
-                other information about the Services (&ldquo;Submissions&rdquo;), you agree to assign to us all intellectual
-                property rights in such Submission. You agree that we shall own this Submission and be entitled to its
-                unrestricted use and dissemination for any lawful purpose, commercial or otherwise, without acknowledgment or
-                compensation to you.
+                <strong>Submissions:</strong> By directly sending us any suggestion, idea, or feedback about improving the
+                Services (&ldquo;Submissions&rdquo;), you agree to assign to us all intellectual property rights in such
+                Submission. You agree that we shall own this Submission and be entitled to its unrestricted use and
+                dissemination for any lawful purpose, commercial or otherwise, without acknowledgment or compensation to you.
+                Submissions do not include support requests, reports, refund requests, or dispute information, which are
+                Private Booking Content (below).
               </p>
               <p>
-                <strong>Contributions:</strong> The Services may invite you to chat, contribute to, or participate in blogs,
-                message boards, online forums, and other functionality during which you may create, submit, post, display,
-                transmit, publish, distribute, or broadcast content and materials to us or through the Services, including but
-                not limited to text, writings, video, audio, photographs, music, graphics, comments, reviews, rating
-                suggestions, personal information, or other material (&ldquo;Contributions&rdquo;). Any Submission that is
-                publicly posted shall also be treated as a Contribution.
+                <strong>Public Contributions and Private Booking Content.</strong> What you add to the Services falls into
+                two groups, which are treated differently:
+              </p>
+              <List items={[
+                <><strong>Public Contributions</strong> are content made to be shown to other users: reviews and ratings
+                customers leave of Tidy Pros, profile photos, Tidy Pro bios and profile details, and work photos a Tidy Pro
+                adds to their profile. (Tidy Pros may add before and after photos of tasks in a customer&rsquo;s home to their
+                profile; only the photos and the task name are shown, never the customer&rsquo;s name or address, and a
+                customer can ask us to remove one.) Reviews Tidy Pros leave of customers are shown only to Tidy Pros who
+                receive that customer&rsquo;s requests, not to the public. We may feature reviews and ratings customers
+                leave of Tidy Pros, with the reviewer&rsquo;s first name, and Tidy Pro profile details, in our website,
+                social media, and other marketing, as described in our <PrivacyLink />.</>,
+                <><strong>Private Booking Content</strong> is everything else you share to arrange or carry out a booking:
+                booking messages and the photos attached to them, task details, notes, and task photos, pet details and
+                photos, addresses, directions and entry instructions (such as gate codes or where a key is kept), no-access
+                photos, reports, refund requests, support conversations, and evidence in a dispute. It is shared only with
+                the other person on that booking and with Tydio and its service providers, as described in our{' '}
+                <PrivacyLink />.</>,
+              ]} />
+              <p>
+                In this section and in the &ldquo;<SectionLink id="ugc">USER GENERATED CONTRIBUTIONS</SectionLink>&rdquo;
+                and &ldquo;<SectionLink id="license">CONTRIBUTION LICENSE</SectionLink>&rdquo; sections,
+                &ldquo;Contributions&rdquo; means Public Contributions. Any Submission that is publicly posted shall also be
+                treated as a Contribution.
               </p>
               <p>
                 You understand that Contributions may be viewable by other users of the Services and possibly through
                 third-party websites.
+              </p>
+              <p>
+                <strong>Private Booking Content:</strong> you keep ownership of it, and you give us a non-exclusive,
+                royalty-free license to host, store, copy, transmit, and display it only as needed to provide the Services
+                (for example, showing your messages and entry instructions to your Tidy Pro), handle support, refunds, and
+                disputes, keep users safe, enforce these Legal Terms, and meet legal obligations. We will not publish Private
+                Booking Content, use it in advertising or marketing, or show it to anyone other than the people on that
+                booking except as described in our <PrivacyLink /> or required by law. Some task photos are stored at links
+                that are not access-controlled; see the <PrivacyLink /> for what that means and what not to include in a
+                photo.
               </p>
               <p>
                 <strong>When you post Contributions, you grant us a license (including use of your name, trademarks, and
@@ -333,7 +485,7 @@ export default function TermsPage() {
                 </>,
                 'to the extent permissible by applicable law, waive any and all moral rights to any such Submission and/or Contribution;',
                 'warrant that any such Submission and/or Contributions are original to you or that you have the necessary rights and licenses to submit such Submissions and/or Contributions and that you have full authority to grant us the above-mentioned rights in relation to your Submissions and/or Contributions; and',
-                'warrant and represent that your Submissions and/or Contributions do not constitute confidential information.',
+                'warrant and represent that your Submissions and/or Contributions do not constitute confidential information (Private Booking Content, such as entry instructions, may be confidential and is handled as described above).',
               ]} />
               <p>
                 You are solely responsible for your Submissions and/or Contributions and you expressly agree to reimburse us
@@ -384,30 +536,93 @@ export default function TermsPage() {
           </Section>
 
           <Section id="purchases" title="Purchases and payment">
-            <p>
-              Payments are processed securely by our payment processor, Stripe. We accept the following forms of payment:
-            </p>
-            <List items={['Visa', 'Mastercard', 'American Express', 'Discover']} />
-            <p>
-              You agree to provide current, complete, and accurate purchase and account information for all purchases made
-              via the Services. You further agree to promptly update account and payment information, including email address,
-              payment method, and payment card expiration date, so that we can complete your transactions and contact you as
-              needed. Sales tax will be added to the price of purchases as deemed required by us. We may change prices at any
-              time. All payments shall be in US dollars.
-            </p>
-            <p>
-              You agree to pay all charges at the prices then in effect for your purchases and any applicable shipping fees,
-              and you authorize us to charge your chosen payment provider for any such amounts upon placing your order. We
-              reserve the right to correct any errors or mistakes in pricing, even if we have already requested or received
-              payment.
-            </p>
-            <p>
-              We reserve the right to refuse any order placed through the Services. We may, in our sole discretion, limit or
-              cancel quantities purchased per person, per household, or per order. These restrictions may include orders
-              placed by or under the same customer account, the same payment method, and/or orders that use the same billing
-              or shipping address. We reserve the right to limit or prohibit orders that, in our sole judgment, appear to be
-              placed by dealers, resellers, or distributors.
-            </p>
+            <Sub title="Requests, confirmation, and when your card is charged">
+              <List items={[
+                <><strong>Your card is charged when you tap Confirm Request.</strong> We charge the Total shown on the Review
+                Your Request screen right away. It is a charge, not a temporary hold or authorization.</>,
+                <><strong>Your booking is a pending request until a Tidy Pro accepts it.</strong> While it is pending, it
+                appears in Messages and you can cancel it there. If you ask more than one Tidy Pro (up to 3), you are charged
+                once, the first to accept gets the booking, and the other requests are canceled.</>,
+                <><strong>It is confirmed when a Tidy Pro accepts it.</strong> It then moves to your Bookings. If no Tidy Pro
+                accepts by one hour before the start time, we cancel it and refund you as described in{' '}
+                <SectionRef id="refunds" />.</>,
+                <><strong>Quotes.</strong> If we can&rsquo;t show a price, you can send your request to a Tidy Pro for a
+                quote instead. Nothing is charged until you choose Approve &amp; Pay on the quote; your card is then charged
+                the total shown, and the booking goes to that Tidy Pro to accept like any other request.</>,
+                <><strong>Recurring bookings</strong> are charged one visit at a time; see{' '}
+                <SectionRef id="subscriptions" />.</>,
+              ]} />
+            </Sub>
+            <Sub title="What you pay">
+              <p>Before you confirm, the Order Summary shows:</p>
+              <List items={[
+                <><strong>Booking price:</strong> the price of the Tidy Tasks you chose (based on how long each takes, how
+                much cleaning it needs, any additional issues you select, and, for floor and Entire home tasks, the size of
+                your home), plus, for a Standard or Deep Cleaning, the Tidy Pro&rsquo;s own price for the rooms and add-ons
+                you chose. It also includes any charges for the Tidy Pro you chose: a <strong>travel fee</strong> if they are
+                more than 5 miles from you ($5 for over 5 and up to 10 miles, $10 up to 15, $15 up to 20, and $20 up to 25),
+                and <strong>$5</strong> if they are a <strong>Top Tidy Pro</strong>. These are included in the Booking price
+                shown for each Tidy Pro; tap the &#9432; next to Booking price to see them.</>,
+                <><strong>Promo:</strong> any promo code discount, taken off the Booking price. On a recurring booking it
+                applies to the first visit only.</>,
+                <><strong>Booking fees:</strong> two fees shown as one line (tap the &#9432; next to it to see each):
+                <List items={[
+                  'card processing, which is Stripe’s fee for your card (2.9% + 30¢, or 4.4% + 30¢ for a card issued outside the US), worked out on the whole charge, so it is what Stripe takes from your payment; and',
+                  'a $1.99 Trust & Support fee, which supports our trust and safety work and customer support.',
+                ]} /></>,
+                <><strong>Total:</strong> what your card is charged.</>,
+              ]} />
+              <p>
+                The Trust &amp; Support fee is charged once on each booking payment: a new booking, an approved quote, and
+                each charged visit of a recurring booking. Tips, extra charges, tasks added to a booking, and a
+                replacement&rsquo;s higher price carry the card processing fee only. Which fees can be refunded is in{' '}
+                <SectionRef id="refunds" />.
+              </p>
+              <p>
+                <strong>Taxes.</strong> Tydio does not currently charge sales tax on bookings. If we become required to
+                collect a tax, it will be shown as its own line before you confirm.
+              </p>
+              <p>
+                <strong>Tidy Pro pay.</strong> The Tidy Pro receives 80% of the Booking price, before any promo discount
+                (Tydio pays for promo discounts), plus all of any tip. Tydio keeps the other 20% and the Trust &amp; Support
+                fee. The card processing fee goes to Stripe.
+              </p>
+            </Sub>
+            <Sub title="Tips, extra charges, and added tasks">
+              <List items={[
+                <><strong>Tips</strong> are optional. After a booking is complete, you can tip once, when you leave a review
+                or later from the booking. Your Tidy Pro receives 100% of the tip. The card processing fee on the tip is
+                added and shown before you send it.</>,
+                <><strong>Extra charges.</strong> If a job turns out to need more than was booked, the Tydio team may ask you
+                to pay an extra charge, with the reason shown in the app. The booking is on hold until it is paid, and you can
+                contact us before paying. You are not charged unless you pay it in the app.</>,
+                <><strong>Added tasks.</strong> Tasks you add to a booking after confirming it are charged when you add them,
+                at the price shown, plus the card processing fee.</>,
+              ]} />
+            </Sub>
+            <Sub title="Payment methods and your information">
+              <p>
+                Payments are processed securely by our payment processor, Stripe. We accept the following forms of payment:
+              </p>
+              <List items={['Visa', 'Mastercard', 'American Express', 'Discover']} />
+              <p>
+                You agree to provide current, complete, and accurate payment and account information, and to promptly
+                update it, including your email address, payment method, and card expiration date, so that we can complete
+                your transactions and contact you as needed. All payments are in US dollars. We may change prices at any
+                time, but a change does not affect a booking you have already paid for. You authorize us to charge your
+                chosen card the amounts described above when you confirm a booking, approve a quote, pay an extra charge,
+                add a task, send a tip, or, for a recurring booking, when each visit is charged. We reserve the right to
+                correct any errors or mistakes in pricing, even if we have already requested or received payment.
+              </p>
+            </Sub>
+            <Sub title="Declined or canceled requests">
+              <p>
+                We may decline or cancel a booking request, for example when it asks for a service we don&rsquo;t offer,
+                when an account is paused, suspended, or under review, or when we suspect fraud or a risk to someone&rsquo;s
+                safety. If we cancel a booking you paid for, the refund depends on the circumstances and is decided case by
+                case, so it may be a full refund, a partial refund, or none. We will email you the outcome.
+              </p>
+            </Sub>
           </Section>
 
           {FULL_SERVICE_CUSTOMER_ENABLED && (
@@ -436,8 +651,9 @@ export default function TermsPage() {
             </p>
             <p>
               <strong>Recurring cleanings.</strong> Each later visit of a recurring Standard or Deep Cleaning is priced at
-              your Tidy Pro&rsquo;s prices when that visit is charged, which may differ from earlier visits. The price is shown
-              in the app before the visit is charged, and the recurring booking rules in the Refund policy apply.
+              your Tidy Pro&rsquo;s prices when that visit is booked, about a week before it, which may differ from earlier
+              visits. The rules for recurring bookings in <SectionRef id="subscriptions" /> and{' '}
+              <SectionRef id="refunds" /> apply.
             </p>
             <p>
               <strong>Unfinished work.</strong> Each room and add-on in your cleaning has its own share of the price. If part of
@@ -454,80 +670,163 @@ export default function TermsPage() {
               update these Legal Terms with the billing, renewal, trial, cancellation, and pricing terms that apply and
               notify you in advance. You will never be enrolled in or charged for a subscription without your consent.
             </p>
+            <Sub title="Recurring bookings are charged per visit">
+              <p>
+                A recurring booking is not a subscription or membership. There is no recurring fee: each visit is its own
+                booking, charged separately at that visit&rsquo;s price plus its booking fees.
+              </p>
+              <List items={[
+                <><strong>First visit.</strong> Charged when you tap Confirm Request, like any booking.</>,
+                <><strong>Later visits.</strong> When a Tidy Pro accepts your first visit, they accept the series. Each
+                later visit is then booked for you about 7 days before its date, with the same Tidy Pro, tasks, address, and
+                time, and appears in your Bookings with its price. It is charged <strong>3 days before it starts</strong>,
+                to the card you used for the series (or another card you pay with in the app).</>,
+                <><strong>New Tidy Pro.</strong> If your series doesn&rsquo;t have a Tidy Pro who has accepted it (for
+                example, after your Tidy Pro stops doing your recurring booking and you choose someone new), each visit is
+                charged when it is booked, about 7 days ahead, and sent to the Tidy Pro as a request, until one is
+                accepted.</>,
+                <><strong>How prices can change.</strong> Each later visit is priced when it is booked, using the prices then
+                in effect: Tidy Task prices, your Tidy Pro&rsquo;s Standard and Deep Cleaning prices, the travel fee, and Top
+                Tidy Pro status. So a later visit can cost more or less than earlier ones. A promo code applies to the first
+                visit only. When a visit is booked, we notify you of its price, including booking fees, and you can see it in
+                your Bookings before it is charged. We notify you again with the amount when we charge it. A visit&rsquo;s price does not change after it is booked.</>,
+                <><strong>If a charge fails.</strong> We notify you and try again about once a day, and you can pay in the
+                app with any card. If a visit is still unpaid 24 hours before it starts, it goes on hold, and to keep it you
+                must pay and choose a new date. If it is still unpaid at its original start time, it is canceled without
+                charge. Your other visits continue.</>,
+                <><strong>If your Tidy Pro can&rsquo;t make a visit.</strong> If they cancel a visit that hasn&rsquo;t been
+                charged, or are away, off, or booked that day, that visit is canceled without charge and your other visits
+                continue. If they stop doing your recurring booking altogether, we&rsquo;ll ask you to choose a new Tidy Pro.</>,
+                <><strong>Canceling one visit.</strong> Open the visit from your Bookings and cancel it, or cancel
+                upcoming visits from the recurring booking under Recurring bookings in the Bookings tab. A visit that
+                hasn&rsquo;t been charged yet is canceled at no cost. A charged visit is refunded under{' '}
+                <SectionRef id="refunds" />, like any other booking.</>,
+                <><strong>Canceling the whole series.</strong> In the Bookings tab, under Recurring bookings, cancel the
+                recurring booking. This stops new visits from being booked and cancels every visit already booked that
+                hasn&rsquo;t started, each under the same rules: free if it hasn&rsquo;t been charged, and otherwise refunded
+                under <SectionRef id="refunds" />. The app shows any 50% late-cancellation refund before you confirm.</>,
+              ]} />
+            </Sub>
           </Section>
 
           <Section id="refunds" title="Refund policy">
-            <Sub title="Bookings">
+            <Sub title="Booking fees and how refunds are worked out">
               <p>
-                When you book through Tydio, your payment includes a payment processing fee charged by Stripe and a
-                $1.99 Trust &amp; Support fee charged by Tydio, which supports our trust and safety work and customer
-                support. Together they are shown at checkout as &ldquo;Booking fees&rdquo; and are
-                <strong>nonrefundable</strong>. The Trust &amp; Support fee is charged once per
-                booking, including each charged visit of a recurring booking; it is not added to tips, extra charges, or
-                tasks added to a booking. If your booking is canceled, you will be refunded the amount you paid less the
-                booking fees. This applies when:
+                Your payment for a booking includes <strong>booking fees</strong>: Stripe&rsquo;s card processing fee and
+                Tydio&rsquo;s $1.99 Trust &amp; Support fee (see <SectionRef id="purchases" />). Booking fees are{' '}
+                <strong>nonrefundable</strong>, except where the table below says they are refunded. When a refund is
+                &ldquo;everything except the booking fees&rdquo;, you get back what you paid for the booking, including any
+                extra charges and added tasks, minus the booking fees, including the card processing fee on each of those
+                payments. Times are the booking&rsquo;s scheduled start time, in the time zone of the booking.
               </p>
-              <List items={[
-                'you cancel a booking while it is still waiting for a Tidy Pro to accept it;',
-                'you cancel an accepted booking more than 2 hours before its scheduled start time, and before your Tidy Pro has arrived;',
-                'no Tidy Pro accepts your booking request by one hour before the scheduled start time, in which case we cancel it automatically; or',
-                'a Tidy Pro declines your booking and you choose not to request a replacement.',
-              ]} />
+            </Sub>
+            <Sub title="What you get back">
+              <Table
+                head={['What happened', 'What you get back', 'Booking fees refunded?', 'How to request or report it']}
+                rows={[
+                  [
+                    'You cancel a request no Tidy Pro has accepted yet',
+                    'Everything except the booking fees. This applies at any time before a Tidy Pro accepts, including within 2 hours of the start.',
+                    'No',
+                    'Messages → your request → Cancel. Refunded automatically.',
+                  ],
+                  [
+                    'You cancel an accepted booking more than 2 hours before the start',
+                    'Everything except the booking fees.',
+                    'No',
+                    'Bookings or Home → the booking → Cancel booking. Refunded automatically.',
+                  ],
+                  [
+                    'You cancel an accepted booking 2 hours or less before the start (including exactly 2 hours before), before your Tidy Pro arrives',
+                    'Half (50%) of what you paid, not counting the booking fees. Of the half kept, 80% goes to your Tidy Pro, who held that time for you, and 20% to Tydio.',
+                    'No',
+                    'Same as above. The app shows your refund before you confirm.',
+                  ],
+                  [
+                    'You cancel and say your Tidy Pro asked you to',
+                    'The booking is canceled and the refund is held while our team checks with both of you. We email you the outcome: a full refund, half, or none.',
+                    'Only with a full refund',
+                    'Choose that reason when you cancel.',
+                  ],
+                  [
+                    'No Tidy Pro accepts by 1 hour before the start (including exactly 1 hour before)',
+                    'We cancel it. Everything except the booking fees.',
+                    'No',
+                    'Automatic.',
+                  ],
+                  [
+                    'The Tidy Pro declines your request, or everyone you asked declines',
+                    'You can choose replacements (below) using the same payment. If you cancel instead, or no replacement accepts by 1 hour before the start: everything except the booking fees.',
+                    'No',
+                    'Messages → the request → choose a replacement, or Cancel booking and get a refund.',
+                  ],
+                  [
+                    'Your Tidy Pro cancels an accepted booking more than 1 hour before the start',
+                    'You can choose replacements (below) using the same payment, and any extra charge you paid for that Tidy Pro’s visit is refunded in full. If you cancel instead, or no replacement accepts by 1 hour before the start: everything except the booking fees.',
+                    'No',
+                    'Use the link in our notification, or Messages → the booking.',
+                  ],
+                  [
+                    'Your Tidy Pro cancels 1 hour or less before the start (including exactly 1 hour before)',
+                    'Everything.',
+                    'Yes',
+                    'Automatic.',
+                  ],
+                  [
+                    'Replacements',
+                    <>For Tidy Tasks: choose up to 3 other Tidy Pros at no extra charge; the first to accept gets the booking.
+                    If all of them decline, the booking is canceled and you get everything except the booking fees. For a
+                    Standard or Deep Cleaning: choose one at a time at that Tidy Pro&rsquo;s own price. If it is lower, the
+                    difference is refunded when you confirm; if higher, the difference plus its card processing fee is
+                    charged. If a replacement declines, you can choose another until 1 hour before the start.</>,
+                    'No (a refunded difference is part of the booking price)',
+                    'From the decline or cancellation notice.',
+                  ],
+                  [
+                    'Your Tidy Pro doesn’t show up',
+                    'The booking is canceled. Our team reviews each report, which may include contacting you and the Tidy Pro, and decides on a full refund, half of what you paid (not counting the booking fees), or none. We email you the outcome and may suspend the Tidy Pro.',
+                    'Only with a full refund',
+                    <>From 10 minutes after the start, on the booking: <strong>My Tidy Pro didn&rsquo;t show up</strong>. If
+                    the Tidy Pro has marked themselves arrived but isn&rsquo;t there: Report Tidy Pro → Cleaner didn&rsquo;t
+                    show up.</>,
+                  ],
+                  [
+                    'Your Tidy Pro can’t get in',
+                    'Your Tidy Pro waits 10 minutes after the start or after they arrive, whichever is later, and may then report “Customer unavailable—no access”. The booking is canceled. Our team reviews the report and decides on a full refund, half (not counting the booking fees), or none, and emails you the outcome.',
+                    'Only with a full refund',
+                    <>Reported by the Tidy Pro. To add your side, email <EmailLink />.</>,
+                  ],
+                  [
+                    'Unfinished work, poor quality, damage, missing items, or another dispute about a booking in progress or completed',
+                    'Our team reviews the report and may issue a full or partial refund. For a Standard or Deep Cleaning, each room and add-on has its own share of the price, which may be refunded if that part wasn’t done.',
+                    'Only with a full refund',
+                    <>Report Tidy Pro on the booking, or email <EmailLink />. Please report promptly. A booking can&rsquo;t be
+                    canceled once your Tidy Pro has arrived.</>,
+                  ],
+                  [
+                    'A recurring visit that hasn’t been charged yet is canceled (by you, your Tidy Pro, or because it was never paid)',
+                    'Nothing was charged for the visit, so there is nothing to refund. Tasks you added to it and paid for are refunded.',
+                    'No booking fees were charged',
+                    'Bookings → the visit or the recurring booking.',
+                  ],
+                  [
+                    'A duplicate charge, a charge made in error, or a payment that went through but the booking wasn’t created',
+                    'Everything.',
+                    'Yes',
+                    <>If the booking couldn&rsquo;t be created, it is refunded automatically. Otherwise use Report Tidy Pro →
+                    Payment or refund, or email <EmailLink />.</>,
+                  ],
+                ]}
+              />
               <p>
-                <strong>Late cancellations.</strong> If you cancel an accepted booking less than 2 hours before its
-                scheduled start time, you will be refunded 50% of the amount you paid, not counting the booking fees, which are
-                nonrefundable. The rest is split between your Tidy
-                Pro, who reserved that time for you and receives 80% of it, and Tydio, which receives 20%.
-              </p>
-              <p>
-                <strong>If your Tidy Pro cancels.</strong> If your Tidy Pro cancels an accepted booking at least one hour
-                before its scheduled start time, we will notify you and you may choose up to three other Tidy Pros at no
-                additional charge. Your payment carries over to whichever of them accepts. For a Standard or Deep
-                Cleaning, you instead choose one Tidy Pro at a time at that Tidy Pro&apos;s own price: when you confirm
-                the request, we charge you the difference (plus the card processing fee on that charge) if their price
-                is higher, or refund the difference if it is lower. If they decline, you may choose another. If none
-                accepts by one hour before the start time, or you cancel instead, you will be refunded the amount you
-                paid less the booking fees. If your Tidy Pro cancels less than one hour before the scheduled start time, you will be
-                refunded the full amount, including the booking fees.
-              </p>
-              <p>
-                <strong>Recurring bookings.</strong> When a Tidy Pro accepts the first visit of a recurring booking, they
-                accept each later visit too. You authorize us to charge the card on your recurring booking for each later
-                visit 3 days before it starts, at the price shown in the app, plus the booking fees for that card. If the
-                charge fails, we will notify you and may try again once a day; you may also pay in the app with another
-                card. If a visit is still unpaid 24 hours before it starts, it is put on hold, and to keep it you must pay
-                and choose a new date. A visit still unpaid at its scheduled start time is canceled without charge. Canceling
-                a visit before it has been charged costs nothing. If your Tidy Pro cancels a visit before it has been
-                charged, or is unavailable that day, that visit is canceled without charge and your other visits continue.
-                Once a visit has been charged, the rules above apply to it like any other booking.
-              </p>
-              <p>
-                <strong>If your Tidy Pro can&rsquo;t get in.</strong> If your Tidy Pro arrives but is not given access to
-                your home, they will wait 10 minutes after the scheduled start time or their arrival, whichever is later,
-                and may then report the booking as &ldquo;Customer unavailable&mdash;no access&rdquo;. The booking is then
-                canceled. We review each report and may refund the full amount, 50% of it, or nothing, and will email you
-                the outcome.
-              </p>
-              <p>
-                <strong>If your Tidy Pro doesn&rsquo;t show up.</strong> If your Tidy Pro has not arrived 10 minutes after
-                the scheduled start time, you may report a no-show in the app, including when the Tidy Pro has marked
-                themselves as arrived but is not there. The booking is then canceled. We review each report, which may
-                include contacting you and the Tidy Pro, and may refund the full amount, 50% of it, or nothing, and will
-                email you the outcome. We may also suspend the Tidy Pro&rsquo;s account.
-              </p>
-              <p>
-                Once your Tidy Pro has arrived, the booking can no longer be canceled. If there is a problem with a booking
-                in progress or completed, use the Report Tidy Pro option in the app or contact us at <EmailLink />. We
-                review these reports and may issue a full or partial refund at our discretion.
-              </p>
-              <p>
-                If you are charged in error, or your payment goes through but your booking could not be created, we will
-                refund the full amount, including the booking fees.
+                Once a recurring visit has been charged, these rules apply to it like any other booking. Canceling a whole
+                recurring booking cancels each booked visit under these rules (see <SectionRef id="subscriptions" />).
               </p>
             </Sub>
             <Sub title="Tidy Pro background screening fee">
               <p>
-                The background screening fee paid by Tidy Pros covers both identity verification and the background check,
+                The background screening fee paid by Tidy Pros{SCREENING_FEE ? <> ({SCREENING_FEE})</> : null} covers both
+                identity verification and the background check,
                 which Tydio arranges through Checkr. It is nonrefundable, except for duplicate charges, Tydio ordering
                 errors, and cases where Tydio cancels onboarding for its own business reasons unrelated to screening results
                 or the Tidy Pro&rsquo;s conduct.
@@ -595,10 +894,12 @@ export default function TermsPage() {
               other functionality, and may provide you with the opportunity to create, submit, post, display, transmit,
               perform, publish, distribute, or broadcast content and materials to us or on the Services, including but not
               limited to text, writings, video, audio, photographs, graphics, comments, suggestions, or personal information or
-              other material (collectively, &ldquo;Contributions&rdquo;). Contributions may be viewable by other users of the
+              other material. Public Contributions (&ldquo;Contributions&rdquo;) may be viewable by other users of the
               Services and through third-party websites. As such, any Contributions you transmit may be treated as
-              non-confidential and non-proprietary. When you create or make available any Contributions, you thereby represent
-              and warrant that:
+              non-confidential and non-proprietary. Private Booking Content is not treated that way; see the{' '}
+              <SectionLink id="ip">Intellectual property rights</SectionLink> section. When you create or make available any
+              Contributions or Private Booking Content, you thereby represent and warrant that the following is true of
+              it (each statement below about &ldquo;your Contributions&rdquo; applies to both):
             </p>
             <List items={[
               'The creation, distribution, transmission, public display, or performance, and the accessing, downloading, or copying of your Contributions do not and will not infringe the proprietary rights, including but not limited to the copyright, patent, trademark, trade secret, or moral rights of any third party.',
@@ -622,6 +923,10 @@ export default function TermsPage() {
           </Section>
 
           <Section id="license" title="Contribution license">
+            <p>
+              This license applies to Public Contributions only. Private Booking Content is covered by the narrower license in
+              the <SectionLink id="ip">Intellectual property rights</SectionLink> section.
+            </p>
             <p>
               By posting your Contributions to any part of the Services, you automatically grant, and you represent and
               warrant that you have the right to grant, to us an unrestricted, unlimited, irrevocable, perpetual,
@@ -765,7 +1070,9 @@ export default function TermsPage() {
           <Section id="privacy" title="Privacy policy">
             <p>
               We care about data privacy and security. Please review our <PrivacyLink />. By using the Services, you agree to
-              be bound by our Privacy Policy, which is incorporated into these Legal Terms. Please be advised the Services are
+              be bound by our Privacy Policy, which is incorporated into these Legal Terms. It explains who can see each kind
+              of content described in the <SectionLink id="ip">Intellectual property rights</SectionLink> section, including
+              which photos are stored at links that are not access-controlled, and how long photos are kept. Please be advised the Services are
               hosted in the United States. If you access the Services from any other region of the world with laws or other
               requirements governing personal data collection, use, or disclosure that differ from applicable laws in the
               United States, then through your continued use of the Services, you are transferring your data to the United
@@ -897,7 +1204,7 @@ export default function TermsPage() {
               The exclusions and $1,000.00 USD aggregate liability cap above do not apply to Tydio&rsquo;s fraud, willful
               misconduct, gross negligence, or liability that applicable law prohibits limiting or excluding. They do not
               eliminate nonwaivable statutory remedies or Tydio&rsquo;s express refund obligations under{' '}
-              <SectionLink id="refunds">Section 7</SectionLink>.
+              <SectionRef id="refunds" />.
             </p>
           </Section>
 

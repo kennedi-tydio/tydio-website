@@ -36,8 +36,9 @@ type Admin = ReturnType<typeof createAdminClient>
 // the Tidy Pro as a request, like any other booking.
 //
 // The Tidy Pro can cancel one visit, or drop the whole series (dropSeriesForTidyPro),
-// which leaves the customer to choose a new Tidy Pro. Canceling the series stops new
-// visits; ones already booked stay until canceled themselves. Choosing a new Tidy Pro
+// which leaves the customer to choose a new Tidy Pro. The customer canceling the series
+// stops new visits and cancels every booked visit that hasn't started
+// (cancelRecurringBookingAction). Choosing a new Tidy Pro
 // applies from the next visit not yet booked.
 
 export { isRecurrenceFrequency, recurrenceLabel, type RecurrenceFrequency } from '@/lib/recurrence'
@@ -208,8 +209,8 @@ async function bookClaimedVisit(
   } else {
     result.booked += 1
     const payload = accepted
-      ? notifyRecurringVisitBooked(outcome.tidyProName, visitDate, outcome.bookingId)
-      : notifyRecurringVisitRequested(outcome.tidyProName, visitDate, outcome.bookingId)
+      ? notifyRecurringVisitBooked(outcome.tidyProName, visitDate, outcome.bookingId, outcome.total)
+      : notifyRecurringVisitRequested(outcome.tidyProName, visitDate, outcome.bookingId, outcome.total)
     await notifyCustomer(admin, series.user_id, payload).catch(() => {})
   }
 }
@@ -223,7 +224,7 @@ async function bookVisit(
   date: string,
   timeZone: string,
   accepted: boolean
-): Promise<{ bookingId: string; tidyProName: string } | { error: string; tidyProUnavailable?: string }> {
+): Promise<{ bookingId: string; total: number; tidyProName: string } | { error: string; tidyProUnavailable?: string }> {
   if (!series.tidy_pro_id) return { error: 'Your recurring booking doesn’t have a Tidy Pro right now. Choose a new Tidy Pro to keep it going.' }
   if (!accepted && !series.payment_method_id) return { error: 'The card for this booking was removed. Book this visit yourself with another card.' }
 

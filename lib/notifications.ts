@@ -375,10 +375,12 @@ function shortDate(iso: string): string {
 }
 
 // A recurring booking's next visit was booked and sent to the Tidy Pro (see lib/recurringBookings).
-export function notifyRecurringVisitRequested(cleanerName: string, dateISO: string, bookingId: string): NotificationPayload {
+// `total` is what the visit costs with its booking fees, so the customer sees each
+// visit's price (which can change between visits) before or as it's charged.
+export function notifyRecurringVisitRequested(cleanerName: string, dateISO: string, bookingId: string, total: number): NotificationPayload {
   return {
     title: 'Your next recurring cleaning is requested',
-    body: `We sent your recurring booking for ${shortDate(dateISO)} to ${cleanerName} and charged your card. You'll hear when they accept.`,
+    body: `We sent your recurring booking for ${shortDate(dateISO)} to ${cleanerName} and charged your card $${total.toFixed(2)}. You'll hear when they accept.`,
     url: siteUrl(`/dashboard/messages/${bookingId}`),
   }
 }
@@ -402,10 +404,10 @@ export function notifyRecurringVisitScheduled(customerFirstName: string, dateISO
   }
 }
 
-export function notifyRecurringVisitBooked(cleanerName: string, dateISO: string, bookingId: string): NotificationPayload {
+export function notifyRecurringVisitBooked(cleanerName: string, dateISO: string, bookingId: string, total: number): NotificationPayload {
   return {
     title: 'Your next recurring cleaning is booked',
-    body: `${cleanerName} will be there on ${shortDate(dateISO)}. We'll charge your card 3 days before.`,
+    body: `${cleanerName} will be there on ${shortDate(dateISO)}. This visit is $${total.toFixed(2)}, including booking fees, and we'll charge your card 3 days before.`,
     url: siteUrl(`/dashboard/bookings/${bookingId}`),
   }
 }

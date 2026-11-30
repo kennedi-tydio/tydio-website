@@ -12,6 +12,13 @@ import { createFeeCheckoutSession, recordFeePaymentIfPaid } from '@/lib/stripe/b
 import { clientIp } from '@/lib/rateLimit'
 import { normalizeAddress, normalizeOptionalField, normalizeSignedName, safeReturnPath } from '@/lib/legal/contractorAgreement'
 import { emailSignedAgreement, signCurrentAgreement } from '@/lib/legal/agreementSigning'
+import { recordLegalAcceptances } from '@/lib/legal/legalAcceptances'
+import { ICA_CONSENT_TEXT } from '@/lib/legal/contractorAgreement'
+
+// What the Agreements & Disclosures screen has them agree to (AgreementsView), as logged.
+const PRO_ONBOARDING_CONSENT_TEXT =
+  "Agreements & Disclosures: I agree to Tydio's Terms and Conditions, including the Prohibited activities (our code of conduct); " +
+  'I have read and agree to the Privacy Policy. ' + ICA_CONSENT_TEXT
 
 async function requireTidyProSession() {
   const session = await getSession()
@@ -51,10 +58,28 @@ export async function acceptAgreementsAction(formData: FormData): Promise<{ erro
     if ('error' in emailed) console.error(`Signed agreement ${result.signatureId} not emailed:`, emailed.error)
   }
 
+  const acceptedAt = new Date().toISOString()
   await admin
     .from('tidypro_profiles')
-    .update({ terms_accepted: true, terms_accepted_at: new Date().toISOString() })
+    .update({ terms_accepted: true, terms_accepted_at: acceptedAt })
     .eq('id', session.profileId)
+
+  // This screen also has them agree to the Terms and the Privacy Policy, so it's logged
+  // against their current versions like a signup.
+  const { data: profile } = await admin.from('profiles').select('email, first_name, last_name').eq('id', session.profileId).maybeSingle()
+  if (profile) {
+    await recordLegalAcceptances(admin, {
+      profileId: session.profileId,
+      email: profile.email,
+      name: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || null,
+      role: 'TIDYPRO',
+      method: 'pro_onboarding',
+      ipAddress: await clientIp(),
+      userAgent: h.get('user-agent'),
+      acceptedAt,
+      consentText: PRO_ONBOARDING_CONSENT_TEXT,
+    })
+  }
 
   redirect(safeReturnPath(formData.get('next')) ?? '/pro/onboarding/setup')
 }

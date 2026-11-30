@@ -130,7 +130,7 @@ const FULL_SERVICE_FAQ: FaqItem[] = [
       },
       {
         type: 'p',
-        text: 'Tidy Tasks you add are priced the usual way and added to the total. The card processing fee is shown at checkout.',
+        text: 'Tidy Tasks you add are priced the usual way and added to the total. Booking fees (Stripe’s card processing fee plus a $1.99 Trust & Support fee) are shown at checkout.',
       },
     ],
   },
@@ -484,7 +484,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'When your Tidy Pro accepts your first visit, they’re booked for every visit after it too. Each one shows up in your Bookings a week ahead.',
-              'Your first visit is charged when you book. Each visit after that is charged 3 days before it starts.',
+              'Your first visit is charged when you book. Each visit after that is charged 3 days before it starts, plus its own booking fees.',
+              'Each visit is priced when it’s booked, a week ahead, so prices can change between visits. We’ll tell you the price when it’s booked, before it’s charged. Promo codes apply to your first visit only.',
               'If a charge doesn’t go through, we’ll let you know and try again each day. You can also pay in the app with any card.',
               'Still unpaid 24 hours before it starts? That visit goes on hold. To keep it, choose a new date and pay. Otherwise it’s canceled at its original time, and you’re not charged. Your other visits stay on.',
             ],
@@ -495,7 +496,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'To stop a recurring booking, go to the Bookings tab and cancel it under Recurring bookings. Visits already on your schedule stay booked, so cancel those from their own page if you don’t need them. Canceling a visit before it’s charged costs nothing.',
+            text: 'To stop a recurring booking, go to the Bookings tab and cancel it under Recurring bookings. That also cancels visits already booked that haven’t started, under the usual refund rules. To skip just one, cancel that visit. Canceling a visit before it’s charged costs nothing.',
           },
         ],
       },
@@ -552,7 +553,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'Still waiting for a Tidy Pro to accept, or more than 2 hours before the start: you’re refunded in full, except for the booking fees.',
-              'Within 2 hours of the start: you’re refunded 50% of what you paid, not counting the booking fees, which are never refunded. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
+              '2 hours or less before the start: you’re refunded 50% of what you paid, not counting the booking fees, which aren’t refunded. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
               'Once your Tidy Pro has arrived, the booking can’t be canceled.',
             ],
           },
@@ -625,7 +626,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'If nobody accepts by one hour before the start time, the booking is canceled and you’re refunded everything except the booking fees. If a Tidy Pro cancels less than an hour before the start, you get a full refund, including the fee.',
+            text: 'If nobody accepts by one hour before the start time, the booking is canceled and you’re refunded everything except the booking fees. If a Tidy Pro cancels an hour or less before the start, you get a full refund, including the booking fees.',
           },
         ],
       },
@@ -735,12 +736,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'You cancel before a Tidy Pro accepts, or more than 2 hours before the start: everything except the booking fees.',
-              'You cancel within 2 hours of the start: 50% of what you paid, not counting the booking fees. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
+              'You cancel 2 hours or less before the start: 50% of what you paid, not counting the booking fees. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
               'No Tidy Pro accepts in time (at least an hour before the start): we cancel it and refund everything except the booking fees.',
               'Your Tidy Pro declines or cancels and you don’t choose a replacement: everything except the booking fees.',
-              'Your Tidy Pro cancels less than an hour before the start: everything, including the booking fees.',
-              'Your Tidy Pro doesn’t show up and you report it 10 minutes after the start: everything except the booking fees, right away.',
-              'Your Tidy Pro can’t get into your home: our team reviews it and refunds all, half, or none of it.',
+              'Your Tidy Pro cancels an hour or less before the start: everything, including the booking fees.',
+              'Your Tidy Pro doesn’t show up: report it from 10 minutes after the start. Our team reviews it, may contact you and your Tidy Pro, and refunds all, half, or none of it. A full refund includes the booking fees.',
+              'Your Tidy Pro can’t get into your home: our team reviews it and refunds all, half, or none of it. A full refund includes the booking fees.',
               'You’re charged in error, or charged but your booking wasn’t created: everything, including the booking fees.',
             ],
           },
@@ -809,7 +810,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           {
             type: 'p',
-            text: 'Yes. Every Tidy Pro passes identity verification and a background check through Checkr before they can accept bookings.',
+            text: 'Yes. Every Tidy Pro completes identity verification and a background check through Checkr, and our team approves them only after confirming the check has cleared, before they can accept bookings.',
           },
           {
             type: 'p',
@@ -819,7 +820,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'list',
             items: [
               'Verified Tidy Pro (green check mark): they have a professional cleaning background, confirmed by our team.',
-              'Insured Cleaner: they’ve uploaded proof of insurance.',
+              'Insured Cleaner: they’ve uploaded proof of insurance, and our team approved it. The badge comes off when the policy expires unless they upload a new one.',
             ],
           },
         ],

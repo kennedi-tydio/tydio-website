@@ -47,7 +47,7 @@ const INCIDENT_LEVELS: Record<string, string> = {
 
 function bookingReason(booking: MatchedBooking): { trigger: RefundTrigger; reason: string } {
   if (booking.cancelled_reason === CLEANER_NO_SHOW_REASON) {
-    return { trigger: 'Automatic', reason: 'Customer reported the Tidy Pro never arrived' }
+    return { trigger: 'Admin', reason: 'Customer reported the Tidy Pro never arrived; settled after review' }
   }
   if (booking.cancelled_reason === NO_ACCESS_REASON) {
     const level = booking.incident_refund_level ? INCIDENT_LEVELS[booking.incident_refund_level] : null

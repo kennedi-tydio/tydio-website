@@ -31,6 +31,7 @@ const NAV_ITEMS = [
   { label: 'Appeals', href: '/admin/appeals' },
   { label: 'Push Notifications', href: '/admin/push-notifications' },
   { label: 'Promo Codes', href: '/admin/promo-codes' },
+  { label: 'Terms Acceptances', href: '/admin/legal-acceptances' },
 ]
 
 export default async function AdminAuthenticatedLayout({

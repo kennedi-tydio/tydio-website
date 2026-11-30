@@ -21,6 +21,8 @@ import { createSession } from '@/lib/auth/session'
 import { redirect } from 'next/navigation'
 import { PETS_ONBOARDING_PATH } from '@/lib/customerPets'
 import { waitlistPath } from '@/lib/waitlistLanding'
+import { recordLegalAcceptances } from '@/lib/legal/legalAcceptances'
+import { headers } from 'next/headers'
 
 export type SignupState = {
   error?: string
@@ -162,7 +164,8 @@ export async function signupAction(
   const admin = createAdminClient()
 
   // Each signup sends a verification email, so cap how many one caller can start.
-  const ipKey = `signup:ip:${await clientIp()}`
+  const ip = await clientIp()
+  const ipKey = `signup:ip:${ip}`
   if (await isRateLimited(admin, ipKey, RATE_LIMITS.signupPerIp)) return { error: RATE_LIMITED_MESSAGE }
   await recordRateLimitEvent(admin, ipKey)
   const now = new Date().toISOString()
@@ -209,6 +212,17 @@ export async function signupAction(
 
   const passwordHash = google ? null : await hashPassword(password)
   const newId = crypto.randomUUID()
+  // Evidence of the clickwrap agreement: who, which versions, when, from where.
+  const acceptance = {
+    profileId: newId,
+    email,
+    name: `${firstName} ${lastName}`.trim() || null,
+    role,
+    method: google ? ('google_signup' as const) : ('signup' as const),
+    ipAddress: ip,
+    userAgent: (await headers()).get('user-agent'),
+    acceptedAt: now,
+  }
 
   // Non-Georgia: save waitlisted profile (auto-verified since they can't log in yet)
   if (!isGeorgiaZip(zip)) {
@@ -233,6 +247,7 @@ export async function signupAction(
     })
 
     if (insertError) return { error: signupInsertError(insertError, role) }
+    await recordLegalAcceptances(admin, acceptance)
     if (google) {
       await linkGoogleIdentity(admin, newId, google)
       await clearPendingGoogleSignup()
@@ -285,6 +300,7 @@ export async function signupAction(
   if (insertError || !profile) {
     return { error: signupInsertError(insertError, role) }
   }
+  await recordLegalAcceptances(admin, acceptance)
 
   if (role === 'TIDYPRO') {
     await admin.from('tidypro_profiles').insert({ id: profile.id, phone: proTextingPhone(phone) })

@@ -15,6 +15,7 @@ import PetTaskDetails from '@/app/components/PetTaskDetails'
 import LaundromatNotice from '@/app/components/LaundromatNotice'
 import FullServiceSummary, { type SummaryLine } from '@/app/components/FullServiceSummary'
 import BookingFeesRow from '@/app/components/BookingFeesRow'
+import BookingPriceRow, { type BookingPriceParts } from '@/app/components/BookingPriceRow'
 import LateCancelNotice, { useStartsWithinLateCancelWindow } from '@/app/components/LateCancelNotice'
 import { NOTES_COPY, type FullServiceSelection } from '@/lib/fullService'
 import type { CleanerMatch } from '@/lib/cleanerMatching'
@@ -112,6 +113,8 @@ type Props = {
   // Why the saved code can't be used any more (expired, used up), if it can't.
   promoProblem: string | null
   servicePrice: number
+  // The Tidy Pro's own charges inside servicePrice, for the Booking price ⓘ.
+  servicePriceParts: BookingPriceParts
   // servicePrice less the promo discount: what the card fee is added to.
   discountedPrice: number
   processingFee: number
@@ -185,6 +188,7 @@ export default function ReviewRequestView({
   promo,
   promoProblem,
   servicePrice,
+  servicePriceParts,
   discountedPrice,
   processingFee,
   totalPrice,
@@ -742,10 +746,13 @@ export default function ReviewRequestView({
                 </p>
               </>
             ) : (
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
-              <span className="text-sm text-slate-800">Booking price</span>
-              <span className="text-sm font-semibold text-slate-900">${servicePrice.toFixed(2)}</span>
-            </div>
+            <BookingPriceRow
+              amount={servicePrice}
+              parts={servicePriceParts}
+              className="px-4 py-3.5 border-b border-slate-100"
+              labelClassName="text-sm text-slate-800"
+              valueClassName="text-sm font-semibold text-slate-900"
+            />
             )}
 
             {!quoteMode && promo && promo.discount > 0 && (
@@ -772,8 +779,17 @@ export default function ReviewRequestView({
               </span>
             </div>
             <p className="text-xs text-slate-500 leading-relaxed px-4 pb-3.5">
-              The ${processingFee.toFixed(2)} in booking fees is nonrefundable. If your booking is canceled, you&apos;ll be refunded ${discountedPrice.toFixed(2)}. If you cancel an accepted booking less than 2 hours before it starts, you&apos;ll be refunded 50% of ${discountedPrice.toFixed(2)} (${lateCancelRefund(discountedPrice).toFixed(2)}).
+              The ${processingFee.toFixed(2)} in booking fees is nonrefundable, including if no Tidy Pro accepts or your Tidy Pro cancels and you don&apos;t choose a replacement. If your booking is canceled, you&apos;ll be refunded ${discountedPrice.toFixed(2)}. If you cancel an accepted booking 2 hours or less before it starts, you&apos;ll be refunded 50% of ${discountedPrice.toFixed(2)} (${lateCancelRefund(discountedPrice).toFixed(2)}).{' '}
+              <Link href="/terms#refunds" target="_blank" className="text-brand font-semibold underline underline-offset-2">
+                See our refund policy
+              </Link>
             </p>
+            {recurrence && (
+              <p className="text-xs text-slate-500 leading-relaxed px-4 pb-3.5">
+                This total is for your first visit. Each later visit is charged separately, 3 days before it starts, at its
+                price when it&apos;s booked a week ahead, plus its own booking fees.
+              </p>
+            )}
             </>)}
           </div>
 
@@ -804,6 +820,11 @@ export default function ReviewRequestView({
             </p>
           ) : null}
           {!quoteMode && startsSoon && <LateCancelNotice refund={lateCancelRefund(discountedPrice)} className="mb-3" />}
+          <p className="text-[11px] text-slate-500 leading-snug text-center mb-2">
+            By tapping {quoteMode ? 'Send for a quote' : 'Confirm'}, you agree to our{' '}
+            <Link href="/terms" target="_blank" className="underline underline-offset-2">Terms and Conditions</Link>, including the{' '}
+            <Link href="/terms#refunds" target="_blank" className="underline underline-offset-2">refund policy</Link>.
+          </p>
           {quoteMode ? (
             <button
               type="button"

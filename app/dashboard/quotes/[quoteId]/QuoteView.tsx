@@ -356,6 +356,11 @@ export default function QuoteView(props: Props) {
             ) : status === 'quoted' ? (
               <div className="flex flex-col gap-2">
                 {startsSoon && pricing && <LateCancelNotice refund={lateCancelRefund(pricing.discountedPrice)} className="mb-1" />}
+                <p className="text-[11px] text-slate-500 leading-snug text-center">
+                  By tapping Approve &amp; Pay, you agree to our{' '}
+                  <Link href="/terms" target="_blank" className="underline underline-offset-2">Terms and Conditions</Link>, including the{' '}
+                  <Link href="/terms#refunds" target="_blank" className="underline underline-offset-2">refund policy</Link>. Booking fees are nonrefundable except as that policy says.
+                </p>
                 {paymentFailed || !selectedCard ? (
                   <Link
                     href={paymentHref}

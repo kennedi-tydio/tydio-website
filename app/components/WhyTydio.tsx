@@ -28,7 +28,7 @@ const features = [
       </svg>
     ),
     title: "No contracts, ever",
-    description: "Book once or book every week. Cancel anytime, no questions asked.",
+    description: "No membership or contract. Book one cleaning or set up recurring visits, and stop anytime. Cancel a booked visit more than 2 hours ahead for a refund minus booking fees.",
   },
 ];
 

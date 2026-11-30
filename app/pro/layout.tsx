@@ -10,6 +10,7 @@ import NotificationConsentBanner from '@/app/components/NotificationConsentBanne
 import AccountNotice from '@/app/components/AccountNotice'
 import PostHogIdentify from '@/app/components/PostHogIdentify'
 import { SUSPENDED_MESSAGE } from '@/lib/accountSuspension'
+import { hasAcceptedCurrentVersions } from '@/lib/legal/legalAcceptances'
 import { appealDeadline, formatDeadline } from '@/lib/appealWindow'
 
 export default async function ProLayout({ children }: { children: React.ReactNode }) {
@@ -23,6 +24,9 @@ export default async function ProLayout({ children }: { children: React.ReactNod
   const { data: account } = await admin.from('profiles').select('id, phone, booking_access_status, suspended_at').eq('id', session.profileId).maybeSingle()
   if (!account) redirect('/account-removed')
   if (account.booking_access_status === 'waitlisted' || account.booking_access_status === 'denied') redirect('/waitlist')
+
+  // A new version of the Terms or Privacy Policy has to be accepted before going on.
+  if (!(await hasAcceptedCurrentVersions(admin, session.profileId))) redirect('/legal/accept')
 
   const [{ data: profile }, { data: denial }, unseenTips] = await Promise.all([
     admin.from('tidypro_profiles').select('phone, sms_consent, push_consent, time_zone').eq('id', session.profileId).maybeSingle(),

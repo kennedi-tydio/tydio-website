@@ -159,7 +159,7 @@ export default function RecurringBookingOption({
 
           <p className="text-xs font-semibold text-slate-700">{value ? recurrenceScheduleLabel(value, date, null) : null}</p>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Same time and Tidy Pro for every visit. When your Tidy Pro accepts, they&apos;re booked for every visit, and we charge your card 3 days before each one. Cancel anytime from Bookings.
+            Same time and Tidy Pro for every visit. When your Tidy Pro accepts, they&apos;re booked for every visit. Each visit is charged separately, 3 days before it starts, at its price when it&apos;s booked a week ahead, plus booking fees. Cancel future visits anytime from Bookings; a visit already charged follows the refund policy.
           </p>
         </div>
       )}

@@ -23,7 +23,7 @@ describe('explainRefund', () => {
     ['admin_cancelled', 'Admin'],
     ['no_response', 'Automatic'],
     ['all_declined', 'Automatic'],
-    ['cleaner_no_show', 'Automatic'],
+    ['cleaner_no_show', 'Admin'],
     ['no_access', 'Admin'],
   ])('credits a %s refund to %s', (reason, trigger) => {
     expect(explainRefund({ type: 'booking', booking: booking({ cancelled_reason: reason }) }).trigger).toBe(trigger)

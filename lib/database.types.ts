@@ -1651,6 +1651,40 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['agreement_signatures']['Insert']>
         Relationships: []
       }
+      legal_acceptances: {
+        Row: {
+          id: string
+          profile_id: string | null
+          document: 'terms' | 'privacy'
+          document_version: string | null
+          document_url: string | null
+          consent_text: string | null
+          method: 'signup' | 'google_signup' | 'backfill' | 'reaccept' | 'pro_onboarding'
+          account_email: string
+          account_name: string | null
+          account_role: string | null
+          ip_address: string | null
+          user_agent: string | null
+          accepted_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id?: string | null
+          document: 'terms' | 'privacy'
+          document_version?: string | null
+          document_url?: string | null
+          consent_text?: string | null
+          method: 'signup' | 'google_signup' | 'backfill' | 'reaccept' | 'pro_onboarding'
+          account_email: string
+          account_name?: string | null
+          account_role?: string | null
+          ip_address?: string | null
+          user_agent?: string | null
+          accepted_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['legal_acceptances']['Insert']>
+        Relationships: []
+      }
       user_addresses: {
         Row: {
           id: string

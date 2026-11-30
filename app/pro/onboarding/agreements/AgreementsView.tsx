@@ -122,10 +122,15 @@ export default function AgreementsView({ feeCents, agreementTitle, consentText, 
             </li>
           )}
           <li>
-            I agree to{' '}
-            <Link href="/terms#prohibited" className={LINK_CLASS}>
-              abide by Tydio&apos;s Code of Conduct and Terms of Use.
+            I agree to Tydio&apos;s{' '}
+            <Link href="/terms" target="_blank" className={LINK_CLASS}>
+              Terms and Conditions
             </Link>
+            , including the{' '}
+            <Link href="/terms#prohibited" target="_blank" className={LINK_CLASS}>
+              Prohibited activities
+            </Link>{' '}
+            (our code of conduct).
           </li>
           <li>
             I have read and agree to the{' '}

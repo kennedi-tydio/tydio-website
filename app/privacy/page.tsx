@@ -3,10 +3,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Fragment } from 'react'
 import Footer from '../components/Footer'
+import { PRIVACY_EFFECTIVE_DATE, PRIVACY_VERSION } from '@/lib/legal/legalAcceptances'
 
 export const metadata: Metadata = { title: 'Privacy Policy — Tydio' }
 
-const EFFECTIVE_DATE = 'November 29, 2026'
+// Lives in lib/legal/legalAcceptances.ts so signups log which version they accepted.
+const EFFECTIVE_DATE = PRIVACY_EFFECTIVE_DATE
 const CONTACT_EMAIL = 'kennedicoats@tydioapp.com'
 
 const sections = [
@@ -181,7 +183,7 @@ export default function PrivacyPolicyPage() {
         <article className="max-w-3xl mx-auto px-6 py-12 text-slate-600 leading-relaxed space-y-10">
           <div className="space-y-3">
             <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">Privacy Policy</h1>
-            <p className="text-sm text-slate-400">Effective {EFFECTIVE_DATE}</p>
+            <p className="text-sm text-slate-400">Version {PRIVACY_VERSION} &middot; Effective {EFFECTIVE_DATE}</p>
             <p>
               Tydio LLC (&ldquo;Tydio,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) runs a marketplace that connects people who need
               specific cleaning tasks done (&ldquo;customers&rdquo;) with independent cleaning professionals (&ldquo;Tidy
@@ -209,6 +211,7 @@ export default function PrivacyPolicyPage() {
             <Sub title="Information you give us: all users">
               <List items={[
                 <><strong>Account details:</strong> first and last name, email address, phone number, password (stored only in hashed form), and whether you signed up as a customer or a Tidy Pro.</>,
+                <><strong>Consent records:</strong> when you accept our Terms and Conditions and this Privacy Policy, we record which version of each you accepted, the wording you agreed to, whether you signed up with a password or with Google, the time, your IP address, and your browser, along with your name, email, and account type at that moment. We use this to show that you agreed to them.</>,
                 <><strong>Google sign-in:</strong> if you sign in with Google, we receive your name, email address, and an ID for your Google account from Google, and keep that ID so we can recognize you next time. An account created this way has no Tydio password until you set one.</>,
                 <><strong>Profile details:</strong> time zone and notification preferences.</>,
                 <><strong>Waitlist sign-ups:</strong> anything you enter in the waitlist form on our homepage, which is hosted by Tally.</>,
@@ -275,6 +278,7 @@ export default function PrivacyPolicyPage() {
               'Process payments, card authorizations, tips, refunds, and Tidy Pro payouts.',
               'Screen and approve Tidy Pros, including identity verification, background checks, and insurance verification, and remind Tidy Pros before insurance expires.',
               'Display ratings and reviews and keep the marketplace trustworthy.',
+              'Feature public reviews and ratings, and Tidy Pro profile details, in our website, social media, and other marketing (see Public reviews in our marketing below).',
               'Show the work photos a Tidy Pro adds to their profile.',
               'Use the location recorded in task photos and no-access location photos to confirm work was done at, or the Tidy Pro came to, the booked address, and to look into reports, disputes, and safety concerns.',
               'Send booking updates, account notices, and security messages by email, text, or push notification, as you have allowed.',
@@ -288,6 +292,16 @@ export default function PrivacyPolicyPage() {
           </Section>
 
           <Section id="how-we-share" title="3. How we share your information">
+            <Sub title="Public reviews in our marketing">
+              <p>
+                We may feature reviews and ratings that customers leave of Tidy Pros, shown with the reviewer&apos;s first
+                name, and Tidy Pro profile details (name, profile photo, bio, rating, and badges), on our website, on social
+                media, and in other marketing for Tydio. We never use booking messages or the photos in them, task photos,
+                notes, addresses, directions and entry instructions, pet details, reports, or dispute information in
+                marketing, and we never use the reviews Tidy Pros leave of customers. To ask that a review you wrote, or your
+                Tidy Pro profile, not be used in our marketing, contact us at {CONTACT_EMAIL}.
+              </p>
+            </Sub>
             <Sub title="Between customers and Tidy Pros">
               <p>Tydio only works if the people on each side of a booking can see some information about each other:</p>
               <List items={[
@@ -478,6 +492,7 @@ export default function PrivacyPolicyPage() {
                 'If an account is removed for violating our Terms, we keep that account’s email address, phone number, and name to prevent it from signing up again.',
                 'If our team deletes your account, we keep a record of its name, email address, account type, and the date it was deleted.',
                 'For Tidy Pros: your signed Independent Contractor and Platform Agreement, any signed amendments to it, and their signature records are kept after you delete your account, no longer linked to it, for legal, tax, and dispute purposes.',
+                'Records of your acceptance of our Terms and Conditions and this Privacy Policy (see Consent records above) are kept after you delete your account, no longer linked to it, for legal and dispute purposes.',
                 'Our service providers keep some information under their own policies and legal obligations. For example, Stripe keeps transaction records, and Checkr keeps its identity verification records and background screening reports. A Tidy Pro’s Stripe payout account belongs to the Tidy Pro and is not closed when they delete their Tydio account; it can be managed or closed through Stripe.',
                 'Copies of deleted information may stay in our database backups for a limited time until those backups are overwritten.',
               ]} />
@@ -559,7 +574,7 @@ export default function PrivacyPolicyPage() {
                 <><strong>Commercial information:</strong> bookings, tasks, purchases, payment and payout status, tips, cancellations, and disputes. Used to operate bookings, payments, support, fraud prevention, and required records. Disclosed as needed to hosting/database, payment, communications, AI task-validation, support, and AI development and analytics providers, and booking counterparties; task-validation sharing is limited as described in Section 4.</>,
                 <><strong>Internet or network activity:</strong> device/browser information, IP addresses, page interactions, session recordings, and notification identifiers. Used for hosting, security, analytics, notifications, and troubleshooting. Disclosed as needed to hosting, analytics, AI development and analytics, embedded mapping/chat/form providers, and browser push services.</>,
                 <><strong>Geolocation:</strong> addresses, approximate IP-derived location, and the location recorded in task photos Tidy Pros upload. Used for matching, distances, address search, analytics, and confirming where work was done as described above. Photo locations are not disclosed to booking counterparties. Disclosed as needed to hosting/database, mapping and analytics providers and booking counterparties, subject to the distinctions in Sections 1 and 3.</>,
-                <><strong>Visual and communication information:</strong> profile, pet, and task photos, booking messages, reviews, and support conversations. Used for profiles, service documentation, communications, support, and safety. Disclosed as needed to hosting/database, communications/support, and AI development and analytics providers and relevant users. Photo links have the public-access limitation described in Section 8. Free-text task details may be sent to OpenAI as described in Section 4.</>,
+                <><strong>Visual and communication information:</strong> profile, pet, and task photos, booking messages, reviews, and support conversations. Used for profiles, service documentation, communications, support, and safety. Public reviews and ratings of Tidy Pros, and Tidy Pro profile details, may also be used in our marketing (Section 3). Disclosed as needed to hosting/database, communications/support, and AI development and analytics providers and relevant users. Photo links have the public-access limitation described in Section 8. Free-text task details may be sent to OpenAI as described in Section 4.</>,
                 <><strong>Professional information and limited screening records:</strong> provider bios, availability, service areas, insurance documents, identity verification and screening status, and related dates. Used for provider onboarding, matching, verification, and safety. Disclosed as needed to hosting/database and screening providers and, for the profile fields and badges identified in Section 3, customers. Screening and payout providers separately collect the identifiers described in Section 1 directly from providers.</>,
                 <><strong>Sensitive personal information:</strong> account access credentials, precise geolocation when permitted, private booking communications where applicable, health-related allergies or sensitivities voluntarily listed by Tidy Pros, and, for Tidy Pros, the government ID images, Social Security number, and selfie submitted directly to Checkr for identity verification and screening, which Checkr may process using facial comparison. Tydio receives only the verification and screening results, not the ID images, selfie, or facial data. Used for account security, requested services, safety, and displaying the profile information expressly described in Sections 1 and 3. Providers receiving these data depend on the function, as described above. Do not add sensitive information to AI-bound text or photo uploads. Any legally required consent or limitation right remains applicable.</>,
               ]} />

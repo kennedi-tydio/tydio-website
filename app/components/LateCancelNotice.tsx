@@ -27,7 +27,7 @@ export function useStartsWithinLateCancelWindow(date: string | null, time: strin
 export default function LateCancelNotice({ refund, className = '' }: { refund: number; className?: string }) {
   return (
     <div role="status" className={`rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 leading-relaxed ${className}`}>
-      <p className="font-semibold">Your booking starts in less than {LATE_CANCEL_WINDOW_HOURS} hours.</p>
+      <p className="font-semibold">Your booking starts within {LATE_CANCEL_WINDOW_HOURS} hours.</p>
       <p>
         That&apos;s inside the {LATE_CANCEL_WINDOW_HOURS}-hour cancellation window, so once it&apos;s accepted, canceling refunds only 50%
         (${refund.toFixed(2)}). The booking fees are nonrefundable.

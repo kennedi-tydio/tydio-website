@@ -9,7 +9,7 @@ import { selectionLabel } from '@/lib/fullService'
 import { bookableSelection, buildSnapshot, fullServiceMinutes, quoteForTidyPro } from '@/lib/fullServiceBooking'
 import { computeIsTopTidyPro, haversineDistanceMiles, type CleanerMatch } from '@/lib/cleanerMatching'
 import { stripePercentageForPaymentMethod } from '@/lib/stripe/cardFees'
-import { bookingChargeTotal, servicePriceForCleaner } from '@/lib/pricingRules'
+import { TOP_TIDY_PRO_SURCHARGE, bookingChargeTotal, distanceSurcharge, servicePriceForCleaner } from '@/lib/pricingRules'
 import type { TidyTask } from '@/app/dashboard/types'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import ReviewRequestView from './ReviewRequestView'
@@ -268,6 +268,7 @@ export default async function ReviewPage() {
       }
       promoProblem={promo && 'error' in promo ? promo.error : null}
       servicePrice={servicePrice}
+      servicePriceParts={{ travelFee: distanceSurcharge(distanceMiles), topTidyPro: isTopTidyPro ? TOP_TIDY_PRO_SURCHARGE : 0 }}
       discountedPrice={discountedPrice}
       processingFee={processingFee}
       totalPrice={totalPrice}
