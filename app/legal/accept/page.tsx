@@ -24,7 +24,7 @@ export default async function AcceptUpdatedTermsPage({ searchParams }: { searchP
   const session = await getSession()
   if (!session || session.role === 'ADMIN') redirect('/login')
 
-  const home = session.role === 'TIDYPRO' ? '/pro' : '/dashboard'
+  const home = session.role === 'TIDYPRO' ? '/pro/dashboard' : '/dashboard'
   const next = safeRedirectPath((await searchParams).next) ?? home
   if (await hasAcceptedCurrentVersions(createAdminClient(), session.profileId)) redirect(next)
 

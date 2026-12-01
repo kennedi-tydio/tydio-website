@@ -35,7 +35,7 @@ export async function acceptUpdatedTermsAction(_prev: AcceptState, formData: For
   })
   if (error) return { error: 'We couldn’t save that. Please try again.' }
 
-  const home = session.role === 'TIDYPRO' ? '/pro' : '/dashboard'
+  const home = session.role === 'TIDYPRO' ? '/pro/dashboard' : '/dashboard'
   const next = formData.get('next')
   redirect(safeRedirectPath(typeof next === 'string' ? next : null) ?? home)
 }
