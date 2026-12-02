@@ -5,6 +5,7 @@ import type { FullServiceSelection } from '@/lib/fullService'
 import { makeDefaultIfNone } from '@/lib/defaultPaymentMethod'
 import { emailAdminNewBooking } from '@/lib/newBookingAdminEmail'
 import { isRecurrenceFrequency, startRecurringSeries } from '@/lib/recurringBookings'
+import { recordRecoveryBooking } from '@/lib/bookingRecovery'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -34,6 +35,9 @@ export async function followUpPlacedBooking(
   }
 ): Promise<{ startedSeries: boolean; savedEntryInstructions: boolean }> {
   await makeDefaultIfNone(admin, input.customerId, input.paymentMethodId)
+
+  // Stops any abandoned booking reminders, and counts the booking if one brought them back.
+  await recordRecoveryBooking(admin, { customerId: input.customerId, bookingId: input.bookingId })
 
   const recurrence = isRecurrenceFrequency(input.recurrenceFrequency) ? input.recurrenceFrequency : null
 

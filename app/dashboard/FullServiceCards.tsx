@@ -152,7 +152,7 @@ export default function FullServiceCards({
               const { caption, amount } = cardPriceParts(type, prices[type]!)
               return (
                 <span className="block mt-auto pt-2">
-                  {caption && <span className="block text-[11px] font-medium text-slate-500 leading-tight">{caption}</span>}
+                  <span className="block text-[11px] font-medium text-slate-500 leading-tight">{caption}</span>
                   <span className="block text-sm font-bold text-slate-900 tabular-nums">{amount}</span>
                 </span>
               )
@@ -162,8 +162,7 @@ export default function FullServiceCards({
       </div>
       {(prices.standard || prices.deep) && (
         <p className="text-xs text-slate-500 mt-2 leading-snug">
-          Based on recent prices for an entire home, including booking fees. Your final price depends on your home size, rooms,
-          add-ons and Tidy Pro.
+          Includes booking fees. Final price depends on your home and Tidy Pro.
         </p>
       )}
       {error && (

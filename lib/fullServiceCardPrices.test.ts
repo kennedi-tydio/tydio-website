@@ -53,6 +53,12 @@ describe('cardPricesFromQuotes', () => {
     })
   })
 
+  it("leaves out the founder's test accounts", () => {
+    const real = q('Deep Cleaning · Entire home', 300)
+    const test = q('Deep Cleaning · Entire home', 500, 500, { customer_user_id: 'df53cdfe-4ccf-4e13-a52f-19af0727ea33' })
+    expect(cardPricesFromQuotes([real, test]).deep?.low).toBe(Math.floor(bookingChargeTotal(300)))
+  })
+
   it('leaves a service out when no cart counts', () => {
     const prices = cardPricesFromQuotes([q('Deep Cleaning · 1 kitchen', 150), q('Standard Cleaning · Entire home', null)])
     expect(prices).toEqual({})
@@ -60,9 +66,10 @@ describe('cardPricesFromQuotes', () => {
 })
 
 describe('cardPriceLabel', () => {
-  it('shows a range for Standard Cleaning and an average price for Deep Cleaning', () => {
-    expect(cardPriceLabel('standard', { low: 270, high: 281 })).toBe('$270–$281')
-    expect(cardPriceLabel('standard', { low: 270, high: 270 })).toBe('$270')
+  it('shows an estimated range for Standard Cleaning and an average price for Deep Cleaning', () => {
+    expect(cardPriceParts('standard', { low: 270, high: 281 })).toEqual({ caption: 'Estimated price', amount: '$270–$281' })
+    expect(cardPriceLabel('standard', { low: 270, high: 281 })).toBe('Estimated price $270–$281')
+    expect(cardPriceLabel('standard', { low: 270, high: 270 })).toBe('Estimated price $270')
     expect(cardPriceParts('deep', { low: 408, high: 420 })).toEqual({ caption: 'Average price', amount: '$408' })
     expect(cardPriceLabel('deep', { low: 408, high: 420 })).toBe('Average price $408')
   })

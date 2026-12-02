@@ -1111,6 +1111,88 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['unmet_booking_searches']['Insert']>
         Relationships: []
       }
+      booking_recovery_sequences: {
+        Row: {
+          id: string
+          customer_user_id: string
+          quote_id: string | null
+          kind: 'full_service' | 'tidy_tasks'
+          quote_first_viewed_at: string
+          anchor_at: string
+          time_zone: string
+          status: 'active' | 'completed' | 'cancelled' | 'recovered'
+          cancel_reason: string | null
+          recovered_booking_id: string | null
+          recovered_at: string | null
+          recovered_revenue: number | null
+          recovered_kind: 'full_service' | 'tidy_tasks' | null
+          recovered_after_click: boolean | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          customer_user_id: string
+          quote_id?: string | null
+          kind: 'full_service' | 'tidy_tasks'
+          quote_first_viewed_at: string
+          anchor_at: string
+          time_zone: string
+          status?: 'active' | 'completed' | 'cancelled' | 'recovered'
+          cancel_reason?: string | null
+          recovered_booking_id?: string | null
+          recovered_at?: string | null
+          recovered_revenue?: number | null
+          recovered_kind?: 'full_service' | 'tidy_tasks' | null
+          recovered_after_click?: boolean | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['booking_recovery_sequences']['Insert']>
+        Relationships: []
+      }
+      booking_recovery_messages: {
+        Row: {
+          id: string
+          sequence_id: string
+          customer_user_id: string
+          step: 'push_30m' | 'email_2h' | 'push_24h'
+          channel: 'push' | 'email'
+          kind: 'full_service' | 'tidy_tasks'
+          variant: 1 | 2 | 3 | null
+          status: 'sending' | 'sent' | 'skipped' | 'failed'
+          skip_reason: string | null
+          devices: number | null
+          click_token: string
+          first_clicked_at: string | null
+          click_count: number
+          last_cta: string | null
+          created_at: string
+          sent_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          sequence_id: string
+          customer_user_id: string
+          step: 'push_30m' | 'email_2h' | 'push_24h'
+          channel: 'push' | 'email'
+          kind: 'full_service' | 'tidy_tasks'
+          variant?: 1 | 2 | 3 | null
+          status?: 'sending' | 'sent' | 'skipped' | 'failed'
+          skip_reason?: string | null
+          devices?: number | null
+          click_token: string
+          first_clicked_at?: string | null
+          click_count?: number
+          last_cta?: string | null
+          created_at?: string
+          sent_at?: string | null
+          updated_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['booking_recovery_messages']['Insert']>
+        Relationships: []
+      }
       pricing_quotes: {
         Row: {
           id: string

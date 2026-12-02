@@ -12,8 +12,10 @@ function configureWebPush() {
 // Fans out to every device the profile has subscribed from. No consent
 // check needed here — a profile with zero subscription rows (never
 // opted in, or revoked) naturally results in zero sends.
-// Resolves to how many devices the push service accepted.
-export async function sendPush(profileId: string, title: string, body: string, url: string): Promise<number> {
+// Resolves to how many devices the push service accepted. `trackUrl`, when given, is
+// pinged by the service worker (public/sw.js) when the notification is tapped, so taps
+// can be counted however the page it opens handles a signed-out visitor.
+export async function sendPush(profileId: string, title: string, body: string, url: string, trackUrl?: string): Promise<number> {
   const admin = createAdminClient()
   const { data: subscriptions } = await admin
     .from('push_subscriptions')
@@ -30,7 +32,7 @@ export async function sendPush(profileId: string, title: string, body: string, u
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify({ title, body, url })
+          JSON.stringify(trackUrl ? { title, body, url, trackUrl } : { title, body, url })
         )
         delivered++
       } catch (err) {

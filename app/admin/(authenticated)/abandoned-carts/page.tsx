@@ -16,6 +16,14 @@ import {
 import { quoteDetailRows, readQuoteDetails } from '@/lib/quoteDetails'
 import ReviewTabs from '../ReviewTabs'
 import { isTestAccount } from '@/lib/testAccounts'
+import {
+  SKIP_REASON_LABELS,
+  STEP_LABELS,
+  summarizeRecovery,
+  type RecoveryMessageStat,
+  type RecoverySequenceStat,
+  type RecoveryStats,
+} from '@/lib/bookingRecovery'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -93,6 +101,108 @@ function StatsRow({ label, stats }: { label: string; stats: QuoteStats }) {
   )
 }
 
+function RecoverySection({ stats, error }: { stats: RecoveryStats; error: string | null }) {
+  return (
+    <section className="mb-8" aria-labelledby="recovery-heading">
+      <h2 id="recovery-heading" className="text-lg font-bold text-slate-900 mb-1">
+        Booking recovery reminders
+      </h2>
+      <p className="text-sm text-slate-500 mb-4">
+        Customers who leave after seeing a price get a push at 30 minutes, an email at 2 hours and a push at 24 hours (never a text), at most once
+        every 7 days, and never 9 p.m. &ndash; 9 a.m. their time. Each step sends one of three versions at random. Standard / Deep Cleaning reminders
+        suggest Tidy Tasks. A booking within 7 days of a reminder counts as recovered. Also in PostHog as <code>booking_recovery_*</code> events.
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-3 mb-4">
+          Couldn&apos;t load reminders: {error}. If the tables are missing, apply migration 106_booking_recovery.
+        </p>
+      )}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <StatCard
+          label="Sequences"
+          value={String(stats.started)}
+          hint={`${stats.reached} reached${stats.active > 0 ? ` · ${stats.active} in progress` : ''}${stats.cancelled > 0 ? ` · ${stats.cancelled} stopped` : ''}`}
+        />
+        <StatCard label="Recovered bookings" value={String(stats.recovered)} hint={`${stats.recoveredAfterClick} after tapping a reminder`} />
+        <StatCard label="Recovery rate" value={percent(stats.recoveryRate)} hint="Of sequences a reminder reached" />
+        <StatCard label="Recovered revenue" value={money(stats.recoveredRevenue)} hint="Total charged on recovered bookings" />
+        <StatCard
+          label="Cleaning → Tidy Tasks"
+          value={String(stats.convertedToTidyTasks)}
+          hint={`of ${stats.pitchedTidyTasks} Standard / Deep Cleaning customers reminded`}
+        />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden self-start">
+          <h3 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Delivery and clicks by step</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50 text-left">
+                  <th className={TH}>Step</th>
+                  <th className={TH}>Delivered</th>
+                  <th className={TH}>Clicked</th>
+                  <th className={TH}>Click rate</th>
+                  <th className={TH}>Not sent</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {stats.steps.map((s) => {
+                  const reasons = Object.entries(s.skipReasons).map(([reason, n]) => `${n} ${SKIP_REASON_LABELS[reason] ?? reason}`)
+                  if (s.failed > 0) reasons.push(`${s.failed} failed`)
+                  return (
+                    <tr key={s.step}>
+                      <td className="px-4 py-2.5 text-slate-700 font-medium whitespace-nowrap">{STEP_LABELS[s.step]}</td>
+                      <td className="px-4 py-2.5 text-slate-600 tabular-nums">{s.sent}</td>
+                      <td className="px-4 py-2.5 text-slate-600 tabular-nums">{s.clicked}</td>
+                      <td className="px-4 py-2.5 text-slate-700 font-medium tabular-nums">{percent(s.clickRate)}</td>
+                      <td className="px-4 py-2.5 text-xs text-slate-500">{reasons.length > 0 ? reasons.join(', ') : '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="px-4 py-3 text-xs text-slate-400">
+            Pushes count as delivered once a device accepts them. &ldquo;Overtaken&rdquo; means the next reminder was already due (usually after quiet
+            hours), so the older one was dropped.
+          </p>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden self-start">
+          <h3 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Message versions</h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50 text-left">
+                  <th className={TH}>Step</th>
+                  <th className={TH}>Version</th>
+                  <th className={TH}>Delivered</th>
+                  <th className={TH}>Click rate</th>
+                  <th className={TH}>Booked after</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {stats.variants.map((v) => (
+                  <tr key={`${v.step}-${v.variant}`}>
+                    <td className="px-4 py-2.5 text-slate-700 font-medium whitespace-nowrap">{STEP_LABELS[v.step]}</td>
+                    <td className="px-4 py-2.5 text-slate-600 tabular-nums">{v.variant}</td>
+                    <td className="px-4 py-2.5 text-slate-600 tabular-nums">{v.sent}</td>
+                    <td className="px-4 py-2.5 text-slate-700 tabular-nums">{percent(v.clickRate)}</td>
+                    <td className="px-4 py-2.5 text-slate-700 tabular-nums">
+                      {v.recovered} <span className="text-slate-400">({percent(v.recoveryRate)})</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="px-4 py-3 text-xs text-slate-400">The copy for each version is in lib/bookingRecovery.ts. Version 1 is the original.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default async function AdminAbandonedCartsPage({ searchParams }: { searchParams: Promise<{ tab?: string; period?: string }> }) {
   const { tab: tabParam, period: periodParam } = await searchParams
   const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? '') ? (tabParam as Tab) : 'abandoned'
@@ -130,6 +240,27 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
     ? await admin.from('profiles').select('id, first_name, last_name, email, phone, city, state').in('id', peopleIds)
     : { data: [] }
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]))
+
+  let recoveryQuery = admin
+    .from('booking_recovery_sequences')
+    .select('id, customer_user_id, kind, status, cancel_reason, recovered_revenue, recovered_kind, recovered_after_click')
+    .order('created_at', { ascending: false })
+    .limit(2000)
+  if (period !== 'all') recoveryQuery = recoveryQuery.gte('created_at', daysAgoIso(Number(period)))
+  const { data: recoveryRows, error: recoveryError } = await recoveryQuery
+  // The founder's own test accounts stay out of these numbers too.
+  const sequences = ((recoveryRows ?? []) as (RecoverySequenceStat & { customer_user_id: string })[]).filter((s) => !isTestAccount(s.customer_user_id))
+  const sequenceIds = sequences.map((s) => s.id)
+  const recoveryMessages: RecoveryMessageStat[] = []
+  // In chunks, so a long period doesn't make the request URL too long.
+  for (let i = 0; i < sequenceIds.length; i += 200) {
+    const { data: chunk } = await admin
+      .from('booking_recovery_messages')
+      .select('sequence_id, step, kind, status, variant, skip_reason, devices, first_clicked_at')
+      .in('sequence_id', sequenceIds.slice(i, i + 200))
+    recoveryMessages.push(...((chunk ?? []) as RecoveryMessageStat[]))
+  }
+  const recoveryStats = summarizeRecovery(sequences, recoveryMessages)
 
   const gap =
     stats.avgAbandonedPrice != null && stats.avgBookedPrice != null ? Math.round((stats.avgAbandonedPrice - stats.avgBookedPrice) * 100) / 100 : null
@@ -223,6 +354,8 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
           </p>
         </div>
       </div>
+
+      <RecoverySection stats={recoveryStats} error={recoveryError?.message ?? null} />
 
       <ReviewTabs
         basePath="/admin/abandoned-carts"

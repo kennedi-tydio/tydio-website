@@ -3,7 +3,7 @@
 // (pricing_quotes, lib/pricingQuotes): what customers who started an
 // entire-home cleaning and left were quoted.
 //
-//   Standard Cleaning: "$low–$high", the average of the lowest and the
+//   Standard Cleaning: "Estimated price $low–$high", the average of the lowest and the
 //     average of the highest Tidy Pro price each of them was shown.
 //   Deep Cleaning:     "Average price $low", the average of the lowest.
 //     Not "From": it's an average, so some customers are quoted less.
@@ -13,11 +13,13 @@
 // the US card rate). Only entire-home quotes with nothing else in them count:
 // chosen rooms or added Tidy Tasks would pull the average away from the price
 // of the cleaning itself. With no such quotes for a service, its card shows no
-// price.
+// price. The founder's test accounts (lib/testAccounts) are left out, as on
+// the admin Abandoned Carts page.
 
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { FULL_SERVICE_LABEL, FULL_SERVICE_TYPES, type FullServiceType } from './fullService'
 import { bookingChargeTotal } from './pricingRules'
+import { isTestAccount } from './testAccounts'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -28,6 +30,7 @@ export type CardPrice = { low: number; high: number }
 export type FullServiceCardPrices = Partial<Record<FullServiceType, CardPrice>>
 
 export type AbandonedQuote = {
+  customer_user_id?: string | null
   task_names: string[] | null
   lowest_price: number | string | null
   highest_price: number | string | null
@@ -59,7 +62,7 @@ export function cardPricesFromQuotes(quotes: AbandonedQuote[]): FullServiceCardP
     const lows: number[] = []
     const highs: number[] = []
     for (const q of quotes) {
-      if (entireHomeService(q) !== type) continue
+      if (isTestAccount(q.customer_user_id) || entireHomeService(q) !== type) continue
       const low = num(q.lowest_price)
       if (low == null) continue
       lows.push(low)
@@ -74,17 +77,17 @@ export function cardPricesFromQuotes(quotes: AbandonedQuote[]): FullServiceCardP
   return prices
 }
 
-// Standard Cleaning: "$270–$281" (one number when they round the same).
-// Deep Cleaning: "$408" captioned "Average price".
-export function cardPriceParts(type: FullServiceType, price: CardPrice): { caption: string | null; amount: string } {
+// Standard Cleaning: "$270–$281" (one number when they round the same),
+// captioned "Estimated price". Deep Cleaning: "$408" captioned "Average price".
+export function cardPriceParts(type: FullServiceType, price: CardPrice): { caption: string; amount: string } {
   if (type === 'deep') return { caption: 'Average price', amount: `$${price.low}` }
-  return { caption: null, amount: price.high > price.low ? `$${price.low}–$${price.high}` : `$${price.low}` }
+  return { caption: 'Estimated price', amount: price.high > price.low ? `$${price.low}–$${price.high}` : `$${price.low}` }
 }
 
 // The same as one line, e.g. "Average price $408", for analytics.
 export function cardPriceLabel(type: FullServiceType, price: CardPrice): string {
   const { caption, amount } = cardPriceParts(type, price)
-  return caption ? `${caption} ${amount}` : amount
+  return `${caption} ${amount}`
 }
 
 // Never throws: the cards still work without a price.
@@ -93,7 +96,7 @@ export async function loadFullServiceCardPrices(admin: Admin, now: Date = new Da
     const since = new Date(now.getTime() - CARD_PRICE_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString()
     const { data, error } = await admin
       .from('pricing_quotes')
-      .select('task_names, lowest_price, highest_price, details')
+      .select('customer_user_id, task_names, lowest_price, highest_price, details')
       .not('abandoned_at', 'is', null)
       .not('lowest_price', 'is', null)
       .gte('created_at', since)
