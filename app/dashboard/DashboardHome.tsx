@@ -244,8 +244,8 @@ export default function DashboardHome({
   bookingAccessStatus: string
   savedRooms: string[]
   priceError?: string
-  // Arrived from "Get a Tidy Task quote" on a cleaning's Choose a Tidy Pro
-  // results: open Add Task straight away, and select what they add.
+  // Arrived from "Book Tidy Tasks instead" on a cleaning's Choose a Tidy Pro
+  // results: say their address and date are saved, and select what they add.
   startTidyTask?: boolean
   upcomingBookings: UpcomingBooking[]
   unreadMessageCount: number
@@ -266,7 +266,9 @@ export default function DashboardHome({
     resetSelectionsOnMount ? initialTasks.map((t) => ({ ...t, completed: false })) : initialTasks
   )
   const [draftId, setDraftId] = useState<string | null>(initialDraftId)
-  const [showModal, setShowModal] = useState(startTidyTask)
+  // Not opened for them on arriving from a cleaning (startTidyTask): they may
+  // pick from tasks they've already saved instead of adding one.
+  const [showModal, setShowModal] = useState(false)
   // Rooms saved in Add Task during this visit. savedRooms is only read when
   // the page loads, so without this a new room would vanish from the next
   // Add Task (if the task was cancelled or later deleted) until a reload.
@@ -508,7 +510,7 @@ export default function DashboardHome({
         <h2 className="text-2xl font-bold text-slate-900 mb-1">Tidy Tasks</h2>
         {startTidyTask && (
           <p className="text-sm text-slate-700 bg-slate-50 rounded-xl px-3 py-2 mb-3 leading-relaxed">
-            Your address and date are saved. Add the task you need done, then tap{' '}
+            Your address and date are saved. Select the tasks you need done or add new ones, then tap{' '}
             <span className="font-semibold">Hire Tidy Pro</span> to see your price.
           </p>
         )}

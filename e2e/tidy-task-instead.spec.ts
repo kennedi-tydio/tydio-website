@@ -3,7 +3,7 @@ import { continueStep, wizardToTasks } from './booking'
 import { db, resetCustomerDraft } from './db'
 import { shot, signIn, testState } from './helpers'
 
-// "Get a Tidy Task quote" on a Standard Cleaning's Choose a Tidy Pro results,
+// "Book Tidy Tasks instead" on a Standard Cleaning's Choose a Tidy Pro results,
 // as the test customer: switches to Tidy Tasks and keeps the address and date.
 
 test.beforeEach(async ({ page }) => {
@@ -46,17 +46,24 @@ test('tidy-task-instead: a cleaning quote offers a Tidy Task, keeping the addres
   await expect(page.getByRole('button', { name: 'Searching…' })).toHaveCount(0, { timeout: 90_000 })
   await expect(page.getByRole('link', { name: /^Stripe Test Pro / }).first()).toBeVisible({ timeout: 60_000 })
 
-  const offer = page.getByRole('button', { name: 'Get a Tidy Task quote' })
-  await expect(page.getByText('Only need help with one thing?')).toBeVisible()
+  const offer = page.getByRole('button', { name: 'Book Tidy Tasks instead →' })
+  await expect(page.getByText('Save money: just get a few things cleaned')).toBeVisible()
   await offer.scrollIntoViewIfNeeded()
   await shot(page, 'tidy-task-instead-1-choose-a-tidy-pro')
   await page.screenshot({ path: 'e2e/.results/shots/tidy-task-instead-1-viewport.png' })
 
   await offer.click()
   await page.waitForURL((u) => u.pathname === '/dashboard' && u.searchParams.get('tidyTask') === '1', { timeout: 90_000 })
-  await expect(page.getByText('Your address and date are saved.')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Your address and date are saved.', { exact: false })).toBeVisible({ timeout: 90_000 })
+  // The homescreen, not Add Task: they can pick saved tasks or add new ones.
+  await expect(page.getByRole('heading', { name: 'Add Task' })).toHaveCount(0)
   await page.waitForTimeout(2000)
-  await page.screenshot({ path: 'e2e/.results/shots/tidy-task-instead-2-add-task.png' })
+  // The whole page in one tall viewport, so the bottom nav and Hire Tidy Pro
+  // (fixed to the screen) sit at the bottom as on a phone, not mid-page.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width: page.viewportSize()!.width, height })
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: 'e2e/.results/shots/tidy-task-instead-2-home.png' })
 
   const { data } = await db()
     .from('booking_drafts')

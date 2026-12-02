@@ -532,6 +532,30 @@ function SchedulePickerForm({
     }
   }
 
+  // Most abandoned cleaning quotes end on this screen, usually at the price:
+  // offer the cheaper way to get just a few things cleaned.
+  const showTidyTaskOffer = isFullService && cleaners !== null && results?.error?.code !== 'STATE_PRICING_NOT_CONFIGURED'
+  const tidyTaskOffer = (
+    <div
+      className="rounded-2xl p-4"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--color-brand) 8%, white)' }}
+    >
+      <p className="text-sm font-bold text-slate-900">Save money: just get a few things cleaned</p>
+      <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+        Don&apos;t need the whole home done? Book Tidy Tasks and pay only for the jobs you pick, like the kitchen
+        counters or the shower. Your address and date come with you.
+      </p>
+      <button
+        type="button"
+        onClick={handleTidyTaskInstead}
+        disabled={switchingToTidyTask}
+        className="mt-2 min-h-11 text-sm font-semibold text-slate-900 underline underline-offset-2 disabled:opacity-60"
+      >
+        {switchingToTidyTask ? 'One moment…' : 'Book Tidy Tasks instead →'}
+      </button>
+    </div>
+  )
+
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-6 pb-16 max-w-sm mx-auto w-full">
@@ -743,6 +767,8 @@ function SchedulePickerForm({
           </div>
         ) : (
           <div className="flex flex-col gap-3 mt-6">
+            {/* Above the prices, so a customer put off by them sees the cheaper option first. */}
+            {showTidyTaskOffer && tidyTaskOffer}
             {cleaners.map((cleaner) => (
               <div key={cleaner.id} className="rounded-2xl bg-slate-50 p-4">
                 <Link href={`/book/schedule/${cleaner.id}`} className="flex items-start justify-between gap-3">
@@ -814,23 +840,8 @@ function SchedulePickerForm({
           </div>
         )}
 
-        {/* Most abandoned cleaning quotes end on this screen: offer a smaller job instead. */}
-        {isFullService && cleaners !== null && results?.error?.code !== 'STATE_PRICING_NOT_CONFIGURED' && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 mt-4">
-            <p className="text-sm font-semibold text-slate-900">Only need help with one thing?</p>
-            <p className="text-sm text-slate-500 mt-1 leading-relaxed">
-              Book a Tidy Task for a quick job like wiping down kitchen counters or scrubbing the shower.
-            </p>
-            <button
-              type="button"
-              onClick={handleTidyTaskInstead}
-              disabled={switchingToTidyTask}
-              className="mt-3 w-full h-11 rounded-xl border-2 border-slate-900 text-slate-900 font-semibold text-sm disabled:opacity-60"
-            >
-              {switchingToTidyTask ? 'One moment…' : 'Get a Tidy Task quote'}
-            </button>
-          </div>
-        )}
+        {/* No Tidy Pros free: the offer follows the empty state instead of leading the list. */}
+        {showTidyTaskOffer && cleaners.length === 0 && tidyTaskOffer}
       </div>
 
       {showAddressForm && (

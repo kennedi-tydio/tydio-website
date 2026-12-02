@@ -29,7 +29,7 @@ export default async function DashboardPage({
   if (!session || session.role !== 'USER') redirect('/login')
 
   const { priceError, tidyTask } = await searchParams
-  // Arrived from "Get a Tidy Task quote" on a cleaning's Choose a Tidy Pro
+  // Arrived from "Book Tidy Tasks instead" on a cleaning's Choose a Tidy Pro
   // results: keep the date and time they'd chosen for the Tidy Task search.
   const fromTidyTaskSwitch = tidyTask === '1'
 
