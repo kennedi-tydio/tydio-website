@@ -283,7 +283,7 @@ describe('background check decisions', () => {
 
   beforeEach(() => {
     vi.mocked(sendEmail).mockReset()
-    vi.mocked(sendEmail).mockResolvedValue(undefined)
+    vi.mocked(sendEmail).mockResolvedValue(null)
     vi.mocked(emailShell).mockReturnValue('<html></html>')
   })
 

@@ -30,7 +30,9 @@ function adminWith(data: any) {
 }
 
 beforeEach(() => {
-  for (const mock of [email, sms, push]) {
+  email.mockReset()
+  email.mockResolvedValue(null)
+  for (const mock of [sms, push]) {
     mock.mockReset()
     mock.mockResolvedValue(undefined)
   }

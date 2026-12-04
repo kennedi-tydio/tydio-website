@@ -56,14 +56,14 @@ describe('sendWelcomeEmail', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it('is not sent to accounts outside Georgia', async () => {
-    const send = vi.spyOn(email, 'sendEmail').mockResolvedValue()
+    const send = vi.spyOn(email, 'sendEmail').mockResolvedValue(null)
     await sendWelcomeEmail({ email: 'a@b.co', firstName: 'Pat', role: 'USER', zip: '10001' })
     await sendWelcomeEmail({ email: 'a@b.co', firstName: 'Pat', role: 'TIDYPRO', zip: null })
     expect(send).not.toHaveBeenCalled()
   })
 
   it('is sent to accounts in Georgia', async () => {
-    const send = vi.spyOn(email, 'sendEmail').mockResolvedValue()
+    const send = vi.spyOn(email, 'sendEmail').mockResolvedValue(null)
     await sendWelcomeEmail({ email: 'a@b.co', firstName: 'Pat', role: 'USER', zip: '30301' })
     expect(send).toHaveBeenCalledOnce()
   })
