@@ -3,7 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendOnboardingReminders } from '@/lib/onboardingReminders'
 
 // Emails a cleaner who hasn't finished onboarding 3 days after signing up, and again at
-// 7 days along with the admin. Safe to run as often as you like. Runs daily from the
+// 7 days along with the admin, and texts them (if opted in) on its own schedule (see
+// lib/onboardingReminders). Safe to run as often as you like. Runs daily from the
 // database (see 051_onboarding_reminders).
 export async function GET(req: NextRequest) {
   const secret = req.headers.get('x-cron-secret')

@@ -140,6 +140,8 @@ export interface Database {
           insurance_expiry_reminder_sent_at: string | null
           onboarding_reminder_sent_at: string | null
           onboarding_final_reminder_sent_at: string | null
+          onboarding_final_text_sent_at: string | null
+          onboarding_text_sent_at: string | null
           onboarding_completed_notified_at: string | null
           time_off: Json
           low_acceptance_alerted_at: string | null
@@ -210,6 +212,8 @@ export interface Database {
           insurance_expiry_reminder_sent_at?: string | null
           onboarding_reminder_sent_at?: string | null
           onboarding_final_reminder_sent_at?: string | null
+          onboarding_final_text_sent_at?: string | null
+          onboarding_text_sent_at?: string | null
           onboarding_completed_notified_at?: string | null
           time_off?: Json
           low_acceptance_alerted_at?: string | null

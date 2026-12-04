@@ -8,11 +8,17 @@ vi.mock('@/lib/email', () => ({
   TYDIO_ADMIN_EMAIL: 'admin@example.com',
 }))
 vi.mock('@/lib/legal/contractorAgreement', () => ({ hasSignedCurrentAgreement: vi.fn().mockResolvedValue(true) }))
+vi.mock('@/lib/sms', () => ({
+  canSendSms: (consent: string | null, phone: string | null) => consent === 'opted_in' && !!phone,
+  sendSmsForPayload: vi.fn().mockResolvedValue(undefined),
+}))
 
 import { sendEmail } from '@/lib/email'
-import { onboardingReminderDue, remainingSteps, sendOnboardingReminders } from './onboardingReminders'
+import { sendSmsForPayload } from '@/lib/sms'
+import { onboardingReminderDue, onboardingReminderText, onboardingTextDue, remainingSteps, sendOnboardingReminders } from './onboardingReminders'
 
 const email = vi.mocked(sendEmail)
+const sms = vi.mocked(sendSmsForPayload)
 const now = new Date('2026-11-05T15:00:00Z')
 const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000).toISOString()
 
@@ -53,6 +59,7 @@ function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null) {
         is: () => chain,
         lte: () => chain,
         gt: () => chain,
+        or: () => chain,
         in: () => chain,
         then: (resolve: any) => {
           if (isUpdate) return resolve({ data: [{ id: 'p1' }], error: null })
@@ -68,7 +75,10 @@ function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null) {
   return { admin, updates }
 }
 
-beforeEach(() => email.mockClear())
+beforeEach(() => {
+  email.mockClear()
+  sms.mockClear()
+})
 
 describe('onboardingReminderDue', () => {
   const base = { onboarding_reminder_sent_at: null, onboarding_final_reminder_sent_at: null }
@@ -97,7 +107,7 @@ describe('remainingSteps', () => {
 describe('sendOnboardingReminders', () => {
   it('emails only the cleaner at 3 days', async () => {
     const { admin, updates } = fakeAdmin([cleaner()])
-    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 1, final: 0, failed: 0 })
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 1, final: 0, texts: 0, failed: 0 })
     expect(updates[0]).toHaveProperty('onboarding_reminder_sent_at')
     expect(email).toHaveBeenCalledTimes(1)
     expect(email.mock.calls[0][0].to[0].email).toBe('pro@example.com')
@@ -105,7 +115,7 @@ describe('sendOnboardingReminders', () => {
 
   it('emails the cleaner and the admin at 7 days', async () => {
     const { admin, updates } = fakeAdmin([cleaner({ created_at: daysAgo(7.2), onboarding_reminder_sent_at: daysAgo(4) })])
-    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 1, failed: 0 })
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 1, texts: 0, failed: 0 })
     expect(updates[0]).toHaveProperty('onboarding_final_reminder_sent_at')
     expect(email.mock.calls.map((c) => c[0].to[0].email)).toEqual(['pro@example.com', 'admin@example.com'])
   })
@@ -118,7 +128,7 @@ describe('sendOnboardingReminders', () => {
 
   it('skips cleaners who have finished', async () => {
     const { admin, updates } = fakeAdmin([cleaner({ bio: 'Hi' })])
-    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 0, failed: 0 })
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 0, texts: 0, failed: 0 })
     expect(updates).toEqual([])
     expect(email).not.toHaveBeenCalled()
   })
@@ -130,8 +140,62 @@ describe('sendOnboardingReminders', () => {
       [goodProfile, { status: 'failed', requested_at: 'x', link_sent_at: 'x', submitted_at: 'x', denied_at: null }],
     ] as const) {
       const { admin } = fakeAdmin([cleaner({ cleaner_status: 'applied' })], profile, check)
-      expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 0, failed: 0 })
+      expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 0, texts: 0, failed: 0 })
     }
     expect(email).not.toHaveBeenCalled()
+  })
+
+  it('texts the cleaner too when they opted in to texts', async () => {
+    const { admin, updates } = fakeAdmin([cleaner({ cleaner_status: 'applied', phone: '+15555550123', sms_consent: 'opted_in' })])
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 1, final: 0, texts: 1, failed: 0 })
+    expect(updates.map((u) => Object.keys(u)[0])).toEqual(['onboarding_reminder_sent_at', 'onboarding_text_sent_at'])
+    expect(sms.mock.calls[0][0]).toBe('+15555550123')
+    expect(sms.mock.calls[0][1].body).toContain('Next: Start your background check (+1 more).')
+  })
+
+  it('texts a Tidy Pro who signed up long ago, with no email', async () => {
+    const { admin, updates } = fakeAdmin([
+      cleaner({ created_at: daysAgo(40), onboarding_reminder_sent_at: daysAgo(37), onboarding_final_reminder_sent_at: daysAgo(33), phone: '+15555550123', sms_consent: 'opted_in' }),
+    ])
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 0, texts: 1, failed: 0 })
+    expect(updates).toEqual([{ onboarding_text_sent_at: now.toISOString() }])
+    expect(email).not.toHaveBeenCalled()
+    expect(sms.mock.calls[0][1].body).toContain("you're a few steps away")
+  })
+
+  it('sends the final text at 7 days', async () => {
+    const { admin } = fakeAdmin([
+      cleaner({ created_at: daysAgo(7.2), onboarding_reminder_sent_at: daysAgo(4.2), onboarding_text_sent_at: daysAgo(4.2), phone: '+15555550123', sms_consent: 'opted_in' }),
+    ])
+    expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 0, final: 1, texts: 1, failed: 0 })
+    expect(sms.mock.calls[0][1].body).toContain("customers can't book you")
+  })
+
+  it('does not text without SMS consent or a phone', async () => {
+    for (const extra of [{ phone: '+15555550123', sms_consent: 'declined' }, { phone: null, sms_consent: 'opted_in' }]) {
+      const { admin } = fakeAdmin([cleaner(extra)])
+      await sendOnboardingReminders(admin, now)
+    }
+    expect(sms).not.toHaveBeenCalled()
+    expect(email).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('onboardingTextDue', () => {
+  it('waits until 3 days', () => expect(onboardingTextDue({ created_at: daysAgo(2.9) }, now)).toBeNull())
+  it('sends the first at any age after 3 days', () => expect(onboardingTextDue({ created_at: daysAgo(60) }, now)).toBe('first'))
+  it('waits 4 days after the first before the final', () => {
+    expect(onboardingTextDue({ created_at: daysAgo(60), onboarding_text_sent_at: daysAgo(3.9) }, now)).toBeNull()
+    expect(onboardingTextDue({ created_at: daysAgo(60), onboarding_text_sent_at: daysAgo(4) }, now)).toBe('final')
+  })
+  it('stops after the final', () =>
+    expect(onboardingTextDue({ created_at: daysAgo(60), onboarding_text_sent_at: daysAgo(9), onboarding_final_text_sent_at: daysAgo(5) }, now)).toBeNull())
+})
+
+describe('onboardingReminderText', () => {
+  it('names the next step and links to onboarding', () => {
+    const t = onboardingReminderText('first', 'Nia', [{ label: 'Write your bio', href: '/pro/onboarding' }], 'https://www.tydioapp.com')
+    expect(t.body).toBe("Hi Nia, you're a few steps away from getting jobs on Tydio. Next: Write your bio. Finish here:")
+    expect(t.url).toBe('https://www.tydioapp.com/pro/onboarding')
   })
 })

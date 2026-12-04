@@ -4,12 +4,19 @@ import { backgroundCheckStage } from '@/lib/backgroundCheck'
 import { missingOnboardingSteps } from '@/lib/cleanerOnboarding'
 import { withPushStatus } from '@/lib/pushRequirement'
 import { hasSignedCurrentAgreement } from '@/lib/legal/contractorAgreement'
+import { canSendSms, sendSmsForPayload } from '@/lib/sms'
+import type { NotificationPayload } from '@/lib/notifications'
 
 type Admin = ReturnType<typeof createAdminClient>
 
-// A cleaner who still has onboarding left 3 days after signing up gets an email listing
+// A cleaner who still has onboarding left 3 days after signing up gets an email saying
 // what's left. At 7 days they get a second one, and the admin is emailed too. Each is
 // sent once, recorded on tidypro_profiles (see 051_onboarding_reminders).
+//
+// Texts (to Tidy Pros who opted in) follow their own schedule, recorded separately
+// (107_onboarding_text_reminders): the first at 3 days, the final at 7 days and at least
+// 4 days after the first. They have no 14-day cutoff, because Tidy Pros who signed up
+// before texts were added only ever got the emails.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const FIRST_REMINDER_DAYS = 3
@@ -31,6 +38,19 @@ export function onboardingReminderDue(
   return tidyPro.onboarding_reminder_sent_at ? null : 'first'
 }
 
+export const FINAL_TEXT_GAP_DAYS = FINAL_REMINDER_DAYS - FIRST_REMINDER_DAYS
+
+export function onboardingTextDue(
+  tidyPro: { created_at: string; onboarding_text_sent_at?: string | null; onboarding_final_text_sent_at?: string | null },
+  now: Date = new Date()
+): OnboardingReminder {
+  const ageDays = (now.getTime() - new Date(tidyPro.created_at).getTime()) / DAY_MS
+  if (ageDays < FIRST_REMINDER_DAYS || tidyPro.onboarding_final_text_sent_at) return null
+  if (!tidyPro.onboarding_text_sent_at) return 'first'
+  const sinceFirstDays = (now.getTime() - new Date(tidyPro.onboarding_text_sent_at).getTime()) / DAY_MS
+  return ageDays >= FINAL_REMINDER_DAYS && sinceFirstDays >= FINAL_TEXT_GAP_DAYS ? 'final' : null
+}
+
 type Step = { label: string; href: string }
 
 type CleanerRow = {
@@ -50,6 +70,11 @@ type CleanerRow = {
   latitude: number | null
   longitude: number | null
   has_push: boolean
+  // Texting number and consent, from the Tidy Pro profile (as for other Tidy Pro texts).
+  phone?: string | null
+  sms_consent?: string | null
+  onboarding_text_sent_at?: string | null
+  onboarding_final_text_sent_at?: string | null
 }
 
 type CheckRow = { status: string; requested_at: string | null; link_sent_at: string | null; submitted_at: string | null; denied_at: string | null }
@@ -100,6 +125,22 @@ async function emailCleaner(
   })
 }
 
+// The text: the next step and how many are left, with a link to finish. Kept short
+// so it fits in one or two SMS segments.
+export function onboardingReminderText(kind: 'first' | 'final', firstName: string | null, steps: Step[], siteUrl: string): NotificationPayload {
+  const hi = firstName ? `Hi ${firstName}, ` : ''
+  const lead =
+    kind === 'first'
+      ? `${hi}you're a few steps away from getting jobs on Tydio.`
+      : `${hi}customers can't book you on Tydio until your profile is finished.`
+  const more = steps.length > 1 ? ` (+${steps.length - 1} more)` : ''
+  return {
+    title: kind === 'first' ? 'Finish setting up your Tydio profile' : "You're almost ready to take Tydio jobs",
+    body: `${lead} Next: ${steps[0].label}${more}. Finish here:`,
+    url: `${siteUrl}/pro/onboarding`,
+  }
+}
+
 async function emailAdmin(
   cleaner: { email: string; firstName: string | null; lastName: string | null; createdAt: string },
   steps: Step[],
@@ -128,37 +169,54 @@ async function emailAdmin(
 export async function sendOnboardingReminders(
   admin: Admin,
   now: Date = new Date()
-): Promise<{ first: number; final: number; failed: number }> {
+): Promise<{ first: number; final: number; texts: number; failed: number }> {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+  const minAge = new Date(now.getTime() - FIRST_REMINDER_DAYS * DAY_MS).toISOString()
+  const emailCutoff = new Date(now.getTime() - GIVE_UP_AFTER_DAYS * DAY_MS).toISOString()
 
+  // Due an email (inside the 14 days), or a text (opted in, any age).
   const { data: candidates, error } = await admin
     .from('tidypro_profiles')
     .select(
-      'id, created_at, onboarding_reminder_sent_at, onboarding_final_reminder_sent_at, terms_accepted, cleaner_status, email_notifications_enabled, profile_photo_url, bio, availability, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude'
+      'id, created_at, onboarding_reminder_sent_at, onboarding_final_reminder_sent_at, onboarding_text_sent_at, onboarding_final_text_sent_at, terms_accepted, cleaner_status, email_notifications_enabled, profile_photo_url, bio, availability, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude, phone, sms_consent'
     )
-    .lte('created_at', new Date(now.getTime() - FIRST_REMINDER_DAYS * DAY_MS).toISOString())
-    .gt('created_at', new Date(now.getTime() - GIVE_UP_AFTER_DAYS * DAY_MS).toISOString())
-    .is('onboarding_final_reminder_sent_at', null)
+    .lte('created_at', minAge)
+    .or(
+      `and(created_at.gt.${emailCutoff},onboarding_final_reminder_sent_at.is.null),and(sms_consent.eq.opted_in,onboarding_final_text_sent_at.is.null)`
+    )
   if (error) throw new Error(error.message)
 
   const due = (await withPushStatus(admin, candidates ?? []) as CleanerRow[])
-    .map((c) => ({ cleaner: c, kind: onboardingReminderDue(c, now) }))
-    .filter((d): d is { cleaner: CleanerRow; kind: 'first' | 'final' } => d.kind !== null)
-  if (due.length === 0) return { first: 0, final: 0, failed: 0 }
+    .map((c) => ({ cleaner: c, emailKind: onboardingReminderDue(c, now), textKind: onboardingTextDue(c, now) }))
+    .filter((d) => d.emailKind !== null || d.textKind !== null)
+  if (due.length === 0) return { first: 0, final: 0, texts: 0, failed: 0 }
 
   const ids = due.map((d) => d.cleaner.id)
   const [{ data: profiles }, { data: checks }] = await Promise.all([
-    admin.from('profiles').select('id, email, first_name, last_name, email_verified_at, booking_access_status, suspended_at, banned_at').in('id', ids),
+    admin.from('profiles').select('id, email, phone, first_name, last_name, email_verified_at, booking_access_status, suspended_at, banned_at').in('id', ids),
     admin.from('background_checks').select('pro_id, status, requested_at, link_sent_at, submitted_at, denied_at').in('pro_id', ids),
   ])
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]))
   const checkById = new Map((checks ?? []).map((c) => [c.pro_id, c as CheckRow & { pro_id: string }]))
 
+  // Records a reminder as sent, only if it wasn't already: false means someone else got there first.
+  async function mark(id: string, column: string): Promise<boolean> {
+    const { data: marked, error: markError } = await admin
+      .from('tidypro_profiles')
+      .update({ [column]: now.toISOString() } as never)
+      .eq('id', id)
+      .is(column, null)
+      .select('id')
+    if (markError) throw new Error(markError.message)
+    return !!marked && marked.length > 0
+  }
+
   let first = 0
   let final = 0
+  let texts = 0
   let failed = 0
 
-  for (const { cleaner, kind } of due) {
+  for (const { cleaner, emailKind, textKind } of due) {
     const profile = profileById.get(cleaner.id)
     const check = checkById.get(cleaner.id) ?? null
     // Not someone we should be nudging: never verified their email, turned away, or
@@ -171,31 +229,34 @@ export async function sendOnboardingReminders(
       const steps = remainingSteps(cleaner, check, await hasSignedCurrentAgreement(admin, cleaner.id))
       if (steps.length === 0) continue
 
-      const column = kind === 'first' ? 'onboarding_reminder_sent_at' : 'onboarding_final_reminder_sent_at'
-      const stamp = kind === 'first' ? { onboarding_reminder_sent_at: now.toISOString() } : { onboarding_final_reminder_sent_at: now.toISOString() }
-      const { data: marked, error: markError } = await admin
-        .from('tidypro_profiles')
-        .update(stamp)
-        .eq('id', cleaner.id)
-        .is(column, null)
-        .select('id')
-      if (markError) throw new Error(markError.message)
-      if (!marked || marked.length === 0) continue
-
-      if (cleaner.email_notifications_enabled !== false) {
-        await emailCleaner({ email: profile.email, firstName: profile.first_name }, kind, steps, siteUrl).catch((err) =>
-          console.error('Onboarding reminder email failed', cleaner.id, err)
-        )
+      if (emailKind && (await mark(cleaner.id, emailKind === 'first' ? 'onboarding_reminder_sent_at' : 'onboarding_final_reminder_sent_at'))) {
+        if (cleaner.email_notifications_enabled !== false) {
+          await emailCleaner({ email: profile.email, firstName: profile.first_name }, emailKind, steps, siteUrl).catch((err) =>
+            console.error('Onboarding reminder email failed', cleaner.id, err)
+          )
+        }
+        if (emailKind === 'final') {
+          await emailAdmin(
+            { email: profile.email, firstName: profile.first_name, lastName: profile.last_name, createdAt: cleaner.created_at },
+            steps,
+            siteUrl
+          ).catch((err) => console.error('Onboarding stalled admin email failed', cleaner.id, err))
+          final++
+        } else {
+          first++
+        }
       }
-      if (kind === 'final') {
-        await emailAdmin(
-          { email: profile.email, firstName: profile.first_name, lastName: profile.last_name, createdAt: cleaner.created_at },
-          steps,
-          siteUrl
-        ).catch((err) => console.error('Onboarding stalled admin email failed', cleaner.id, err))
-        final++
-      } else {
-        first++
+
+      // Texts only with SMS consent; the Tidy Pro profile's number, else the account's.
+      const textTo = cleaner.phone ?? profile.phone ?? null
+      if (
+        textKind &&
+        canSendSms(cleaner.sms_consent ?? null, textTo) &&
+        (await mark(cleaner.id, textKind === 'first' ? 'onboarding_text_sent_at' : 'onboarding_final_text_sent_at'))
+      ) {
+        await sendSmsForPayload(textTo!, onboardingReminderText(textKind, profile.first_name, steps, siteUrl))
+          .then(() => texts++)
+          .catch((err) => console.error('Onboarding reminder text failed', cleaner.id, err))
       }
     } catch (err) {
       console.error('Failed to send onboarding reminder', cleaner.id, err)
@@ -203,5 +264,5 @@ export async function sendOnboardingReminders(
     }
   }
 
-  return { first, final, failed }
+  return { first, final, texts, failed }
 }

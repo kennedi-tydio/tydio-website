@@ -103,6 +103,7 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 - [x] Apply `supabase/migrations/104_legal_acceptances.sql` (`legal_acceptances`: log of Terms & Privacy acceptances with version, IP and browser, backfilled from `profiles`). The admin Terms Acceptances page errors without it; signups still work but aren't logged
 - [x] Apply `supabase/migrations/105_legal_acceptance_methods.sql` (`legal_acceptances.method` also allows `reaccept` and `pro_onboarding`: accepting Version 1.0 on `/legal/accept` and at Tidy Pro onboarding). Without it nobody can get past the re-accept page
 - [x] Apply `supabase/migrations/106_booking_recovery.sql` (`booking_recovery_sequences` and `booking_recovery_messages`: abandoned booking reminders, plus the `tydio-booking-recovery` cron every 5 minutes). Applied and verified 2026-12-01. The admin Abandoned Carts page shows an error in its reminders section without it
+- [x] Apply `supabase/migrations/107_onboarding_text_reminders.sql` (`tidypro_profiles.onboarding_text_sent_at`, `onboarding_final_text_sent_at`: onboarding reminder texts, sent once each). Applied and verified 2026-12-03. The daily onboarding reminders fail entirely without it
 - [ ] Masked calling: in the Twilio console, make sure `TWILIO_PHONE_NUMBER` has Voice enabled and set its **Voice → A call comes in** webhook to `https://<domain>/api/webhooks/twilio/voice` (HTTP POST). Calls need `NEXT_PUBLIC_SITE_URL` set, since Twilio calls back on it and signs requests with it
 
 ## Deploy on Vercel
