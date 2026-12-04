@@ -104,13 +104,18 @@ type Props = {
   // by the Wash & dry task being added).
   onRemoveTask?: (taskId: string) => void
   onSave: (task: TidyTask) => void
+  // Shows "Save & add another" on the last step: saves, then the caller opens
+  // a fresh Add Task.
+  onSaveAndAddAnother?: (task: TidyTask) => void
   onClose: () => void
+  // Shown at the top of the first step, e.g. what was just added.
+  notice?: string | null
   // Opens with this room already picked (a category tapped on the Standard /
   // Deep Cleaning wizard's Tidy Tasks step). The customer can still change it.
   initialRoom?: string
 }
 
-export default function AddTaskModal({ savedRooms, existingRooms, existingTasks = [], onRoomSaved, onRemoveTask, onSave, onClose, initialRoom }: Props) {
+export default function AddTaskModal({ savedRooms, existingRooms, existingTasks = [], onRoomSaved, onRemoveTask, onSave, onSaveAndAddAnother, onClose, initialRoom, notice }: Props) {
   // savedRooms = rooms persisted to the user's profile (survives task deletion)
   // existingRooms = rooms from current in-progress tasks
   const [addedRooms, setAddedRooms] = useState<string[]>([])
@@ -119,6 +124,8 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const [step, setStep] = useState<Step>('create')
   const [name, setName] = useState('')
   const [notes, setNotes] = useState('')
+  // "+ Add notes" was tapped: the notes box stays open across steps.
+  const [showNotes, setShowNotes] = useState(false)
   const [room, setRoom] = useState(initialRoom ?? '')
   const [newRoom, setNewRoom] = useState('')
   const [showNewRoom, setShowNewRoom] = useState(false)
@@ -395,7 +402,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const quoteInputsKey = JSON.stringify({ name: name.trim(), notes, room: selectedRoom, dirtLevel, unusual })
   const quoteOffered = quoteOfferKey === quoteInputsKey
 
-  async function handleFinalSave({ forQuote = false }: { forQuote?: boolean } = {}) {
+  async function handleFinalSave({ forQuote = false, another = false }: { forQuote?: boolean; another?: boolean } = {}) {
     setValidationError(null)
     if (!requireName()) return
     // Dishwashing and laundry are built-in task types with fixed price tiers
@@ -449,7 +456,8 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       return
     }
 
-    onSave({
+    const save = another && onSaveAndAddAnother ? onSaveAndAddAnother : onSave
+    save({
       id: crypto.randomUUID(),
       name: name.trim() || selectedRoom,
       notes,
@@ -477,33 +485,47 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     )
   }
 
-  // Shared task name + notes input block shown on all steps
-  const taskInputs = (notesLabel = 'Notes (optional)') => (
+  // Shared task name + notes input block shown on all steps. Notes stay
+  // behind a link until asked for (or once they have some).
+  const notesOpen = showNotes || notes.length > 0
+  const taskInputs = (notesLabel = 'Notes') => (
     <>
-    <div className={`rounded-xl border overflow-hidden ${nameError ? 'border-red-300 mb-2' : 'border-slate-200 mb-5'}`}>
-      <input
-        aria-label="Task name"
-        aria-invalid={nameError || undefined}
-        aria-describedby={nameError ? 'task-name-error' : undefined}
-        type="text"
-        placeholder="Type your task (e.g. Wipe counters)"
-        value={name}
-        onChange={e => { setName(e.target.value); setRoomError(null); setNameError(false) }}
-        className="w-full px-4 py-3 text-sm text-slate-800 placeholder-slate-400 border-b border-slate-200 focus:outline-none"
-      />
+    <label htmlFor="task-name" className="block text-sm font-semibold text-slate-900 mb-2">
+      What do you need help with?<span className="text-brand">*</span>
+    </label>
+    <input
+      id="task-name"
+      aria-invalid={nameError || undefined}
+      aria-describedby={nameError ? 'task-name-error' : undefined}
+      type="text"
+      placeholder="e.g. Wipe counters, sweep floor, clean bathtub"
+      value={name}
+      onChange={e => { setName(e.target.value); setRoomError(null); setNameError(false) }}
+      className={`w-full rounded-xl border px-4 py-3 text-sm text-slate-800 placeholder-slate-400 field-midnight focus:outline-none ${nameError ? 'border-red-300' : 'border-slate-200'}`}
+    />
+    {nameError && (
+      <p id="task-name-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mt-2 leading-relaxed">
+        {NAME_REQUIRED_MESSAGE}
+      </p>
+    )}
+    {notesOpen ? (
       <textarea
-        aria-label={notesLabel === 'Notes (optional)' ? 'Task notes' : notesLabel}
-        placeholder={notesLabel}
+        aria-label={notesLabel === 'Notes' ? 'Task notes' : notesLabel}
+        autoFocus={showNotes && notes.length === 0}
+        placeholder={`${notesLabel} (optional)`}
         value={notes}
         onChange={e => setNotes(e.target.value)}
         rows={3}
-        className="w-full px-4 py-3 text-sm text-slate-800 placeholder-slate-400 focus:outline-none resize-none"
+        className="mt-3 mb-5 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-800 placeholder-slate-400 field-midnight focus:outline-none resize-none"
       />
-    </div>
-    {nameError && (
-      <p id="task-name-error" role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-5 leading-relaxed">
-        {NAME_REQUIRED_MESSAGE}
-      </p>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setShowNotes(true)}
+        className="mt-2 mb-5 text-sm font-semibold text-brand"
+      >
+        + Add {notesLabel === 'Notes' ? 'notes' : notesLabel.toLowerCase()}
+      </button>
     )}
     </>
   )
@@ -560,6 +582,12 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       {/* Step 1 — Create */}
       {step === 'create' && (
         <>
+          {notice && (
+            <p role="status" className="text-xs text-slate-700 bg-[#f0fafa] rounded-xl px-3 py-2 mb-4 leading-relaxed">
+              {notice}
+            </p>
+          )}
+
           {taskInputs()}
 
           {/* Sweep or mop floor: the other one is a separate task. Shown right
@@ -867,7 +895,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
           notes={notes}
           draft={petDraft}
           setDraft={update => setPetDraft(prev => (prev ? update(prev) : prev))}
-          taskInputs={taskInputs('Cleaning instructions (optional)')}
+          taskInputs={taskInputs('Cleaning instructions')}
           onCancel={handleClose}
           onAdd={handlePetAdd}
         />
@@ -976,6 +1004,16 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
               {validating ? 'Checking…' : quoteOffered ? 'Add for a quote' : 'Save'}
             </button>
           </div>
+          {onSaveAndAddAnother && (
+            <button
+              type="button"
+              onClick={() => void handleFinalSave({ forQuote: quoteOffered, another: true })}
+              disabled={validating}
+              className="mt-3 w-full py-2.5 rounded-xl text-sm font-semibold text-brand disabled:opacity-60"
+            >
+              {quoteOffered ? 'Add for a quote & add another' : 'Save & add another'}
+            </button>
+          )}
         </>
       )}
     </ModalShell>

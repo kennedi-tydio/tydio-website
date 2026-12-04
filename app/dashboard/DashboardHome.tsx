@@ -231,6 +231,7 @@ export default function DashboardHome({
   savedRooms,
   priceError,
   startTidyTask = false,
+  keepSelections = false,
   upcomingBookings,
   unreadMessageCount,
 }: {
@@ -245,22 +246,26 @@ export default function DashboardHome({
   savedRooms: string[]
   priceError?: string
   // Arrived from "Book Tidy Tasks instead" on a cleaning's Choose a Tidy Pro
-  // results: say their address and date are saved, and select what they add.
+  // results: say their address and date are saved.
   startTidyTask?: boolean
+  // The draft changed in the last hour, so ticked tasks are a booking still
+  // being put together (e.g. they went Back to add one): keep them ticked.
+  keepSelections?: boolean
   upcomingBookings: UpcomingBooking[]
   unreadMessageCount: number
 }) {
   const router = useRouter()
 
   // If the draft arrived with tasks still marked selected — left over from a
-  // prior, abandoned booking attempt — clear that on this fresh mount. Kept
+  // prior, abandoned booking attempt (over an hour old) — clear that on this
+  // fresh mount. Kept
   // client-side (rather than in the server page component) deliberately:
   // toggling a task calls saveTasks(), which revalidates '/dashboard' and
   // makes Next.js silently re-run the server page in the background while
   // the customer is still on it. Resetting there would wipe a selection
   // within moments of them making it. A mount-only effect only fires on an
   // actual navigation back to this page, not on those background refreshes.
-  const [resetSelectionsOnMount] = useState(() => initialTasks.some((t) => t.completed))
+  const [resetSelectionsOnMount] = useState(() => !keepSelections && initialTasks.some((t) => t.completed))
   const didResetSelectionsRef = useRef(false)
   const [tasks, setTasks] = useState<TidyTask[]>(() =>
     resetSelectionsOnMount ? initialTasks.map((t) => ({ ...t, completed: false })) : initialTasks
@@ -269,13 +274,19 @@ export default function DashboardHome({
   // Not opened for them on arriving from a cleaning (startTidyTask): they may
   // pick from tasks they've already saved instead of adding one.
   const [showModal, setShowModal] = useState(false)
+  // "Save & add another": a fresh Add Task (new key) in the room just used,
+  // saying what was just added.
+  const [modalKey, setModalKey] = useState(0)
+  const [modalRoom, setModalRoom] = useState<string | undefined>(undefined)
+  const [modalNotice, setModalNotice] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   // Rooms saved in Add Task during this visit. savedRooms is only read when
   // the page loads, so without this a new room would vanish from the next
   // Add Task (if the task was cancelled or later deleted) until a reload.
   const [roomsSavedThisVisit, setRoomsSavedThisVisit] = useState<string[]>([])
   const [showPriceError, setShowPriceError] = useState(!!priceError)
   const [noTasksError, setNoTasksError] = useState(false)
-  // Set when someone without booking access (e.g. waitlisted) taps Hire Tidy Pro.
+  // Set when someone without booking access (e.g. waitlisted) taps Book.
   const [bookingBlockedError, setBookingBlockedError] = useState<string | null>(null)
   const [laundryAddedNotice, setLaundryAddedNotice] = useState<LaundryService | null>(null)
   const priceErrorMessage =
@@ -300,7 +311,7 @@ export default function DashboardHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function handleHireTidyPro() {
+  function handleBook() {
     if (bookingAccessStatus !== 'booking_allowed') {
       setNoTasksError(false)
       setBookingBlockedError(
@@ -317,6 +328,7 @@ export default function DashboardHome({
   }
 
   function handleDeleteSelected() {
+    setConfirmDelete(false)
     const deletedIds = new Set(tasks.filter(t => t.completed).map(t => t.id))
     // A Wash/Dry task whose same-laundry partner is deleted isn't linked anymore.
     const remaining = tasks
@@ -341,17 +353,39 @@ export default function DashboardHome({
   // Home never asks whether a task is already part of a Standard / Deep
   // Cleaning: ticking a task here only selects it (to book or delete). That
   // question is asked on the cleaning's Tidy Tasks step instead.
-  function addTask(task: TidyTask) {
+  // A task just added is one they want done, so it comes in ticked.
+  function addTask(task: TidyTask, { another = false }: { another?: boolean } = {}) {
     // A new Wash/Dry task for the same laundry as an existing one links both ways.
     const linked = tasks.map(t => (task.sameLaundryAsTaskId === t.id ? { ...t, sameLaundryAsTaskId: task.id } : t))
-    // Coming from the cleaning's results, what they add is what they're booking.
-    const updated = [...linked, startTidyTask ? { ...task, completed: true } : task]
+    const updated = [...linked, { ...task, completed: true }]
     setTasks(updated)
-    setShowModal(false)
+    setNoTasksError(false)
     persist(updated)
+    if (another) {
+      // Laundry's "booked separately" note goes on the next Add Task rather
+      // than a second dialog on top of it.
+      const added = `Added “${task.name || task.room}”.`
+      setModalNotice(task.laundryService ? `${added} ${LAUNDRY_ADDED_MESSAGE[task.laundryService]}` : added)
+      setModalRoom(task.room)
+      setModalKey(k => k + 1)
+      return
+    }
+    closeModal()
     // Shown once per laundry task added — set here, on the add itself, so it
     // never reappears on a rerender or any later change to the task list.
     if (task.laundryService) setLaundryAddedNotice(task.laundryService)
+  }
+
+  function openModal() {
+    setModalNotice(null)
+    setModalRoom(undefined)
+    setModalKey(k => k + 1)
+    setShowModal(true)
+  }
+
+  function closeModal() {
+    setShowModal(false)
+    setModalNotice(null)
   }
 
   // Removes one task (a Wash/Dry task replaced by a Wash & dry task in Add
@@ -379,6 +413,9 @@ export default function DashboardHome({
   }
 
   const roomList = Array.from(new Set(tasks.map(t => t.room)))
+  const selectedCount = tasks.filter(t => t.completed).length
+  // Always "Hire Tidy Pro", matching step 3 of the how-to-book steps.
+  const bookLabel = 'Hire Tidy Pro'
 
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
@@ -445,7 +482,7 @@ export default function DashboardHome({
               ))}
             </div>
           ) : (
-          // Just a message: bookings start from the cleaning cards or Tidy Tasks below.
+          // Just a message: bookings start from Tidy Tasks or the cleaning cards below.
           <div className="relative rounded-2xl overflow-hidden h-36 mb-8">
             <div className="absolute inset-0" style={{ backgroundColor: '#c8cdd2' }}>
               <svg className="absolute inset-0 w-full h-full" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice">
@@ -463,7 +500,7 @@ export default function DashboardHome({
                 You have no upcoming bookings.
                 <br />
                 {FULL_SERVICE_CUSTOMER_ENABLED
-                  ? 'Book a Standard or Deep Cleaning, or add Tidy Tasks below.'
+                  ? 'Book help with a chore or a Standard or Deep Cleaning below.'
                   : 'Add Tidy Tasks below to book a Tidy Pro.'}
               </p>
             </div>
@@ -495,48 +532,58 @@ export default function DashboardHome({
           </div>
         )}
 
-        {FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(bookingAccessStatus) && (
-          <>
-            <FullServiceCards selection={fullService} prices={fullServiceCardPrices} />
-            {/* Points customers who only need a few things done away from a full cleaning. */}
-            <p className="text-sm text-slate-700 bg-[#f0fafa] rounded-xl px-3 py-2.5 -mt-3 mb-4 leading-snug">
-              <span className="font-semibold text-slate-900">Only need a few things done?</span> Book just those as Tidy Tasks
-              below for less than a full cleaning.
-            </p>
-          </>
-        )}
-
-        {/* ── Tidy Tasks ── */}
-        <h2 className="text-2xl font-bold text-slate-900 mb-1">Tidy Tasks</h2>
+        {/* ── Tidy Tasks: first, as the quickest thing to book ── */}
+        <h2 id="tidy-tasks" className="text-2xl font-bold text-slate-900 mb-1">Book help with a chore</h2>
+        <p className="text-sm text-slate-500 mb-3">
+          Pick one or more tasks, like folding laundry, mopping the kitchen, or making the bed.
+        </p>
         {startTidyTask && (
           <p className="text-sm text-slate-700 bg-slate-50 rounded-xl px-3 py-2 mb-3 leading-relaxed">
             Your address and date are saved. Select the tasks you need done or add new ones, then tap{' '}
-            <span className="font-semibold">Hire Tidy Pro</span> to see your price.
+            <span className="font-semibold">{bookLabel}</span> to see your price.
           </p>
         )}
-        <ol className="text-sm text-slate-500 mb-3 list-decimal list-inside space-y-0.5">
-          <li>Tap <span className="font-semibold text-slate-700">+ Add Task</span> to add each task you need done.</li>
-          <li>Tap the tasks you want to book to select them.</li>
-          <li>Tap <span className="font-semibold text-slate-700">Hire Tidy Pro</span> to pick a time and book.</li>
+
+        {/* How to book Tidy Tasks, with numbered bubbles. */}
+        <ol aria-label="How to book" className="flex flex-col gap-2 mb-4 text-sm text-slate-600 leading-snug">
+          {[
+            <>Tap <span className="font-semibold text-slate-900">+ Add a Task</span></>,
+            <>Fill out the task info</>,
+            <>Select tasks and tap <span className="font-semibold text-slate-900">Hire Tidy Pro</span> to find a Tidy Pro</>,
+          ].map((step, i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span aria-hidden="true" className="w-5 h-5 mt-px rounded-full text-white text-[11px] font-bold flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#1a2332' }}>
+                {i + 1}
+              </span>
+              <span>{step}</span>
+            </li>
+          ))}
         </ol>
 
-        <TidyTaskList tasks={tasks} onToggle={handleToggle} />
+        {/* No empty-state card here: the button below is the way in. */}
+        {tasks.length > 0 && <TidyTaskList tasks={tasks} onToggle={handleToggle} />}
 
-        {/* Add Task button */}
         <button
-          onClick={() => setShowModal(true)}
-          className="mt-4 w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide"
+          onClick={openModal}
+          className={`${tasks.length > 0 ? 'mt-4' : 'mt-1'} mb-8 w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide`}
           style={{ backgroundColor: '#1a2332' }}
         >
-          + Add Task
+          + Add a Task
         </button>
+
+        {FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(bookingAccessStatus) && (
+          <>
+            <h2 className="text-2xl font-bold text-slate-900 mb-3">Book a full cleaning</h2>
+            <FullServiceCards selection={fullService} prices={fullServiceCardPrices} />
+          </>
+        )}
       </div>
 
       {/* ── FAB row ── */}
       <div className="fixed above-bottom-nav inset-x-4 sm:inset-x-auto sm:left-[calc(50%-176px)] sm:right-[calc(50%-176px)]">
         {noTasksError && (
           <p role="alert" className="pointer-events-none w-fit max-w-full mx-auto mb-2 text-center text-xs font-medium text-red-600 bg-white rounded-lg px-3 py-1.5 shadow-md">
-            Select at least one task before hiring a Tidy Pro
+            Select at least one task to book
           </p>
         )}
         {bookingBlockedError && (
@@ -547,8 +594,8 @@ export default function DashboardHome({
         <div className="flex items-center justify-between gap-3 pointer-events-none">
           {/* Delete selected — hidden when nothing is selected */}
           <button
-            onClick={handleDeleteSelected}
-            disabled={tasks.filter(t => t.completed).length === 0}
+            onClick={() => setConfirmDelete(true)}
+            disabled={selectedCount === 0}
             className="pointer-events-auto px-5 py-3 rounded-full text-white font-semibold text-sm shadow-lg flex items-center gap-2 transition-opacity disabled:opacity-0 disabled:pointer-events-none"
             style={{ backgroundColor: '#ef4444' }}
             aria-label="Delete selected tasks"
@@ -562,27 +609,27 @@ export default function DashboardHome({
             Delete
           </button>
 
-          {/* Booking button */}
-          {bookingAccessStatus === 'booking_allowed' ? (
+          {/* Booking button: only once at least one task is selected. */}
+          {selectedCount === 0 ? null : bookingAccessStatus === 'booking_allowed' ? (
             <button
               type="button"
-              onClick={handleHireTidyPro}
+              onClick={handleBook}
               className="pointer-events-auto px-5 py-3 rounded-full text-white font-semibold text-sm shadow-lg block"
               style={{ backgroundColor: 'var(--color-brand)' }}
             >
-              Hire Tidy Pro
+              {bookLabel}
             </button>
           ) : (
             // Looks unavailable but stays tappable, so tapping explains why
             // (e.g. they're on the waitlist) instead of doing nothing.
             <button
               type="button"
-              onClick={handleHireTidyPro}
+              onClick={handleBook}
               aria-disabled="true"
               className="pointer-events-auto px-5 py-3 rounded-full text-white font-semibold text-sm shadow-lg block opacity-50 cursor-not-allowed"
               style={{ backgroundColor: 'var(--color-slate-400)' }}
             >
-              Hire Tidy Pro
+              {bookLabel}
             </button>
           )}
         </div>
@@ -620,14 +667,55 @@ export default function DashboardHome({
       {/* ── Add Task Modal ── */}
       {showModal && (
         <AddTaskModal
+          key={modalKey}
+          initialRoom={modalRoom}
+          notice={modalNotice}
           savedRooms={[...savedRooms, ...roomsSavedThisVisit]}
           existingRooms={roomList}
           existingTasks={tasks}
           onRoomSaved={room => setRoomsSavedThisVisit(prev => (prev.includes(room) ? prev : [...prev, room]))}
           onRemoveTask={handleRemoveTask}
-          onSave={addTask}
-          onClose={() => setShowModal(false)}
+          onSave={task => addTask(task)}
+          onSaveAndAddAnother={task => addTask(task, { another: true })}
+          onClose={closeModal}
         />
+      )}
+
+      {/* ── Delete ticked tasks ── */}
+      {confirmDelete && (
+        <ModalShell
+          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          panelClassName="w-full max-w-sm bg-white rounded-3xl px-6 pt-6 pb-6 shadow-2xl"
+          onClose={() => setConfirmDelete(false)}
+          labelledBy="delete-tasks-title"
+        >
+          <h2 id="delete-tasks-title" className="text-lg font-bold text-slate-900 mb-2">
+            Delete {selectedCount === 1 ? 'this task' : `these ${selectedCount} tasks`}?
+          </h2>
+          <ul className="text-sm text-slate-600 leading-relaxed mb-2 list-disc list-inside max-h-40 overflow-y-auto">
+            {tasks.filter(t => t.completed).map(t => (
+              <li key={t.id} className="truncate">{t.name || t.room}</li>
+            ))}
+          </ul>
+          <p className="text-xs text-slate-500 mb-5">They&apos;ll be removed from your list. To book them later, you&apos;ll need to add them again.</p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="flex-1 py-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-600"
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteSelected}
+              className="flex-1 py-3 rounded-xl text-sm font-semibold text-white"
+              style={{ backgroundColor: '#ef4444' }}
+            >
+              Delete
+            </button>
+          </div>
+        </ModalShell>
       )}
 
       {/* ── Laundry task added ── */}

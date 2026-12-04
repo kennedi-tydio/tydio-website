@@ -87,6 +87,20 @@ export default async function BookPage() {
 
   const photoUrls = await signedTaskPhotoUrls(admin, tasks)
 
+  // Each task's starting price: booked on its own, at the smallest home size
+  // (unknown size prices the same), before a Tidy Pro's distance or Top Tidy
+  // Pro charge. Home size only raises Entire home and floor tasks, and the
+  // address may not be picked yet, so it's "From". Quote tasks have no price.
+  const taskStartPrices: Record<string, number> = {}
+  for (const task of tasks) {
+    if (task.needsQuote === true) continue
+    try {
+      taskStartPrices[task.id] = priceTasksPart([task], statePricing.state, statePricing.medianFourHourPrice, null).total_customer_charge
+    } catch {
+      // Unpriceable on its own: the line just shows no price.
+    }
+  }
+
   // Standard / Deep Cleaning with no Tidy Tasks because every saved task is
   // one the cleaning already covers (the Tidy Tasks step hides those). A
   // customer with no saved tasks at all doesn't get this note.
@@ -105,6 +119,7 @@ export default async function BookPage() {
       canBook={canBook}
       bookingAccessStatus={profile.booking_access_status}
       allTasksIncluded={allTasksIncluded}
+      taskStartPrices={taskStartPrices}
     />
   )
 }

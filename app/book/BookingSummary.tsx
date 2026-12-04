@@ -7,13 +7,16 @@ import FullServiceSummary from '@/app/components/FullServiceSummary'
 import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService'
 import { RoomIcon } from '@/app/components/RoomIcon'
 import { WAITLISTED_BOOKING_MESSAGE } from '@/lib/waitlistMessage'
+import { formatPrice } from '@/lib/upfrontPrices'
 
-type GroupedTask = { name: string; detail: string | null; count: number }
+// price: the starting price of one of these tasks; 'quote' when the Tidy Pro
+// prices it; null when it has none to show.
+type GroupedTask = { name: string; detail: string | null; count: number; price: number | 'quote' | null }
 type RoomGroup = { room: string; tasks: GroupedTask[] }
 
 // Tasks grouped by the room they'll be done in, in the order each room was
 // first added. Identical tasks in the same room collapse into "× n".
-function groupTasks(tasks: TidyTask[]): RoomGroup[] {
+function groupTasks(tasks: TidyTask[], startPrices: Record<string, number>): RoomGroup[] {
   const rooms: RoomGroup[] = []
   // Pet tasks are listed with their own details below.
   for (const task of tasks.filter((t) => !isPetTask(t))) {
@@ -26,11 +29,12 @@ function groupTasks(tasks: TidyTask[]): RoomGroup[] {
     const name = task.name || task.room
     // Laundry: service, baskets and machine loads.
     const detail = laundryDetailLabel(task)
-    const same = group.tasks.find((t) => t.name === name && t.detail === detail)
+    const price = task.needsQuote === true ? 'quote' : (startPrices[task.id] ?? null)
+    const same = group.tasks.find((t) => t.name === name && t.detail === detail && t.price === price)
     if (same) {
       same.count += 1
     } else {
-      group.tasks.push({ name, detail, count: 1 })
+      group.tasks.push({ name, detail, count: 1, price })
     }
   }
   return rooms
@@ -44,6 +48,7 @@ export default function BookingSummary({
   canBook,
   bookingAccessStatus,
   allTasksIncluded,
+  taskStartPrices,
 }: {
   tasks: TidyTask[]
   fullService: FullServiceSelection | null
@@ -54,8 +59,14 @@ export default function BookingSummary({
   bookingAccessStatus: string | null
   // Every saved Tidy Task is already covered by the Standard / Deep Cleaning.
   allTasksIncluded: boolean
+  // Each task's starting price by task id (none for a quote task).
+  taskStartPrices: Record<string, number>
 }) {
-  const lines = groupTasks(tasks)
+  const lines = groupTasks(tasks, taskStartPrices)
+  const hasQuoteTasks = tasks.some((t) => t.needsQuote === true)
+  const petStartPrices = Object.fromEntries(
+    tasks.filter(isPetTask).map((t) => [t.id, t.needsQuote === true ? 'Quote' : t.id in taskStartPrices ? `From ${formatPrice(taskStartPrices[t.id])}` : null]),
+  )
 
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
@@ -100,10 +111,17 @@ export default function BookingSummary({
               <ul className="flex flex-col gap-1.5 pl-7">
                 {group.tasks.map((item, i) => (
                   <li key={i}>
-                    <p className="text-sm text-slate-700 truncate">
-                      {item.name}
-                      {item.count > 1 ? ` × ${item.count}` : ''}
-                    </p>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="text-sm text-slate-700 truncate">
+                        {item.name}
+                        {item.count > 1 ? ` × ${item.count}` : ''}
+                      </p>
+                      {item.price != null && (
+                        <p className="text-sm font-semibold text-slate-900 flex-shrink-0">
+                          {item.price === 'quote' ? 'Quote' : `From ${formatPrice(item.price)}${item.count > 1 ? ' each' : ''}`}
+                        </p>
+                      )}
+                    </div>
                     {item.detail && <p className="text-xs text-slate-400 mt-0.5">{item.detail}</p>}
                   </li>
                 ))}
@@ -113,7 +131,15 @@ export default function BookingSummary({
         </div>
         )}
 
-        <PetTaskDetails tasks={tasks} photoUrls={photoUrls} showPrepNotice className="mb-6" />
+        <PetTaskDetails tasks={tasks} photoUrls={photoUrls} showPrepNotice priceLabels={petStartPrices} className="mb-6" />
+
+        {tasks.length > 0 && (
+          <p className="text-xs text-slate-500 leading-relaxed mb-6">
+            Starting prices. Entire home and floor tasks cost more in a bigger home, and Top Tidy Pros and Tidy Pros farther
+            away cost a little more. You&apos;ll see each Tidy Pro&apos;s total on the next step.
+            {hasQuoteTasks && ' Tasks marked Quote are priced by your Tidy Pro before you pay.'}
+          </p>
+        )}
       </div>
 
       <div className="fixed bottom-0 inset-x-0 bg-white border-t border-slate-100 px-5 py-4 safe-area-inset-bottom">

@@ -12,6 +12,8 @@ import { CLEANER_CANCELLED_REASON, bookingsBeingReplaced, isAwaitingReplacements
 
 export const metadata: Metadata = { title: 'Home — Tydio' }
 
+const SELECTIONS_KEPT_FOR_HOURS = 1
+
 function serverDateDaysAgo(days: number): string {
   return shiftDateISO(new Date().toISOString().slice(0, 10), -days)
 }
@@ -46,7 +48,7 @@ export default async function DashboardPage({
 
   const { data: draft } = await admin
     .from('booking_drafts')
-    .select('id, task_list, full_service, scheduled_date, scheduled_time')
+    .select('id, task_list, full_service, scheduled_date, scheduled_time, updated_at')
     .eq('customer_user_id', session.profileId)
     .order('updated_at', { ascending: false })
     .limit(1)
@@ -66,7 +68,14 @@ export default async function DashboardPage({
   // which revalidates '/dashboard' and causes Next.js to silently re-run
   // this page in the background while the customer is still on it; resetting
   // completed flags here would wipe out a selection within moments of them
-  // making it, before they ever click "Hire Tidy Pro."
+  // making it, before they ever click "Book."
+
+  // Read before anything below touches the draft (which bumps updated_at).
+  // Ticked tasks from the last hour are a booking still being put together
+  // (they went Back to add a task): keep them. Older ones were abandoned.
+  const selectionsAreRecent =
+    !!draft?.updated_at && Date.parse(draft.updated_at) > Date.parse(isoHoursAgo(SELECTIONS_KEPT_FOR_HOURS))
+
   const { data: upcomingBookingRows } = await admin
     .from('bookings')
     .select('id, tidy_pro_name, tidy_pro_photo_url, scheduled_date, scheduled_time, estimated_duration_minutes, progress_status, time_zone, suspended_for_upcharge_at, payment_failed_at, suspended_for_payment_at, payment_due_at')
@@ -265,6 +274,7 @@ export default async function DashboardPage({
       savedRooms={(profile.custom_rooms as string[] | null) ?? []}
       priceError={priceError}
       startTidyTask={fromTidyTaskSwitch}
+      keepSelections={selectionsAreRecent}
       upcomingBookings={upcomingBookings}
       unreadMessageCount={unreadMessageCount}
     />

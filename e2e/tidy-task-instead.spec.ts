@@ -58,7 +58,7 @@ test('tidy-task-instead: a cleaning quote offers a Tidy Task, keeping the addres
   // The homescreen, not Add Task: they can pick saved tasks or add new ones.
   await expect(page.getByRole('heading', { name: 'Add Task' })).toHaveCount(0)
   await page.waitForTimeout(2000)
-  // The whole page in one tall viewport, so the bottom nav and Hire Tidy Pro
+  // The whole page in one tall viewport, so the bottom nav and Book button
   // (fixed to the screen) sit at the bottom as on a phone, not mid-page.
   const height = await page.evaluate(() => document.documentElement.scrollHeight)
   await page.setViewportSize({ width: page.viewportSize()!.width, height })

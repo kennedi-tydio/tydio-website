@@ -123,6 +123,16 @@ html {
   outline-offset: 2px;
 }
 
+/* Text fields outlined in midnight blue (not teal) while typing in them:
+   one 2px outline over the field's own border. */
+.field-midnight:focus {
+  border-color: #1a2332;
+}
+.field-midnight:focus-visible {
+  outline-color: #1a2332;
+  outline-offset: -1px;
+}
+
 .skip-link {
   position: absolute;
   left: 1rem;

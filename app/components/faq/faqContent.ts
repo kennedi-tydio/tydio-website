@@ -308,13 +308,13 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         // Matches the steps under Tidy Tasks on the Home page (app/dashboard/DashboardHome.tsx).
         id: 'book-tidy-tasks',
         question: 'How do I book just Tidy Tasks?',
-        keywords: 'tidy task only tasks select hire tidy pro book specific chores without full cleaning',
+        keywords: 'tidy task only tasks select tick hire tidy pro book specific chores without full cleaning',
         answer: [
           {
             type: 'steps',
             items: [
-              'On the Home tab, under Tidy Tasks, tap + Add Task to add each task you need done.',
-              'Tap the tasks you want to book to select them.',
+              'On the Home tab, under Book help with a chore, tap + Add a Task for each chore you need done. New tasks are already selected.',
+              'Check that only the tasks you want this time are selected. Tap a task to select or unselect it.',
               'Tap Hire Tidy Pro, then pick a date and browse the Tidy Pros available near you.',
               'Choose a time, review your request, and tap Confirm Request.',
             ],
