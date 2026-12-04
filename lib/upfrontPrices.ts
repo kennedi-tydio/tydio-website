@@ -10,7 +10,7 @@
 //     scaled by minutes (lib/pricingRules calculatePrice). The hourly rate is
 //     the starting rate: Light mess, no extra issues, no home-size scaling.
 
-import { BASE_PRICE_DIVISOR_MINUTES, servicePriceForCleaner, squareFootageMultiplier } from './pricingRules'
+import { BASE_PRICE_DIVISOR_MINUTES, CLEANING_TYPE_SURCHARGE, servicePriceForCleaner, squareFootageMultiplier } from './pricingRules'
 import {
   FULL_SERVICE_TYPES,
   ROOM_TYPES,
@@ -42,15 +42,32 @@ export function taskHourlyRate(medianFourHourPrice: number): number {
   return round2((medianFourHourPrice * 60) / BASE_PRICE_DIVISOR_MINUTES)
 }
 
+// A typical Tidy Task: 12 minutes at Standard cleaning, the median of the
+// tasks real customers had saved on 2026-12-03 (17 tasks; sweep / mop floor,
+// clean toilet, vacuum, tub / shower...). Priced like calculatePrice prices a
+// regular room task: its share of the state's 4-hour median plus the Standard
+// cleaning charge. $15.75 at Georgia's $215, shown as "about $16" on Home
+// ("Most tasks are about $16") and in the Tidy Tasks note on Browse Tidy Pros
+// and Tidy Pro profiles. Recheck against real bookings as they grow.
+export const TYPICAL_TASK_MINUTES = 12
+
+export function typicalTaskPrice(medianFourHourPrice: number): number {
+  return round2((TYPICAL_TASK_MINUTES / BASE_PRICE_DIVISOR_MINUTES) * medianFourHourPrice + CLEANING_TYPE_SURCHARGE.standard)
+}
+
+// The typical task price as shown: whole dollars.
+export function typicalTaskDollars(medianFourHourPrice: number): number {
+  return Math.round(typicalTaskPrice(medianFourHourPrice))
+}
+
 export function formatPrice(n: number): string {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`
 }
 
-export type TaskRateNote = { hourly: string; halfHour: string; stateName: string }
+export type TaskRateNote = { typical: string; stateName: string }
 
 export function taskRateNote(medianFourHourPrice: number, stateName: string): TaskRateNote {
-  const rate = taskHourlyRate(medianFourHourPrice)
-  return { hourly: formatPrice(rate), halfHour: formatPrice(round2(rate / 2)), stateName }
+  return { typical: formatPrice(typicalTaskDollars(medianFourHourPrice)), stateName }
 }
 
 // ── Standard / Deep Cleaning ─────────────────────────────────────────────────

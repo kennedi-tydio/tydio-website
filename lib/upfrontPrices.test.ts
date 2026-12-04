@@ -9,6 +9,8 @@ import {
   priceSquareFootage,
   servicePriceList,
   taskHourlyRate,
+  typicalTaskDollars,
+  typicalTaskPrice,
   taskRateNote,
   withCleanerExtras,
 } from './upfrontPrices'
@@ -40,8 +42,15 @@ describe('Tidy Task hourly rate', () => {
     expect(calculatePrice([{ ...task, estimated_minutes: 30 }], 'GA', 212).total_customer_charge).toBe(26.5)
   })
 
-  it('builds the note copy', () => {
-    expect(taskRateNote(212, 'Georgia')).toEqual({ hourly: '$53', halfHour: '$26.50', stateName: 'Georgia' })
+  it('builds the note copy from the typical task price', () => {
+    expect(taskRateNote(215, 'Georgia')).toEqual({ typical: '$16', stateName: 'Georgia' })
+  })
+
+  it('prices a typical task the way calculatePrice prices a 12-minute Standard cleaning task', () => {
+    const task = { normalized_task_name: 'Mop floor', tier: 'Quick', estimated_minutes: 12, cleaning_type_surcharge: 5, additional_issue_surcharge: 0 }
+    expect(typicalTaskPrice(215)).toBe(15.75)
+    expect(calculatePrice([task], 'GA', 215).total_customer_charge).toBe(typicalTaskPrice(215))
+    expect(typicalTaskDollars(215)).toBe(16)
   })
 
   it('formats whole and cent prices', () => {

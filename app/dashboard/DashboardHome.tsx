@@ -227,6 +227,7 @@ export default function DashboardHome({
   draftId: initialDraftId,
   fullService = null,
   fullServiceCardPrices = {},
+  typicalChoreDollars = null,
   bookingAccessStatus,
   savedRooms,
   priceError,
@@ -242,6 +243,9 @@ export default function DashboardHome({
   fullService?: FullServiceSelection | null
   // Price estimates for the Standard / Deep Cleaning cards (lib/fullServiceCardPrices).
   fullServiceCardPrices?: FullServiceCardPrices
+  // "Most tasks are about $X": what a typical Standard cleaning chore costs in their state, in whole
+  // dollars (lib/upfrontPrices typicalTaskDollars); null when not priced.
+  typicalChoreDollars?: number | null
   bookingAccessStatus: string
   savedRooms: string[]
   priceError?: string
@@ -537,6 +541,9 @@ export default function DashboardHome({
         <p className="text-sm text-slate-500 mb-3">
           Pick one or more tasks, like folding laundry, mopping the kitchen, or making the bed.
         </p>
+        {typicalChoreDollars != null && (
+          <p className="text-sm font-semibold -mt-1 mb-3" style={{ color: '#1a2332' }}>Most tasks are about ${typicalChoreDollars}</p>
+        )}
         {startTidyTask && (
           <p className="text-sm text-slate-700 bg-slate-50 rounded-xl px-3 py-2 mb-3 leading-relaxed">
             Your address and date are saved. Select the tasks you need done or add new ones, then tap{' '}

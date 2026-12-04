@@ -7,6 +7,8 @@ import DashboardHome, { type UpcomingBooking } from './DashboardHome'
 import type { TidyTask } from './types'
 import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, normalizeFullServiceSelection } from '@/lib/fullService'
 import { loadFullServiceCardPrices } from '@/lib/fullServiceCardPrices'
+import { typicalTaskDollars } from '@/lib/upfrontPrices'
+import { resolveStatePricing } from './taskPricing'
 import { completeBookingPayout, getUnreadMessageCountForUser } from '@/lib/bookings'
 import { CLEANER_CANCELLED_REASON, bookingsBeingReplaced, isAwaitingReplacements } from '@/lib/bookingRequestGroups'
 
@@ -39,7 +41,7 @@ export default async function DashboardPage({
 
   const { data: profile, error: profileError } = await admin
     .from('profiles')
-    .select('id, first_name, booking_access_status, custom_rooms')
+    .select('id, first_name, booking_access_status, custom_rooms, service_area_id, city, state')
     .eq('id', session.profileId)
     .single()
 
@@ -255,13 +257,19 @@ export default async function DashboardPage({
       })
   }
 
-  const [unreadMessageCount, fullServiceCardPrices] = await Promise.all([
+  const [unreadMessageCount, fullServiceCardPrices, statePricing] = await Promise.all([
     getUnreadMessageCountForUser(admin, session.profileId),
     // Only needed when the Standard / Deep Cleaning cards are shown.
     FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(profile.booking_access_status)
       ? loadFullServiceCardPrices(admin)
       : Promise.resolve({}),
+    // For "Most tasks are about $X" under Book help with a chore.
+    resolveStatePricing(admin, profile.service_area_id, profile),
   ])
+  // Whole dollars; no line when the customer's state isn't priced yet.
+  const typicalChoreDollars = statePricing.configured
+    ? typicalTaskDollars(statePricing.medianFourHourPrice)
+    : null
 
   return (
     <DashboardHome
@@ -270,6 +278,7 @@ export default async function DashboardPage({
       draftId={draft?.id ?? null}
       fullService={normalizeFullServiceSelection(draft?.full_service)}
       fullServiceCardPrices={fullServiceCardPrices}
+      typicalChoreDollars={typicalChoreDollars}
       bookingAccessStatus={profile.booking_access_status ?? 'waitlisted'}
       savedRooms={(profile.custom_rooms as string[] | null) ?? []}
       priceError={priceError}
