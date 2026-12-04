@@ -251,6 +251,10 @@ function plainSubject(subject: string): string {
   return subject.replace(/&rsquo;/g, '’')
 }
 
+export function recoveryEmailSubject(kind: RecoveryKind, variant: RecoveryVariant = 1): string {
+  return plainSubject((kind === 'full_service' ? FULL_SERVICE_EMAILS : TIDY_TASKS_EMAILS)[variant - 1].subject)
+}
+
 export function recoveryEmail(opts: {
   firstName: string | null
   kind: RecoveryKind
@@ -270,7 +274,7 @@ export function recoveryEmail(opts: {
   if (opts.kind === 'full_service') {
     const copy = FULL_SERVICE_EMAILS[variant - 1]
     return {
-      subject: plainSubject(copy.subject),
+      subject: recoveryEmailSubject('full_service', variant),
       html: emailShell(`
         <p style="${P}">Hey ${name},</p>
         <p style="${P}">${copy.intro}</p>
@@ -303,7 +307,7 @@ export function recoveryEmail(opts: {
         </table>`
       : ''
   return {
-    subject: plainSubject(copy.subject),
+    subject: recoveryEmailSubject('tidy_tasks', variant),
     html: emailShell(`
       <p style="${P}">Hey ${name},</p>
       <p style="${P}">${copy.intro}</p>
@@ -314,6 +318,23 @@ export function recoveryEmail(opts: {
       ${footer}
     `),
   }
+}
+
+// What a version looks like, for the admin page: the push as sent, or the email with an
+// example customer's name and tasks. The token is a dummy that matches no reminder.
+export type RecoveryPreview =
+  | { channel: 'push'; title: string; body: string }
+  | { channel: 'email'; subject: string; html: string }
+
+export const PREVIEW_FIRST_NAME = 'Jordan'
+export const PREVIEW_TASK_NAMES = ['Wash the dishes', 'Scrub the shower', 'Wipe down the kitchen counters']
+
+export function recoveryPreview(step: RecoveryStep, kind: RecoveryKind, variant: RecoveryVariant): RecoveryPreview {
+  if (step === 'email_2h') {
+    const { subject, html } = recoveryEmail({ firstName: PREVIEW_FIRST_NAME, kind, taskNames: PREVIEW_TASK_NAMES, token: '0'.repeat(32), variant })
+    return { channel: 'email', subject, html }
+  }
+  return { channel: 'push', ...recoveryPush(step, kind, variant) }
 }
 
 // ── Database ─────────────────────────────────────────────────────────────────
@@ -454,9 +475,10 @@ type MessageRow = {
   devices: number | null
   sent_at: string | null
   first_clicked_at: string | null
+  first_opened_at: string | null
 }
 
-const MESSAGE_COLUMNS = 'id, sequence_id, step, channel, kind, status, variant, skip_reason, devices, sent_at, first_clicked_at'
+const MESSAGE_COLUMNS = 'id, sequence_id, step, channel, kind, status, variant, skip_reason, devices, sent_at, first_clicked_at, first_opened_at'
 
 function newToken(): string {
   return randomBytes(16).toString('hex')
@@ -495,7 +517,11 @@ async function claimStep(
   return { id: data.id, token }
 }
 
-async function finishStep(admin: Admin, messageId: string, fields: { status: MessageStatus; skip_reason?: string | null; devices?: number | null; sent_at?: string | null }): Promise<void> {
+async function finishStep(
+  admin: Admin,
+  messageId: string,
+  fields: { status: MessageStatus; skip_reason?: string | null; devices?: number | null; sent_at?: string | null; brevo_message_id?: string | null }
+): Promise<void> {
   await admin
     .from('booking_recovery_messages')
     .update({ ...fields, updated_at: new Date().toISOString() })
@@ -535,8 +561,13 @@ async function sendStep(admin: Admin, seq: SequenceRow, step: RecoveryStep, prof
       return 'skipped'
     }
     const { subject, html } = recoveryEmail({ firstName: profile.first_name, kind: seq.kind, taskNames, token: claimed.token, variant })
-    await sendEmail({ to: [{ email: profile.email, name: profile.first_name ?? undefined }], subject, htmlContent: html })
-    await finishStep(admin, claimed.id, { status: 'sent', sent_at: new Date().toISOString() })
+    const brevoId = await sendEmail({
+      to: [{ email: profile.email, name: profile.first_name ?? undefined }],
+      subject,
+      htmlContent: html,
+      tags: [RECOVERY_EMAIL_TAG],
+    })
+    await finishStep(admin, claimed.id, { status: 'sent', sent_at: new Date().toISOString(), brevo_message_id: brevoId })
     await captureServerEvent(seq.customer_user_id, 'booking_recovery_message_sent', { sequence_id: seq.id, step, channel, kind: seq.kind, variant })
     return 'sent'
   } catch (err) {
@@ -641,7 +672,128 @@ export async function processRecoverySequences(admin: Admin, now: Date = new Dat
 export async function runBookingRecovery(admin: Admin, now: Date = new Date()) {
   const { started } = await startRecoverySequences(admin, now)
   const processed = await processRecoverySequences(admin, now)
-  return { started, ...processed }
+  // Opens every half hour is plenty; the admin page also syncs when it loads.
+  let opened = 0
+  if (now.getUTCMinutes() % 30 < 5) {
+    opened = (await syncRecoveryEmailOpens(admin, now).catch((err) => {
+      console.error('[Tydio] Syncing recovery email opens failed:', err)
+      return { opened: 0 }
+    })).opened
+  }
+  return { started, ...processed, opened }
+}
+
+// ── Email opens ──────────────────────────────────────────────────────────────
+
+export const RECOVERY_EMAIL_TAG = 'booking_recovery'
+// Opens are looked for on emails sent this recently.
+export const OPEN_SYNC_DAYS = 14
+const BREVO_EVENTS_URL = 'https://api.brevo.com/v3/smtp/statistics/events'
+const BREVO_PAGE = 2500
+const BREVO_MAX_PAGES = 10
+
+export type BrevoOpenEvent = { email: string; date: string; messageId?: string; subject?: string }
+
+export type UnopenedEmail = {
+  id: string
+  kind: RecoveryKind
+  variant: RecoveryVariant | null
+  sent_at: string
+  brevo_message_id: string | null
+  email: string | null
+}
+
+// The first open of each email, from Brevo's events: by Brevo's message id, or, for
+// emails sent before it was saved, by address and subject on or after the send.
+export function matchRecoveryOpens(emails: UnopenedEmail[], events: BrevoOpenEvent[]): Map<string, string> {
+  const firstOpen = new Map<string, string>()
+  for (const m of emails) {
+    const sentAt = Date.parse(m.sent_at)
+    const subject = recoveryEmailSubject(m.kind, m.variant ?? 1)
+    const address = m.email?.trim().toLowerCase()
+    let earliest: number | null = null
+    for (const e of events) {
+      const at = Date.parse(e.date)
+      if (Number.isNaN(at)) continue
+      const matches = m.brevo_message_id
+        ? e.messageId === m.brevo_message_id
+        : !!address && e.email?.toLowerCase() === address && e.subject === subject && at >= sentAt - 60_000
+      if (matches && (earliest == null || at < earliest)) earliest = at
+    }
+    if (earliest != null) firstOpen.set(m.id, new Date(earliest).toISOString())
+  }
+  return firstOpen
+}
+
+function ymd(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+async function fetchBrevoOpens(apiKey: string, since: Date, now: Date): Promise<BrevoOpenEvent[]> {
+  const events: BrevoOpenEvent[] = []
+  for (let page = 0; page < BREVO_MAX_PAGES; page++) {
+    const params = new URLSearchParams({
+      event: 'opened',
+      startDate: ymd(since),
+      // Brevo's dates are whole days; a day ahead covers time zones.
+      endDate: ymd(new Date(now.getTime() + DAY)),
+      limit: String(BREVO_PAGE),
+      offset: String(page * BREVO_PAGE),
+    })
+    const res = await fetch(`${BREVO_EVENTS_URL}?${params}`, { headers: { 'api-key': apiKey, accept: 'application/json' }, cache: 'no-store' })
+    if (!res.ok) throw new Error(`Brevo events ${res.status}`)
+    const data = (await res.json().catch(() => ({}))) as { events?: BrevoOpenEvent[] }
+    const batch = data.events ?? []
+    events.push(...batch)
+    if (batch.length < BREVO_PAGE) break
+  }
+  return events
+}
+
+// Records the first open of recent reminder emails that haven't been opened yet.
+export async function syncRecoveryEmailOpens(admin: Admin, now: Date = new Date()): Promise<{ checked: number; opened: number }> {
+  const apiKey = process.env.BREVO_API_KEY
+  if (!apiKey) return { checked: 0, opened: 0 }
+  const { data: rows, error } = await admin
+    .from('booking_recovery_messages')
+    .select('id, customer_user_id, kind, variant, sent_at, brevo_message_id')
+    .eq('channel', 'email')
+    .eq('status', 'sent')
+    .is('first_opened_at', null)
+    .gte('sent_at', new Date(now.getTime() - OPEN_SYNC_DAYS * DAY).toISOString())
+    .limit(2000)
+  if (error) throw new Error(error.message)
+  const unopened = (rows ?? []).filter((r): r is typeof r & { sent_at: string } => !!r.sent_at)
+  if (unopened.length === 0) return { checked: 0, opened: 0 }
+
+  const customerIds = [...new Set(unopened.map((r) => r.customer_user_id))]
+  const emailById = new Map<string, string | null>()
+  for (let i = 0; i < customerIds.length; i += 200) {
+    const { data } = await admin.from('profiles').select('id, email').in('id', customerIds.slice(i, i + 200))
+    for (const p of data ?? []) emailById.set(p.id, p.email)
+  }
+
+  const oldest = new Date(Math.min(...unopened.map((r) => Date.parse(r.sent_at))))
+  const events = await fetchBrevoOpens(apiKey, oldest, now)
+  const opens = matchRecoveryOpens(
+    unopened.map((r) => ({
+      id: r.id,
+      kind: r.kind as RecoveryKind,
+      variant: r.variant as RecoveryVariant | null,
+      sent_at: r.sent_at,
+      brevo_message_id: r.brevo_message_id,
+      email: emailById.get(r.customer_user_id) ?? null,
+    })),
+    events
+  )
+  for (const [id, openedAt] of opens) {
+    await admin
+      .from('booking_recovery_messages')
+      .update({ first_opened_at: openedAt, updated_at: now.toISOString() })
+      .eq('id', id)
+      .is('first_opened_at', null)
+  }
+  return { checked: unopened.length, opened: opens.size }
 }
 
 // ── One-off backfill ─────────────────────────────────────────────────────────
@@ -847,7 +999,15 @@ export type RecoverySequenceStat = Pick<SequenceRow, 'id' | 'kind' | 'status'> &
   recovered_after_click: boolean | null
   cancel_reason: string | null
 }
-export type RecoveryMessageStat = Pick<MessageRow, 'sequence_id' | 'step' | 'kind' | 'status' | 'variant' | 'skip_reason' | 'devices' | 'first_clicked_at'>
+export type RecoveryMessageStat = Pick<MessageRow, 'sequence_id' | 'step' | 'kind' | 'status' | 'variant' | 'skip_reason' | 'devices' | 'first_clicked_at'> & {
+  // Emails only. Missing when the page didn't load it.
+  first_opened_at?: string | null
+}
+
+// Opened an email: Brevo saw it opened, or they clicked a button (images can be blocked).
+export function wasOpened(m: Pick<RecoveryMessageStat, 'first_clicked_at' | 'first_opened_at'>): boolean {
+  return !!m.first_opened_at || !!m.first_clicked_at
+}
 
 export type RecoveryStepStats = {
   step: RecoveryStep
@@ -855,6 +1015,9 @@ export type RecoveryStepStats = {
   skipped: number
   failed: number
   skipReasons: Record<string, number>
+  // Emails only; null for pushes.
+  opened: number | null
+  openRate: number | null
   clicked: number
   clickRate: number | null
 }
@@ -863,6 +1026,9 @@ export type RecoveryVariantStats = {
   step: RecoveryStep
   variant: RecoveryVariant
   sent: number
+  // Emails only; null for pushes.
+  opened: number | null
+  openRate: number | null
   clicked: number
   clickRate: number | null
   // Sequences that got this version of this step and then booked.
@@ -888,6 +1054,10 @@ export type RecoveryStats = {
   variants: RecoveryVariantStats[]
 }
 
+function isEmailStep(step: RecoveryStep): boolean {
+  return RECOVERY_STEPS.find((s) => s.step === step)!.channel === 'email'
+}
+
 export function summarizeRecovery(sequences: RecoverySequenceStat[], messages: RecoveryMessageStat[]): RecoveryStats {
   const ids = new Set(sequences.map((s) => s.id))
   const ours = messages.filter((m) => ids.has(m.sequence_id))
@@ -905,12 +1075,15 @@ export function summarizeRecovery(sequences: RecoverySequenceStat[], messages: R
       skipReasons[reason] = (skipReasons[reason] ?? 0) + 1
     }
     const clicked = stepSent.filter((m) => m.first_clicked_at).length
+    const opened = isEmailStep(step) ? stepSent.filter(wasOpened).length : null
     return {
       step,
       sent: stepSent.length,
       skipped: forStep.filter((m) => m.status === 'skipped').length,
       failed: forStep.filter((m) => m.status === 'failed').length,
       skipReasons,
+      opened,
+      openRate: opened == null || stepSent.length === 0 ? null : opened / stepSent.length,
       clicked,
       clickRate: stepSent.length === 0 ? null : clicked / stepSent.length,
     }
@@ -922,10 +1095,13 @@ export function summarizeRecovery(sequences: RecoverySequenceStat[], messages: R
       const got = sent.filter((m) => m.step === step && m.variant === variant)
       const clicked = got.filter((m) => m.first_clicked_at).length
       const booked = got.filter((m) => recoveredIds.has(m.sequence_id)).length
+      const opened = isEmailStep(step) ? got.filter(wasOpened).length : null
       return {
         step,
         variant,
         sent: got.length,
+        opened,
+        openRate: opened == null || got.length === 0 ? null : opened / got.length,
         clicked,
         clickRate: got.length === 0 ? null : clicked / got.length,
         recovered: booked,

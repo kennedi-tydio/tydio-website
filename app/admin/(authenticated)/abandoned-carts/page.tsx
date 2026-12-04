@@ -17,13 +17,19 @@ import { quoteDetailRows, readQuoteDetails } from '@/lib/quoteDetails'
 import ReviewTabs from '../ReviewTabs'
 import { isTestAccount } from '@/lib/testAccounts'
 import {
+  RECOVERY_STEPS,
   SKIP_REASON_LABELS,
   STEP_LABELS,
+  recoveryPreview,
   summarizeRecovery,
+  syncRecoveryEmailOpens,
+  type RecoveryKind,
   type RecoveryMessageStat,
   type RecoverySequenceStat,
   type RecoveryStats,
+  type RecoveryStep,
 } from '@/lib/bookingRecovery'
+import RecoveryVersions, { type VersionDetail } from './RecoveryVersions'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -101,7 +107,63 @@ function StatsRow({ label, stats }: { label: string; stats: QuoteStats }) {
   )
 }
 
-function RecoverySection({ stats, error }: { stats: RecoveryStats; error: string | null }) {
+const KIND_LABELS: Record<RecoveryKind, string> = { full_service: 'Standard / Deep Cleaning', tidy_tasks: 'Tidy Tasks' }
+
+type RecoveryMessageDetail = RecoveryMessageStat & {
+  customer_user_id: string
+  sent_at: string | null
+  last_cta: string | null
+}
+
+// Each step's versions, with what they look like and who got them.
+function versionDetails(
+  stats: RecoveryStats,
+  messages: RecoveryMessageDetail[],
+  recoveredIds: Set<string>,
+  profileById: Map<string, { first_name: string | null; last_name: string | null; email: string | null }>
+): VersionDetail[] {
+  return stats.variants.map((v) => {
+    const channel = RECOVERY_STEPS.find((s) => s.step === v.step)!.channel
+    // The first push is the same for both booking types; the others differ.
+    const kinds: RecoveryKind[] = v.step === 'push_30m' ? ['full_service'] : ['full_service', 'tidy_tasks']
+    const recipients = messages
+      .filter((m) => m.step === v.step && m.variant === v.variant && m.status === 'sent')
+      .sort((a, b) => {
+        const rank = (m: RecoveryMessageDetail) => (m.first_clicked_at ? 0 : m.first_opened_at ? 1 : 2)
+        return rank(a) - rank(b) || (b.sent_at ?? '').localeCompare(a.sent_at ?? '')
+      })
+      .map((m) => {
+        const p = profileById.get(m.customer_user_id)
+        return {
+          id: `${m.sequence_id}-${m.step}`,
+          name: fullName(p ?? undefined),
+          email: p?.email ?? null,
+          kindLabel: KIND_LABELS[m.kind],
+          sentAt: m.sent_at ? formatDateTime(m.sent_at) : '—',
+          openedAt: m.first_opened_at ? formatDateTime(m.first_opened_at) : null,
+          clickedAt: m.first_clicked_at ? formatDateTime(m.first_clicked_at) : null,
+          cta: m.last_cta,
+          booked: recoveredIds.has(m.sequence_id),
+        }
+      })
+    return {
+      key: `${v.step}-${v.variant}`,
+      stepLabel: STEP_LABELS[v.step as RecoveryStep],
+      variant: v.variant,
+      channel,
+      sent: v.sent,
+      opened: v.opened,
+      openRate: percent(v.openRate),
+      clickRate: percent(v.clickRate),
+      recovered: v.recovered,
+      recoveryRate: percent(v.recoveryRate),
+      previews: kinds.map((kind) => ({ label: kinds.length > 1 ? KIND_LABELS[kind] : null, preview: recoveryPreview(v.step, kind, v.variant) })),
+      recipients,
+    }
+  })
+}
+
+function RecoverySection({ stats, versions, error }: { stats: RecoveryStats; versions: VersionDetail[]; error: string | null }) {
   return (
     <section className="mb-8" aria-labelledby="recovery-heading">
       <h2 id="recovery-heading" className="text-lg font-bold text-slate-900 mb-1">
@@ -141,6 +203,7 @@ function RecoverySection({ stats, error }: { stats: RecoveryStats; error: string
                 <tr className="border-b border-slate-100 bg-slate-50 text-left">
                   <th className={TH}>Step</th>
                   <th className={TH}>Delivered</th>
+                  <th className={TH}>Opened</th>
                   <th className={TH}>Clicked</th>
                   <th className={TH}>Click rate</th>
                   <th className={TH}>Not sent</th>
@@ -154,6 +217,15 @@ function RecoverySection({ stats, error }: { stats: RecoveryStats; error: string
                     <tr key={s.step}>
                       <td className="px-4 py-2.5 text-slate-700 font-medium whitespace-nowrap">{STEP_LABELS[s.step]}</td>
                       <td className="px-4 py-2.5 text-slate-600 tabular-nums">{s.sent}</td>
+                      <td className="px-4 py-2.5 text-slate-600 tabular-nums">
+                        {s.opened == null ? (
+                          <span className="text-slate-300">—</span>
+                        ) : (
+                          <>
+                            {s.opened} <span className="text-slate-400">({percent(s.openRate)})</span>
+                          </>
+                        )}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-600 tabular-nums">{s.clicked}</td>
                       <td className="px-4 py-2.5 text-slate-700 font-medium tabular-nums">{percent(s.clickRate)}</td>
                       <td className="px-4 py-2.5 text-xs text-slate-500">{reasons.length > 0 ? reasons.join(', ') : '—'}</td>
@@ -171,32 +243,9 @@ function RecoverySection({ stats, error }: { stats: RecoveryStats; error: string
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden self-start">
           <h3 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Message versions</h3>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50 text-left">
-                  <th className={TH}>Step</th>
-                  <th className={TH}>Version</th>
-                  <th className={TH}>Delivered</th>
-                  <th className={TH}>Click rate</th>
-                  <th className={TH}>Booked after</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {stats.variants.map((v) => (
-                  <tr key={`${v.step}-${v.variant}`}>
-                    <td className="px-4 py-2.5 text-slate-700 font-medium whitespace-nowrap">{STEP_LABELS[v.step]}</td>
-                    <td className="px-4 py-2.5 text-slate-600 tabular-nums">{v.variant}</td>
-                    <td className="px-4 py-2.5 text-slate-600 tabular-nums">{v.sent}</td>
-                    <td className="px-4 py-2.5 text-slate-700 tabular-nums">{percent(v.clickRate)}</td>
-                    <td className="px-4 py-2.5 text-slate-700 tabular-nums">
-                      {v.recovered} <span className="text-slate-400">({percent(v.recoveryRate)})</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <RecoveryVersions versions={versions} />
           </div>
-          <p className="px-4 py-3 text-xs text-slate-400">The copy for each version is in lib/bookingRecovery.ts. Version 1 is the original.</p>
+          <p className="px-4 py-3 text-xs text-slate-400">Click a version to see it and who opened, clicked and booked. Version 1 is the original. Opens are for emails only.</p>
         </div>
       </div>
     </section>
@@ -247,20 +296,37 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
     .order('created_at', { ascending: false })
     .limit(2000)
   if (period !== 'all') recoveryQuery = recoveryQuery.gte('created_at', daysAgoIso(Number(period)))
+  // Pull the latest email opens from Brevo first, without holding the page up for long.
+  await Promise.race([
+    syncRecoveryEmailOpens(admin).catch((err) => console.error('[Tydio] Syncing recovery email opens failed:', err)),
+    new Promise((resolve) => setTimeout(resolve, 5000)),
+  ])
   const { data: recoveryRows, error: recoveryError } = await recoveryQuery
   // The founder's own test accounts stay out of these numbers too.
   const sequences = ((recoveryRows ?? []) as (RecoverySequenceStat & { customer_user_id: string })[]).filter((s) => !isTestAccount(s.customer_user_id))
   const sequenceIds = sequences.map((s) => s.id)
-  const recoveryMessages: RecoveryMessageStat[] = []
+  const recoveryMessages: RecoveryMessageDetail[] = []
   // In chunks, so a long period doesn't make the request URL too long.
   for (let i = 0; i < sequenceIds.length; i += 200) {
     const { data: chunk } = await admin
       .from('booking_recovery_messages')
-      .select('sequence_id, step, kind, status, variant, skip_reason, devices, first_clicked_at')
+      .select('sequence_id, customer_user_id, step, kind, status, variant, skip_reason, devices, sent_at, first_clicked_at, first_opened_at, last_cta')
       .in('sequence_id', sequenceIds.slice(i, i + 200))
-    recoveryMessages.push(...((chunk ?? []) as RecoveryMessageStat[]))
+    recoveryMessages.push(...((chunk ?? []) as RecoveryMessageDetail[]))
   }
   const recoveryStats = summarizeRecovery(sequences, recoveryMessages)
+  const recipientIds = [...new Set(recoveryMessages.filter((m) => m.status === 'sent').map((m) => m.customer_user_id))]
+  const recipientProfiles = new Map<string, { first_name: string | null; last_name: string | null; email: string | null }>()
+  for (let i = 0; i < recipientIds.length; i += 200) {
+    const { data: chunk } = await admin.from('profiles').select('id, first_name, last_name, email').in('id', recipientIds.slice(i, i + 200))
+    for (const p of chunk ?? []) recipientProfiles.set(p.id, p)
+  }
+  const recoveryVersions = versionDetails(
+    recoveryStats,
+    recoveryMessages,
+    new Set(sequences.filter((s) => s.status === 'recovered').map((s) => s.id)),
+    recipientProfiles
+  )
 
   const gap =
     stats.avgAbandonedPrice != null && stats.avgBookedPrice != null ? Math.round((stats.avgAbandonedPrice - stats.avgBookedPrice) * 100) / 100 : null
@@ -355,7 +421,7 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
         </div>
       </div>
 
-      <RecoverySection stats={recoveryStats} error={recoveryError?.message ?? null} />
+      <RecoverySection stats={recoveryStats} versions={recoveryVersions} error={recoveryError?.message ?? null} />
 
       <ReviewTabs
         basePath="/admin/abandoned-carts"

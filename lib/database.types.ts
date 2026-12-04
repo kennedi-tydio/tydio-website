@@ -1171,6 +1171,8 @@ export interface Database {
           first_clicked_at: string | null
           click_count: number
           last_cta: string | null
+          brevo_message_id: string | null
+          first_opened_at: string | null
           created_at: string
           sent_at: string | null
           updated_at: string
@@ -1190,6 +1192,8 @@ export interface Database {
           first_clicked_at?: string | null
           click_count?: number
           last_cta?: string | null
+          brevo_message_id?: string | null
+          first_opened_at?: string | null
           created_at?: string
           sent_at?: string | null
           updated_at?: string

@@ -7,6 +7,8 @@ type EmailOptions = {
   bcc?: { email: string; name?: string }[]
   // Base64 file contents; Brevo takes them as-is.
   attachment?: { name: string; content: string }[]
+  // Brevo tags, for filtering its logs and statistics.
+  tags?: string[]
 }
 
 export const TYDIO_ADMIN_EMAIL = 'kennedicoats@tydioapp.com'
@@ -15,7 +17,8 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
-export async function sendEmail(opts: EmailOptions): Promise<void> {
+// Returns Brevo's message id (e.g. "<…@smtp-relay.mailin.fr>"), or null if it didn't give one.
+export async function sendEmail(opts: EmailOptions): Promise<string | null> {
   const apiKey = process.env.BREVO_API_KEY
   if (!apiKey) throw new Error('BREVO_API_KEY is not set')
 
@@ -35,6 +38,8 @@ export async function sendEmail(opts: EmailOptions): Promise<void> {
     const err = await res.json().catch(() => ({}))
     throw new Error(`Email send failed: ${JSON.stringify(err)}`)
   }
+  const data = (await res.json().catch(() => null)) as { messageId?: unknown } | null
+  return typeof data?.messageId === 'string' ? data.messageId : null
 }
 
 // ── Shared HTML shell ─────────────────────────────────────────────────────────

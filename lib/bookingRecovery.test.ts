@@ -19,6 +19,9 @@ import {
   recoveryPush,
   recoveryTimeZone,
   summarizeRecovery,
+  matchRecoveryOpens,
+  recoveryEmailSubject,
+  recoveryPreview,
   canBeReminded,
   firstSendableTime,
   type StepRecord,
@@ -249,6 +252,57 @@ describe('summarizeRecovery', () => {
     expect(email).toMatchObject({ sent: 2, clicked: 1, clickRate: 0.5 })
     expect(stats.variants.find((v) => v.step === 'push_30m' && v.variant === 2)).toMatchObject({ sent: 1, clicked: 1, recovered: 1 })
     expect(stats.variants.find((v) => v.step === 'push_30m' && v.variant === 1)).toMatchObject({ sent: 1, recovered: 1 })
+  })
+
+  it('counts email opens, with a click counting as an open, and none for pushes', () => {
+    const sequences = [{ id: 's1', kind: 'full_service' as const, status: 'completed' as const, recovered_revenue: null, recovered_kind: null, recovered_after_click: null, cancel_reason: null }]
+    const base = { sequence_id: 's1', kind: 'full_service' as const, status: 'sent' as const, skip_reason: null, devices: null, first_clicked_at: null }
+    const stats = summarizeRecovery(sequences, [
+      { ...base, step: 'email_2h', variant: 1, first_opened_at: '2026-12-02T10:00:00Z' },
+      { ...base, sequence_id: 's1', step: 'push_30m', variant: 1 },
+    ])
+    expect(stats.steps.find((s) => s.step === 'email_2h')).toMatchObject({ opened: 1, openRate: 1 })
+    expect(stats.steps.find((s) => s.step === 'push_30m')).toMatchObject({ opened: null, openRate: null })
+    const clickedOnly = summarizeRecovery(sequences, [{ ...base, step: 'email_2h', variant: 2, first_clicked_at: 'x', first_opened_at: null }])
+    expect(clickedOnly.variants.find((v) => v.step === 'email_2h' && v.variant === 2)).toMatchObject({ opened: 1, openRate: 1 })
+  })
+})
+
+describe('matchRecoveryOpens', () => {
+  const sent = '2026-12-01T20:00:00.000Z'
+  it('matches by Brevo message id and keeps the first open', () => {
+    const opens = matchRecoveryOpens(
+      [{ id: 'm1', kind: 'tidy_tasks', variant: 2, sent_at: sent, brevo_message_id: '<a@b>', email: 'x@y.com' }],
+      [
+        { email: 'x@y.com', date: '2026-12-02T09:00:00.000Z', messageId: '<a@b>' },
+        { email: 'x@y.com', date: '2026-12-01T21:00:00.000Z', messageId: '<a@b>' },
+        { email: 'x@y.com', date: '2026-12-01T20:30:00.000Z', messageId: '<other@b>', subject: recoveryEmailSubject('tidy_tasks', 2) },
+      ]
+    )
+    expect(opens.get('m1')).toBe('2026-12-01T21:00:00.000Z')
+  })
+
+  it('without a message id, matches address and subject after the send', () => {
+    const subject = recoveryEmailSubject('full_service', 3)
+    const email = { id: 'm1', kind: 'full_service' as const, variant: 3 as const, sent_at: sent, brevo_message_id: null, email: 'X@Y.com' }
+    expect(matchRecoveryOpens([email], [{ email: 'x@y.com', date: '2026-12-01T22:00:00.000Z', subject }]).get('m1')).toBe('2026-12-01T22:00:00.000Z')
+    // Wrong subject, earlier than the send, or another address: no match.
+    expect(matchRecoveryOpens([email], [{ email: 'x@y.com', date: '2026-12-01T22:00:00.000Z', subject: recoveryEmailSubject('full_service', 1) }]).size).toBe(0)
+    expect(matchRecoveryOpens([email], [{ email: 'x@y.com', date: '2026-11-30T22:00:00.000Z', subject }]).size).toBe(0)
+    expect(matchRecoveryOpens([email], [{ email: 'z@y.com', date: '2026-12-01T22:00:00.000Z', subject }]).size).toBe(0)
+  })
+})
+
+describe('recoveryPreview', () => {
+  it('shows pushes as sent and emails with an example customer', () => {
+    expect(recoveryPreview('push_24h', 'tidy_tasks', 2)).toEqual({ channel: 'push', ...recoveryPush('push_24h', 'tidy_tasks', 2) })
+    const email = recoveryPreview('email_2h', 'tidy_tasks', 1)
+    expect(email.channel).toBe('email')
+    if (email.channel === 'email') {
+      expect(email.subject).toBe('Your Tidy Tasks are still waiting ✨')
+      expect(email.html).toContain('Hey Jordan')
+      expect(email.html).toContain('Scrub the shower')
+    }
   })
 })
 
