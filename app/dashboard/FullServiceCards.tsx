@@ -76,7 +76,7 @@ export default function FullServiceCards({
       const price = prices[type]
       posthog.capture('full_service_card_viewed', {
         service: type,
-        price_shown: price ? cardPriceLabel(type, price) : null,
+        price_shown: price ? cardPriceLabel(price) : null,
       })
     }
   }, [showingCards, prices])
@@ -84,7 +84,7 @@ export default function FullServiceCards({
   function start(type: FullServiceType) {
     setError(null)
     const price = prices[type]
-    posthog.capture('full_service_card_tapped', { service: type, price_shown: price ? cardPriceLabel(type, price) : null })
+    posthog.capture('full_service_card_tapped', { service: type, price_shown: price ? cardPriceLabel(price) : null })
     startTransition(async () => {
       try {
         const result = await startFullServiceAction(type)
@@ -149,7 +149,7 @@ export default function FullServiceCards({
             <span className="block text-sm font-bold text-slate-900 leading-snug">Book a {FULL_SERVICE_LABEL[type]}</span>
             <span className="block text-xs text-slate-500 mt-1 leading-snug">{BLURB[type]}</span>
             {prices[type] && (() => {
-              const { caption, amount } = cardPriceParts(type, prices[type]!)
+              const { caption, amount } = cardPriceParts(prices[type]!)
               return (
                 <span className="block mt-auto pt-2">
                   <span className="block text-[11px] font-medium text-slate-500 leading-tight">{caption}</span>
@@ -162,7 +162,7 @@ export default function FullServiceCards({
       </div>
       {(prices.standard || prices.deep) && (
         <p className="text-xs text-slate-500 mt-2 leading-snug">
-          Includes booking fees. Final price depends on your home and Tidy Pro.
+          Includes booking fees. Final price depends on home size, mess level, and Tidy Pro.
         </p>
       )}
       {error && (
