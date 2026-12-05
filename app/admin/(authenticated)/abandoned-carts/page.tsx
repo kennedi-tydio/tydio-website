@@ -30,6 +30,8 @@ import {
   type RecoveryStep,
 } from '@/lib/bookingRecovery'
 import RecoveryVersions, { type VersionDetail } from './RecoveryVersions'
+import MarkReviewedButton from './MarkReviewedButton'
+import { RECOVERY_MESSAGES_REVIEW, REVIEW_EVERY_DAYS, loadReviewReminder, type ReviewReminder } from '@/lib/adminReviewReminders'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -163,7 +165,21 @@ function versionDetails(
   })
 }
 
-function RecoverySection({ stats, versions, error }: { stats: RecoveryStats; versions: VersionDetail[]; error: string | null }) {
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+}
+
+function RecoverySection({
+  stats,
+  versions,
+  error,
+  review,
+}: {
+  stats: RecoveryStats
+  versions: VersionDetail[]
+  error: string | null
+  review: ReviewReminder | null
+}) {
   return (
     <section className="mb-8" aria-labelledby="recovery-heading">
       <h2 id="recovery-heading" className="text-lg font-bold text-slate-900 mb-1">
@@ -240,8 +256,31 @@ function RecoverySection({ stats, versions, error }: { stats: RecoveryStats; ver
             hours), so the older one was dropped.
           </p>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden self-start">
-          <h3 className="px-4 pt-4 pb-2 text-sm font-semibold text-slate-900">Message versions</h3>
+        <div
+          className={`bg-white rounded-2xl border shadow-sm overflow-hidden self-start ${
+            review?.due ? 'border-red-500 ring-2 ring-red-500' : 'border-slate-100'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3 px-4 pt-4 pb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Message versions</h3>
+              {review && !review.due && (
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Last reviewed {formatDate(review.reviewedAt)} · next review {formatDate(review.dueAt)}
+                </p>
+              )}
+            </div>
+            {review && <MarkReviewedButton due={review.due} />}
+          </div>
+          {review?.due && (
+            <div role="alert" className="mx-4 mb-3 rounded-xl border border-red-100 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+              <p className="font-semibold">Time to review and adjust these messages</p>
+              <p className="text-xs mt-0.5">
+                It&apos;s been {REVIEW_EVERY_DAYS + review.daysOverdue} days since the last review. Check which versions get opens, clicks and
+                bookings, rewrite or replace the weakest ones, then click Mark reviewed.
+              </p>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <RecoveryVersions versions={versions} />
           </div>
@@ -421,7 +460,12 @@ export default async function AdminAbandonedCartsPage({ searchParams }: { search
         </div>
       </div>
 
-      <RecoverySection stats={recoveryStats} versions={recoveryVersions} error={recoveryError?.message ?? null} />
+      <RecoverySection
+        stats={recoveryStats}
+        versions={recoveryVersions}
+        error={recoveryError?.message ?? null}
+        review={await loadReviewReminder(admin, RECOVERY_MESSAGES_REVIEW)}
+      />
 
       <ReviewTabs
         basePath="/admin/abandoned-carts"

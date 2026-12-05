@@ -1691,6 +1691,18 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['admin_tidy_pro_notes']['Insert']>
         Relationships: []
       }
+      admin_review_reminders: {
+        Row: {
+          key: string
+          reviewed_at: string
+        }
+        Insert: {
+          key: string
+          reviewed_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['admin_review_reminders']['Insert']>
+        Relationships: []
+      }
       rate_limit_events: {
         Row: {
           id: string
