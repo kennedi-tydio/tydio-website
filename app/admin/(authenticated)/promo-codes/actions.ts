@@ -29,7 +29,21 @@ export async function createPromoCodeAction(_prev: PromoFormState, formData: For
 
 export async function setPromoCodeActiveAction(id: string, active: boolean): Promise<{ error?: string }> {
   if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
-  const { error } = await createAdminClient().from('promo_codes').update({ active }).eq('id', id)
+  const { error } = await createAdminClient().from('promo_codes').update({ active }).eq('id', id).is('deleted_at', null)
+  if (error) return { error: error.message }
+  revalidatePath('/admin/promo-codes')
+  return {}
+}
+
+// Customers can no longer apply it and its name is free for a new code. The row stays,
+// so bookings that used it keep their discount history.
+export async function deletePromoCodeAction(id: string): Promise<{ error?: string }> {
+  if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
+  const { error } = await createAdminClient()
+    .from('promo_codes')
+    .update({ deleted_at: new Date().toISOString(), active: false })
+    .eq('id', id)
+    .is('deleted_at', null)
   if (error) return { error: error.message }
   revalidatePath('/admin/promo-codes')
   return {}
@@ -46,7 +60,7 @@ export async function sendPromoCodeAction(_prev: PromoFormState, formData: FormD
   if (message.length > PROMO_MESSAGE_MAX) return { error: `Keep the message under ${PROMO_MESSAGE_MAX} characters.` }
 
   const admin = createAdminClient()
-  const { data: promoRow } = await admin.from('promo_codes').select(PROMO_CODE_COLUMNS).eq('id', promoId).maybeSingle()
+  const { data: promoRow } = await admin.from('promo_codes').select(PROMO_CODE_COLUMNS).eq('id', promoId).is('deleted_at', null).maybeSingle()
   const promo = promoRow as PromoCode | null
   if (!promo) return { error: 'That promo code no longer exists.' }
   if (!promo.active) return { error: `${promo.code} is turned off. Turn it on before sending it.` }

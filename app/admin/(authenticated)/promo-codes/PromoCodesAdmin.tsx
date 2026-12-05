@@ -12,7 +12,7 @@ import {
   type PromoDiscountType,
 } from '@/lib/promoCodes'
 import type { AdminPromoCode, PromoRecipientCandidate } from '@/lib/promoCodesData'
-import { createPromoCodeAction, sendPromoCodeAction, setPromoCodeActiveAction, type PromoFormState } from './actions'
+import { createPromoCodeAction, deletePromoCodeAction, sendPromoCodeAction, setPromoCodeActiveAction, type PromoFormState } from './actions'
 
 const inputClass =
   'w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-brand transition-colors'
@@ -384,6 +384,16 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
     })
   }
 
+  function remove(p: AdminPromoCode) {
+    const used = p.uses > 0 ? ` It was used on ${p.uses} ${p.uses === 1 ? 'booking' : 'bookings'}; those keep their discount.` : ''
+    if (!window.confirm(`Delete ${p.code}? Customers won't be able to use it anymore, and you can create a new code with the same name.${used}`)) return
+    setError(null)
+    startTransition(async () => {
+      const result = await deletePromoCodeAction(p.id)
+      if (result.error) setError(result.error)
+    })
+  }
+
   return (
     <div className={cardClass}>
       <div className="flex items-baseline justify-between mb-3">
@@ -405,7 +415,8 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
                 <th className="py-2 pr-4 font-medium">Emailed</th>
                 <th className="py-2 pr-4 font-medium">Discounts given</th>
                 <th className="py-2 pr-4 font-medium">Last day</th>
-                <th className="py-2 font-medium">Status</th>
+                <th className="py-2 pr-4 font-medium">Status</th>
+                <th className="py-2 font-medium"><span className="sr-only">Delete</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -460,7 +471,7 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
                     </td>
                     <td className="py-2.5 pr-4 text-slate-700">{money(p.discountGiven)}</td>
                     <td className="py-2.5 pr-4 text-slate-500">{p.expires_at ? shortDate(p.expires_at) : '—'}</td>
-                    <td className="py-2.5">
+                    <td className="py-2.5 pr-4">
                       {expired ? (
                         <span className="text-xs font-semibold text-slate-400">Expired</span>
                       ) : (
@@ -477,10 +488,21 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
                         </button>
                       )}
                     </td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => remove(p)}
+                        className="text-xs font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
+                        title="Delete: customers can no longer use it, and the name is free for a new code"
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                   {isOpen && (
                     <tr>
-                      <td colSpan={9} className="pb-3">
+                      <td colSpan={10} className="pb-3">
                         <div className="rounded-lg border border-slate-100 bg-slate-50 overflow-hidden">
                           <table className="w-full text-xs">
                             <thead>
@@ -518,7 +540,7 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
                   )}
                   {emailedOpen && (
                     <tr>
-                      <td colSpan={9} className="pb-3">
+                      <td colSpan={10} className="pb-3">
                         <div className="rounded-lg border border-slate-100 bg-slate-50 overflow-hidden">
                           <table className="w-full text-xs">
                             <thead>

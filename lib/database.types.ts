@@ -1299,6 +1299,7 @@ export interface Database {
           max_uses_per_customer: number | null
           recipients_only: boolean
           created_at: string
+          deleted_at: string | null
         }
         Insert: {
           id?: string
@@ -1311,6 +1312,7 @@ export interface Database {
           max_uses_per_customer?: number | null
           recipients_only?: boolean
           created_at?: string
+          deleted_at?: string | null
         }
         Update: Partial<Database['public']['Tables']['promo_codes']['Insert']>
         Relationships: []

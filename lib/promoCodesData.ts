@@ -67,7 +67,13 @@ export async function findPromoForCustomer(
   if (!code) return { error: 'Enter a promo code.' }
 
   // Codes are stored uppercase, so this is an exact match. ilike would treat _ and % as wildcards.
-  const { data, error } = await admin.from('promo_codes').select(PROMO_CODE_COLUMNS).eq('code', code).maybeSingle()
+  // A deleted code never works, and its name may belong to a newer code.
+  const { data, error } = await admin
+    .from('promo_codes')
+    .select(PROMO_CODE_COLUMNS)
+    .eq('code', code)
+    .is('deleted_at', null)
+    .maybeSingle()
   if (error) return { error: 'Could not check that promo code. Please try again.' }
   const promo = (data as PromoCode | null) ?? null
   if (!promo) return { error: INVALID_PROMO_MESSAGE }
@@ -97,6 +103,7 @@ export async function listPromoCodesForAdmin(admin: Admin): Promise<AdminPromoCo
   const { data, error } = await admin
     .from('promo_codes')
     .select(`${PROMO_CODE_COLUMNS}, created_at`)
+    .is('deleted_at', null)
     .order('created_at', { ascending: false })
   if (error) throw error
   const promos = (data ?? []) as (PromoCode & { created_at: string })[]
