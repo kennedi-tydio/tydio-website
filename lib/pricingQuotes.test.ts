@@ -14,6 +14,7 @@ import { sendEmail } from '@/lib/email'
 import {
   abandonedQuoteEmailHtml,
   checkAbandonedQuotes,
+  checkRepeatViewers,
   markQuoteBooked,
   quotedPrice,
   recordPricingView,
@@ -27,7 +28,7 @@ import { buildQuoteDetails } from './quoteDetails'
 const email = vi.mocked(sendEmail)
 
 // Records every write; reads return what each table was given.
-function fakeAdmin(opts: { existing?: any; insertError?: any; quotes?: any[]; claimed?: boolean; customer?: any; pro?: any; draft?: any }) {
+function fakeAdmin(opts: { existing?: any; insertError?: any; quotes?: any[]; claimed?: boolean; customer?: any; pro?: any; draft?: any; bookings?: any[] }) {
   const writes: { table: string; op: string; values: any; filters: [string, string, any][] }[] = []
   const admin = {
     from: (table: string) => {
@@ -42,6 +43,7 @@ function fakeAdmin(opts: { existing?: any; insertError?: any; quotes?: any[]; cl
         if (op === 'insert') return { data: null, error: opts.insertError ?? null }
         if (op === 'update') return { data: opts.claimed === false ? [] : [{ id: 'q1' }], error: null }
         if (table === 'pricing_quotes') return { data: opts.quotes ?? null, error: null }
+        if (table === 'bookings') return { data: opts.bookings ?? [], error: null }
         return { data: null, error: null }
       }
       const chain: any = {
@@ -51,6 +53,8 @@ function fakeAdmin(opts: { existing?: any; insertError?: any; quotes?: any[]; cl
         eq: (col: string, v: any) => (filters.push(['eq', col, v]), chain),
         is: (col: string, v: any) => (filters.push(['is', col, v]), chain),
         lt: () => chain,
+        gte: (col: string, v: any) => (filters.push(['gte', col, v]), chain),
+        not: (col: string, o: string, v: any) => (filters.push(['not', col, v]), chain),
         order: () => chain,
         limit: () => chain,
         maybeSingle: async () => {
@@ -222,6 +226,77 @@ describe('checkAbandonedQuotes', () => {
     const { admin } = fakeAdmin({ quotes: [quote()], claimed: false })
     const result = await checkAbandonedQuotes(admin, now)
     expect(result.emailed).toBe(0)
+    expect(email).not.toHaveBeenCalled()
+  })
+})
+
+describe('checkRepeatViewers', () => {
+  const ana = { first_name: 'Ana', last_name: 'Lee', email: 'ana@example.com' }
+
+  it('emails the admin the customer, their view count and a 15% discount suggestion', async () => {
+    const { admin, writes } = fakeAdmin({ quotes: [quote({ abandoned_at: 'x', view_count: 4 })], customer: ana })
+    const result = await checkRepeatViewers(admin, now)
+    expect(result).toEqual({ alerted: 1 })
+    expect(writes[0].values).toMatchObject({ repeat_viewer_notified_at: now.toISOString() })
+    expect(writes[0].filters).toContainEqual(['is', 'repeat_viewer_notified_at', null])
+    const sent = email.mock.calls[0][0]
+    expect(sent.to).toEqual([{ email: 'admin@example.com' }])
+    expect(sent.subject).toBe('Ana Lee has viewed their cart 4 times: consider a 15% discount')
+    expect(sent.htmlContent).toContain('ana@example.com')
+    expect(sent.htmlContent).toContain('<strong>4 times</strong>')
+    expect(sent.htmlContent).toContain('15% discount')
+  })
+
+  it('includes the full booking details and where they left off', async () => {
+    const details = buildQuoteDetails({
+      tasks: [{ id: 't1', name: 'Vacuum floors', notes: '', room: 'Living room', dirtLevel: 'heavy', unusual: [], completed: true }],
+      fullService: { version: 1, type: 'deep', scope: 'entire_home', rooms: {}, addOns: { inside_oven: 2 }, priorities: ['floors'], step: 'notes' },
+      squareFootage: '2000_2999',
+      date: '2026-11-20',
+      time: '09:00',
+    })
+    const { admin } = fakeAdmin({ quotes: [quote({ abandoned_at: 'x', view_count: 5, stage: 'cleaners', details })], customer: ana })
+    await checkRepeatViewers(admin, now)
+    const html = email.mock.calls[0][0].htmlContent
+    expect(html).toContain('2,000-2,999 sqft')
+    expect(html).toContain('Deep Cleaning · Entire home')
+    expect(html).toContain('Vacuum floors')
+    expect(html).toContain('Choosing a Tidy Pro')
+  })
+
+  it('shows Booking review when they left at the booking page', async () => {
+    const { admin } = fakeAdmin({ quotes: [quote({ abandoned_at: 'x', view_count: 5 })], customer: ana, pro: { first_name: 'Sam', last_name: 'Pro' } })
+    await checkRepeatViewers(admin, now)
+    const html = email.mock.calls[0][0].htmlContent
+    expect(html).toContain('Booking review')
+    expect(html).toContain('Sam Pro')
+    expect(html).toContain('$134.00')
+  })
+
+  it('only looks at abandoned, unbooked, recent carts viewed more than 3 times', async () => {
+    const { admin } = fakeAdmin({ quotes: [] })
+    const filters: any[] = []
+    const from = admin.from
+    admin.from = (table: string) => {
+      const chain = from(table)
+      const gte = chain.gte
+      chain.gte = (col: string, v: any) => (filters.push([col, v]), gte(col, v))
+      return chain
+    }
+    await checkRepeatViewers(admin, now)
+    expect(filters).toContainEqual(['view_count', 4])
+    expect(filters).toContainEqual(['last_viewed_at', '2026-11-10T15:00:00.000Z'])
+  })
+
+  it('does not email when another run already claimed the cart', async () => {
+    const { admin } = fakeAdmin({ quotes: [quote({ abandoned_at: 'x', view_count: 6 })], claimed: false, customer: ana })
+    expect(await checkRepeatViewers(admin, now)).toEqual({ alerted: 0 })
+    expect(email).not.toHaveBeenCalled()
+  })
+
+  it('skips a customer who has booked since', async () => {
+    const { admin } = fakeAdmin({ quotes: [quote({ abandoned_at: 'x', view_count: 6 })], customer: ana, bookings: [{ id: 'b1' }] })
+    expect(await checkRepeatViewers(admin, now)).toEqual({ alerted: 0 })
     expect(email).not.toHaveBeenCalled()
   })
 })

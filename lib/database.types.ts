@@ -1226,6 +1226,7 @@ export interface Database {
           abandoned_at: string | null
           details: Json | null
           admin_notified_at: string | null
+          repeat_viewer_notified_at: string | null
           created_at: string
           updated_at: string
         }
@@ -1253,6 +1254,7 @@ export interface Database {
           abandoned_at?: string | null
           details?: Json | null
           admin_notified_at?: string | null
+          repeat_viewer_notified_at?: string | null
           created_at?: string
           updated_at?: string
         }
@@ -1297,9 +1299,9 @@ export interface Database {
           expires_at: string | null
           max_redemptions: number | null
           max_uses_per_customer: number | null
+          deleted_at: string | null
           recipients_only: boolean
           created_at: string
-          deleted_at: string | null
         }
         Insert: {
           id?: string
@@ -1310,9 +1312,9 @@ export interface Database {
           expires_at?: string | null
           max_redemptions?: number | null
           max_uses_per_customer?: number | null
+          deleted_at?: string | null
           recipients_only?: boolean
           created_at?: string
-          deleted_at?: string | null
         }
         Update: Partial<Database['public']['Tables']['promo_codes']['Insert']>
         Relationships: []

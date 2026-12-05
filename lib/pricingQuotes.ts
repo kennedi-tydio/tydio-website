@@ -172,8 +172,10 @@ function formatEastern(iso: string): string {
 
 type Customer = { first_name: string | null; last_name: string | null; email: string | null; phone: string | null; city: string | null; state: string | null }
 
-export function abandonedQuoteEmailHtml(quote: QuoteRow, customer: Customer | null, tidyProName: string | null): string {
-  const p = 'margin:0 0 12px;color:#475569;font-size:15px;line-height:1.6;'
+// The cart in full, as a table: who, where they left off (the Tidy Pro list or the
+// booking review page), the prices, home size, cleaning and tasks, and their views.
+// Shared by the abandoned cart and repeat viewer emails.
+export function quoteDetailsTableHtml(quote: QuoteRow, customer: Customer | null, tidyProName: string | null): string {
   const th = 'padding:6px 12px 6px 0;color:#94a3b8;font-size:13px;font-weight:600;vertical-align:top;white-space:nowrap;text-align:left;'
   const td = 'padding:6px 0;color:#1a2332;font-size:14px;vertical-align:top;'
   const name = `${customer?.first_name ?? ''} ${customer?.last_name ?? ''}`.trim() || 'A customer'
@@ -215,25 +217,36 @@ export function abandonedQuoteEmailHtml(quote: QuoteRow, customer: Customer | nu
     ['Last saw prices', escapeHtml(formatEastern(quote.last_viewed_at))]
   )
 
+  return `<table cellpadding="0" cellspacing="0" style="margin:0 0 20px;border-collapse:collapse;">
+      ${rows.map(([label, value]) => `<tr><th style="${th}">${label}</th><td style="${td}">${value}</td></tr>`).join('')}
+    </table>`
+}
+
+export function abandonedQuoteEmailHtml(quote: QuoteRow, customer: Customer | null, tidyProName: string | null): string {
+  const p = 'margin:0 0 12px;color:#475569;font-size:15px;line-height:1.6;'
+  const name = `${customer?.first_name ?? ''} ${customer?.last_name ?? ''}`.trim() || 'A customer'
   return emailShell(`
     <h2 style="margin:0 0 16px;font-size:20px;font-weight:700;color:#1a2332;">Abandoned cart: ${money(quotedPrice(quote))}</h2>
     <p style="${p}">${escapeHtml(name)} saw their price and left without booking. They've been inactive for over ${ABANDON_AFTER_MINUTES} minutes.</p>
-    <table cellpadding="0" cellspacing="0" style="margin:0 0 20px;border-collapse:collapse;">
-      ${rows.map(([label, value]) => `<tr><th style="${th}">${label}</th><td style="${td}">${value}</td></tr>`).join('')}
-    </table>
+    ${quoteDetailsTableHtml(quote, customer, tidyProName)}
     <a href="${siteUrl()}/admin/abandoned-carts" style="display:inline-block;padding:14px 28px;background:#38C7CA;color:white;text-decoration:none;border-radius:12px;font-weight:700;font-size:15px;">View abandoned carts</a>
   `)
 }
 
-async function emailAdminAbandonedQuote(admin: Admin, quote: QuoteRow): Promise<void> {
+async function loadQuotePeople(admin: Admin, quote: QuoteRow): Promise<{ customer: Customer | null; tidyProName: string | null }> {
   const [{ data: customer }, { data: pro }] = await Promise.all([
     admin.from('profiles').select('first_name, last_name, email, phone, city, state').eq('id', quote.customer_user_id).maybeSingle(),
     quote.selected_tidy_pro_id
       ? admin.from('profiles').select('first_name, last_name').eq('id', quote.selected_tidy_pro_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
-  const name = `${customer?.first_name ?? ''} ${customer?.last_name ?? ''}`.trim() || 'A customer'
   const tidyProName = pro ? [pro.first_name, pro.last_name].filter(Boolean).join(' ') || null : null
+  return { customer: (customer as Customer | null) ?? null, tidyProName }
+}
+
+async function emailAdminAbandonedQuote(admin: Admin, quote: QuoteRow): Promise<void> {
+  const { customer, tidyProName } = await loadQuotePeople(admin, quote)
+  const name = `${customer?.first_name ?? ''} ${customer?.last_name ?? ''}`.trim() || 'A customer'
   const taskCount = quote.task_names.length
 
   await sendEmail({
@@ -300,6 +313,91 @@ export async function checkAbandonedQuotes(
       result.emailed++
     } catch (err) {
       console.error('[Tydio] Abandoned quote check failed:', quote.id, err)
+    }
+  }
+
+  return result
+}
+
+// ── Repeat viewers ──────────────────────────────────────────────────────────
+// A customer who keeps coming back to look at the price of a cart they abandoned is
+// close to booking, so the admin is emailed (once per cart, migration 109) to consider
+// sending them a discount. A "view" is each time the Tidy Pro list or review page showed
+// them prices (view_count), so a refresh or going back and forth counts too.
+
+export const REPEAT_VIEWER_MIN_VIEWS = 4 // "more than 3 times"
+export const REPEAT_VIEWER_DISCOUNT_PERCENT = 15
+// Carts last looked at longer ago than this aren't worth a discount nudge.
+export const REPEAT_VIEWER_LOOKBACK_DAYS = 7
+
+export function repeatViewerEmail(quote: QuoteRow, customer: Customer | null, tidyProName: string | null): { subject: string; html: string } {
+  const p = 'margin:0 0 12px;color:#475569;font-size:15px;line-height:1.6;'
+  const name = `${customer?.first_name ?? ''} ${customer?.last_name ?? ''}`.trim() || 'A customer'
+  const email = customer?.email ?? null
+  const price = quotedPrice(quote)
+  return {
+    subject: `${name} has viewed their cart ${quote.view_count} times: consider a ${REPEAT_VIEWER_DISCOUNT_PERCENT}% discount`,
+    html: emailShell(`
+      <h2 style="margin:0 0 16px;font-size:20px;font-weight:700;color:#1a2332;">${escapeHtml(name)} keeps coming back to their cart</h2>
+      <p style="${p}"><strong>Name:</strong> ${escapeHtml(name)}<br/><strong>Email:</strong> ${email ? escapeHtml(email) : '—'}</p>
+      <p style="${p}">They have viewed their abandoned cart <strong>${quote.view_count} times</strong>${price != null ? ` (${money(price)})` : ''} without booking.</p>
+      <p style="${p}">Consider giving them a <strong>${REPEAT_VIEWER_DISCOUNT_PERCENT}% discount</strong> to help them book.</p>
+      <h3 style="margin:20px 0 8px;font-size:16px;font-weight:700;color:#1a2332;">Booking details</h3>
+      ${quoteDetailsTableHtml(quote, customer, tidyProName)}
+      <a href="${siteUrl()}/admin/promo-codes" style="display:inline-block;margin:4px 8px 8px 0;padding:14px 28px;background:#38C7CA;color:white;text-decoration:none;border-radius:12px;font-weight:700;font-size:15px;">Create a promo code</a>
+      <a href="${siteUrl()}/admin/abandoned-carts" style="display:inline-block;margin:4px 0 8px;padding:12px 26px;background:white;color:#1a2332;text-decoration:none;border:2px solid #38C7CA;border-radius:12px;font-weight:700;font-size:15px;">View abandoned carts</a>
+    `),
+  }
+}
+
+// Run on a schedule, after checkAbandonedQuotes. Abandoned, unbooked carts viewed more
+// than 3 times email the admin, once per cart. Skipped (but still marked) when the
+// customer has booked something else since first seeing this price.
+export async function checkRepeatViewers(admin: Admin, now: Date = new Date()): Promise<{ alerted: number }> {
+  const result = { alerted: 0 }
+  const since = new Date(now.getTime() - REPEAT_VIEWER_LOOKBACK_DAYS * 24 * 60 * 60_000).toISOString()
+
+  const { data: quotes, error } = await admin
+    .from('pricing_quotes')
+    .select(QUOTE_COLUMNS)
+    .is('booked_at', null)
+    .not('abandoned_at', 'is', null)
+    .is('repeat_viewer_notified_at', null)
+    .gte('view_count', REPEAT_VIEWER_MIN_VIEWS)
+    .gte('last_viewed_at', since)
+    .order('last_viewed_at', { ascending: true })
+    .limit(50)
+  if (error) throw new Error(`Couldn't load repeat viewers: ${error.message}`)
+
+  for (const quote of (quotes ?? []) as QuoteRow[]) {
+    try {
+      // Claimed first, so the email only ever goes out once.
+      const { data: claimed } = await admin
+        .from('pricing_quotes')
+        .update({ repeat_viewer_notified_at: now.toISOString() })
+        .eq('id', quote.id)
+        .is('repeat_viewer_notified_at', null)
+        .select('id')
+      if (!claimed || claimed.length === 0) continue
+
+      const { data: booked } = await admin
+        .from('bookings')
+        .select('id')
+        .eq('user_id', quote.customer_user_id)
+        .gte('created_at', quote.first_viewed_at)
+        .limit(1)
+      if (booked && booked.length > 0) continue
+
+      // The draft's latest notes and the like, as the abandoned cart email does.
+      const refreshed = await refreshDetailsFromDraft(admin, quote)
+      if (refreshed) quote.details = refreshed
+
+      const { customer, tidyProName } = await loadQuotePeople(admin, quote)
+      const { subject, html } = repeatViewerEmail(quote, customer, tidyProName)
+      await sendEmail({ to: [{ email: TYDIO_ADMIN_EMAIL }], subject, htmlContent: html })
+      result.alerted++
+    } catch (err) {
+      console.error('[Tydio] Repeat viewer alert failed:', quote.id, err)
     }
   }
 
