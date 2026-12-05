@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAvailableForBooking } from '@/lib/cleanerMatching'
 import { withPushStatus } from '@/lib/pushRequirement'
+import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
 import { ACCEPTANCE_RATE_THRESHOLD, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
 
 // Approved Tidy Pros, and approved ones since paused, have been let into the app.
@@ -70,13 +71,15 @@ export default async function AdminOverviewPage() {
   const totalWaitlisted = tidyProWaitlist == null ? null : waitlisted + tidyProWaitlist
   // Tidy Pros who can receive bookings right now: every onboarding step done, the same
   // rules customer search uses (lib/cleanerMatching).
-  const bookingAllowed = (await withPushStatus(admin, approvedPros ?? [])).filter(isAvailableForBooking).length
+  const bookablePros = (await withPushStatus(admin, approvedPros ?? [])).filter(isAvailableForBooking).length
+  // Booking Allowed also needs a passed background check (status=booking_allowed on /admin/users).
+  const bookingAllowed = (await bookingAllowedTidyProIds(admin)).length
   // Customers allowed to book (let in, not suspended or banned) plus Tidy Pros who can
   // accept bookings (status=active on /admin/users).
   const allowedCustomers = (customers ?? []).filter(
     u => u.booking_access_status === 'booking_allowed' && !u.suspended_at && !u.banned_at
   ).length
-  const activeUsers = allowedCustomers + bookingAllowed
+  const activeUsers = allowedCustomers + bookablePros
 
   return (
     <div>
@@ -94,7 +97,7 @@ export default async function AdminOverviewPage() {
         <StatCard label="Tidy Pros Away" value={awayError ? null : awayCount ?? 0} color="amber" href="/admin/users?role=TIDYPRO&available=away&state=" />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8 -mt-4">
-        <StatCard label="Booking Allowed" value={bookingAllowed} color="teal" href="/admin/users?role=TIDYPRO&available=yes&state=" />
+        <StatCard label="Booking Allowed" value={bookingAllowed} color="teal" href="/admin/users?role=TIDYPRO&status=booking_allowed&state=" />
         <StatCard
           label={`Tidy Pros Below ${Math.round(ACCEPTANCE_RATE_THRESHOLD * 100)}% Acceptance`}
           value={lowAcceptanceCount}

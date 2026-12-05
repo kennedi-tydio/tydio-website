@@ -21,6 +21,7 @@ import { loadRatesFor, resolveRates, unpricedFullServices, type FullServiceRates
 import { MAX_TRAVEL_RADIUS_MILES, WEEKDAY_KEYS, formatCompactTime, isAvailableForBooking, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import Link from 'next/link'
 import { NO_BOOKING_STATS, loadUserBookingStats } from '@/lib/adminUserBookingStats'
+import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
 import { ACCEPTANCE_RATE_THRESHOLD, NO_ACCEPTANCE_STATS, formatAcceptanceRate, getAcceptanceStats, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
 
 const SUSPENDED_COLOR = '#ef4444'
@@ -296,7 +297,18 @@ export default async function UsersPage({
       status === 'all_waitlisted'
         ? query.or(`and(role.eq.USER,booking_access_status.eq.waitlisted),and(${proConditions})`)
         : query.or(`and(${proConditions})`)
-  } else if (status) query = query.eq('booking_access_status', status as 'waitlisted' | 'booking_allowed' | 'paused' | 'closed')
+  } else if (status === 'booking_allowed') {
+    // Customers let in to book, plus Tidy Pros who've finished onboarding AND passed
+    // their background check. A Tidy Pro's own booking_access_status turns
+    // booking_allowed as soon as they leave the waitlist, so it isn't used for them.
+    const proIds = await bookingAllowedTidyProIds(admin)
+    query = query.or(
+      [
+        'and(role.eq.USER,booking_access_status.eq.booking_allowed)',
+        ...(proIds.length ? [`id.in.(${proIds.join(',')})`] : []),
+      ].join(',')
+    )
+  } else if (status) query = query.eq('booking_access_status', status as 'waitlisted' | 'paused' | 'closed' | 'denied')
   if (verified === 'yes') query = query.not('email_verified_at', 'is', null)
   if (verified === 'no') query = query.is('email_verified_at', null)
   if (state) query = query.eq('state', state)
