@@ -58,6 +58,12 @@ describe('broadTaskMessage', () => {
     expect(broadTaskMessage('Clean bathroom', 'Kitchen')).toContain('toilet')
   })
 
+  it('points to a Standard or Deep Cleaning for whole rooms or the home', () => {
+    expect(broadTaskMessage('Clean bathroom', 'Bathroom')).toContain(
+      'Or book a Standard or Deep Cleaning for specific rooms or your entire home.'
+    )
+  })
+
   it.each(['Floor cleaning', 'Clean the floor', 'clean floors', 'Floors', 'Clean the kitchen floor', 'Floor care', 'Tidy up the floor'])(
     'asks how the floor should be cleaned for "%s"',
     (name) => {

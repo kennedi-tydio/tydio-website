@@ -143,7 +143,7 @@ export function broadTaskMessage(name: string, room?: string | null): string | n
   }
   if (matched == null) return vagueFloorMessage(name, room)
 
-  return `That’s too broad for a Tidy Task. Add each specific job as its own task, like ${examplesFor(matched || r)}.`
+  return `That’s too broad for a Tidy Task. Add each specific job as its own task, like ${examplesFor(matched || r)}. Or book a Standard or Deep Cleaning for specific rooms or your entire home.`
 }
 
 // Surfaces that can be cleaned more than one way, so "Clean the floor" doesn't
