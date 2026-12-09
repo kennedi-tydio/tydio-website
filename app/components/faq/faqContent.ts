@@ -70,7 +70,7 @@ const TASK_LIST_FULL_CLEANING_FAQ: FaqItem = {
     },
     {
       type: 'p',
-      text: 'For tasks that cover your whole home, choose Entire home in Add Task. It covers baseboard cleaning, window cleaning, and sweeping and mopping the floors, priced by the size of your home.',
+      text: 'For tasks that cover your whole home, choose Entire home in Add One Task. It covers baseboard cleaning, window cleaning, and sweeping and mopping the floors, priced by the size of your home.',
     },
   ],
 }
@@ -291,7 +291,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'steps',
             items: [
-              'On the Home tab, add each thing you’d like cleaned with Add Task. Add notes for anything your Tidy Pro should know.',
+              'On the Home tab, add each thing you’d like cleaned with + Add One Task. Add notes for anything your Tidy Pro should know.',
               'For each task, choose the type of cleaning you want: Light touch-up, Standard cleaning, or Heavy cleaning for a deep clean.',
               'Tap Continue booking, then pick a date and browse the Tidy Pros available near you. Tap one to see their reviews and photos of their work.',
               'Choose a time that works for you.',
@@ -313,7 +313,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'steps',
             items: [
-              'On the Home tab, under Book help with a chore, tap + Add a Task for each chore you need done. New tasks are already selected.',
+              'On the Home tab, under Book help with a chore, tap + Add One Task for each chore you need done. New tasks are already selected.',
               'Check that only the tasks you want this time are selected. Tap a task to select or unselect it.',
               'Tap Hire Tidy Pro, then pick a date and browse the Tidy Pros available near you.',
               'Choose a time, review your request, and tap Confirm Request.',
@@ -392,7 +392,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'If you add a task we don’t offer, Add Task will let you know before you book.',
+            text: 'If you add a task we don’t offer, Add One Task will let you know before you book.',
           },
         ],
       },

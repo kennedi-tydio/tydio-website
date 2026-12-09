@@ -56,7 +56,7 @@ test('tidy-task-instead: a cleaning quote offers a Tidy Task, keeping the addres
   await page.waitForURL((u) => u.pathname === '/dashboard' && u.searchParams.get('tidyTask') === '1', { timeout: 90_000 })
   await expect(page.getByText('Your address and date are saved.', { exact: false })).toBeVisible({ timeout: 90_000 })
   // The homescreen, not Add Task: they can pick saved tasks or add new ones.
-  await expect(page.getByRole('heading', { name: 'Add Task' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Add One Task' })).toHaveCount(0)
   await page.waitForTimeout(2000)
   // The whole page in one tall viewport, so the bottom nav and Book button
   // (fixed to the screen) sit at the bottom as on a phone, not mid-page.

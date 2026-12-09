@@ -184,7 +184,7 @@ export default function TasksStep({
         className="mt-4 w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide"
         style={{ backgroundColor: '#1a2332' }}
       >
-        + Add Task
+        + Add One Task
       </button>
 
       {showModal && (

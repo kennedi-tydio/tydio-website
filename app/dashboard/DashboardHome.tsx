@@ -554,7 +554,7 @@ export default function DashboardHome({
         {/* How to book Tidy Tasks, with numbered bubbles. */}
         <ol aria-label="How to book" className="flex flex-col gap-2 mb-4 text-sm text-slate-600 leading-snug">
           {[
-            <>Tap <span className="font-semibold text-slate-900">+ Add a Task</span></>,
+            <>Tap <span className="font-semibold text-slate-900">+ Add One Task</span></>,
             <>Fill out the task info</>,
             <>Select tasks and tap <span className="font-semibold text-slate-900">Hire Tidy Pro</span> to find a Tidy Pro</>,
           ].map((step, i) => (
@@ -575,7 +575,7 @@ export default function DashboardHome({
           className={`${tasks.length > 0 ? 'mt-4' : 'mt-1'} mb-8 w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide`}
           style={{ backgroundColor: '#1a2332' }}
         >
-          + Add a Task
+          + Add One Task
         </button>
 
         {FULL_SERVICE_CUSTOMER_ENABLED && canPrepareFullService(bookingAccessStatus) && (
