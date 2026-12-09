@@ -62,4 +62,8 @@ export type TidyTask = {
   // of room in their Standard / Deep Cleaning (lib/fullServiceScope), so it
   // isn't a duplicate. Shown to the Tidy Pro.
   overlapAnswer?: 'different_room' | null
+  // Split from one line that named several jobs ("Wipe counters and scrub the
+  // sink"). Shown in red as Needs review until the customer says the split
+  // looks right. It's priced like any other task; this only flags it.
+  needsReview?: boolean | null
 }

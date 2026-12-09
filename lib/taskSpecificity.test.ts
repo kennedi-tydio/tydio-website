@@ -3,6 +3,7 @@ import {
   aiNamedSpecificThing,
   broadTaskMessage,
   combinedTaskMessage,
+  splitCombinedTask,
   isSpecificFloorTask,
   taskTextNamesOneThing,
   vagueFloorMessage,
@@ -172,4 +173,32 @@ describe('taskTextNamesOneThing', () => {
     'Clean the toilet and the tub', 'Clean the floor', 'Living room stuff', 'Declutter the garage',
     'Clean entire kitchen top to bottom', 'Clean the whole guest bathroom',
   ])('does not read "%s" as one job on one thing', (name) => expect(taskTextNamesOneThing(name)).toBe(false))
+})
+
+describe('splitCombinedTask', () => {
+  it.each([
+    ['Sweep and mop floor', ['Sweep floor', 'Mop floor']],
+    ['Wipe counters, scrub the sink', ['Wipe counters', 'Scrub sink']],
+    ['Wipe counters, scrub sink, mop floor', ['Wipe counters', 'Scrub sink', 'Mop floor']],
+    ['Dust shelves and vacuum the rug', ['Dust shelves', 'Vacuum rug']],
+    ['Vacuum then mop', ['Vacuum', 'Mop']],
+    ['Wash and dry dishes, wipe counters', ['Wash and dry dishes', 'Wipe counters']],
+    ['Wash dishes and dry them and wipe the stove', ['Wash and dry dishes', 'Wipe stove']],
+    ['Empty the dishwasher and wipe the counters', ['Empty dishwasher', 'Wipe counters']],
+    ['sweep/mop kitchen floor', ['Sweep kitchen floor', 'Mop kitchen floor']],
+    ['Make bed. Vacuum floor.', ['Make bed', 'Vacuum floor']],
+    ['Clean the shower, sink, and toilet', ['Clean shower', 'Clean sink', 'Clean toilet']],
+    ['clean toilet, sink and tub', ['Clean toilet', 'Clean sink', 'Clean tub']],
+    ['Wipe the microwave and the stovetop', ['Wipe microwave', 'Wipe stovetop']],
+    ['Clean mirrors and windows', ['Clean mirrors', 'Clean windows']],
+  ])('splits "%s"', (name, expected) => {
+    expect(splitCombinedTask(name)).toEqual(expected)
+  })
+
+  it.each(['Scrub the toilet', 'Wash and dry the dishes', 'Fold and put away clothes', 'Take out trash and recycling', 'Wash pots and pans', 'Dust the shelves and books', 'Clean the sink and faucet area', ''])(
+    'leaves "%s" as one task',
+    (name) => {
+      expect(splitCombinedTask(name)).toBeNull()
+    }
+  )
 })

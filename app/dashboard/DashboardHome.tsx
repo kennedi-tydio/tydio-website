@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { saveTasks, deleteDraft, removeTaskPhotoAction } from './actions'
 import AddTaskModal from './AddTaskModal'
 import TidyTaskList from './TidyTaskList'
+import SplitTasksNotice from './SplitTasksNotice'
 import FullServiceCards from './FullServiceCards'
 import type { FullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, type FullServiceSelection } from '@/lib/fullService'
@@ -283,6 +284,9 @@ export default function DashboardHome({
   const [modalKey, setModalKey] = useState(0)
   const [modalRoom, setModalRoom] = useState<string | undefined>(undefined)
   const [modalNotice, setModalNotice] = useState<string | null>(null)
+  // A split task needing review, opened with Edit to finish it.
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+  const editingTask = editingTaskId ? tasks.find(t => t.id === editingTaskId) ?? null : null
   const [confirmDelete, setConfirmDelete] = useState(false)
   // Rooms saved in Add Task during this visit. savedRooms is only read when
   // the page loads, so without this a new room would vanish from the next
@@ -380,7 +384,38 @@ export default function DashboardHome({
     if (task.laundryService) setLaundryAddedNotice(task.laundryService)
   }
 
+  // Tasks split from one line can't be picked until each is edited and saved
+  // with its own details, so they come in unticked.
+  function addSplitTasks(newTasks: TidyTask[]) {
+    const updated = [...tasks, ...newTasks]
+    setTasks(updated)
+    persist(updated)
+    closeModal()
+  }
+
+  // A split task, finished with its own details: it replaces the one needing
+  // review and comes in ticked, like any task just added.
+  function finishTask(task: TidyTask) {
+    const updated = tasks
+      .map(t => (task.sameLaundryAsTaskId === t.id ? { ...t, sameLaundryAsTaskId: task.id } : t))
+      .map(t => (t.id === task.id ? { ...task, completed: true } : t))
+    setTasks(updated)
+    setNoTasksError(false)
+    persist(updated)
+    closeModal()
+    if (task.laundryService) setLaundryAddedNotice(task.laundryService)
+  }
+
+  function openEdit(taskId: string) {
+    setEditingTaskId(taskId)
+    setModalNotice(null)
+    setModalRoom(undefined)
+    setModalKey(k => k + 1)
+    setShowModal(true)
+  }
+
   function openModal() {
+    setEditingTaskId(null)
     setModalNotice(null)
     setModalRoom(undefined)
     setModalKey(k => k + 1)
@@ -389,6 +424,7 @@ export default function DashboardHome({
 
   function closeModal() {
     setShowModal(false)
+    setEditingTaskId(null)
     setModalNotice(null)
   }
 
@@ -568,7 +604,8 @@ export default function DashboardHome({
         </ol>
 
         {/* No empty-state card here: the button below is the way in. */}
-        {tasks.length > 0 && <TidyTaskList tasks={tasks} onToggle={handleToggle} />}
+        <SplitTasksNotice tasks={tasks} />
+        {tasks.length > 0 && <TidyTaskList tasks={tasks} onToggle={handleToggle} onEdit={openEdit} onRemove={handleRemoveTask} />}
 
         <button
           onClick={openModal}
@@ -682,8 +719,10 @@ export default function DashboardHome({
           existingTasks={tasks}
           onRoomSaved={room => setRoomsSavedThisVisit(prev => (prev.includes(room) ? prev : [...prev, room]))}
           onRemoveTask={handleRemoveTask}
-          onSave={task => addTask(task)}
+          editTask={editingTask}
+          onSave={task => (editingTask ? finishTask(task) : addTask(task))}
           onSaveAndAddAnother={task => addTask(task, { another: true })}
+          onSaveSplit={addSplitTasks}
           onClose={closeModal}
         />
       )}

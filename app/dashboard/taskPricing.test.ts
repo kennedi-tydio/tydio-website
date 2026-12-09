@@ -91,6 +91,11 @@ describe('isTaskPriceable', () => {
     expect(isTaskPriceable(tidyTask({ tier: null, estimatedMinutes: null, hasDishwasher: false }))).toBe(true)
     expect(isTaskPriceable(tidyTask({ tier: null, estimatedMinutes: null, laundryLoads: { wash: 1, dry: 0, fold: 0 } }))).toBe(true)
   })
+  it('a split task still needing review is never priced or booked, even with an estimate', () => {
+    const task = tidyTask({ tier: 'Standard', estimatedMinutes: 12, needsReview: true })
+    expect(isTaskPriceable(task)).toBe(false)
+    expect(() => buildValidatedTaskPool([task])).toThrow(UnpriceableTaskError)
+  })
 })
 
 function mockDraftsAdmin() {

@@ -207,6 +207,8 @@ function regularTaskToValidatedTask(task: TidyTask): ValidatedTask {
 }
 
 export function taskToValidatedTasks(task: TidyTask): ValidatedTask[] {
+  // Never booked until the customer has finished it (see isTaskPriceable).
+  if (task.needsReview) throw new UnpriceableTaskError(task)
   if (task.laundryService) return laundryServiceTaskToValidatedTasks(task)
   if (task.laundryLoads) return laundryTaskToValidatedTasks(task.laundryLoads)
   if (typeof task.hasDishwasher === 'boolean') return [dishTaskToValidatedTask(task)]
@@ -323,7 +325,8 @@ export async function ensurePriceableTasks(
   // tasks are only ever estimated from their checked photos (Add Task), so a
   // text-only estimate is never backfilled for one.
   const needsEstimate = allTasks.filter(
-    (t) => !isTaskPriceable(t) && !isEntireHomeRoom(t.room) && !t.laundryService && !t.pet
+    // A split task needing review waits for the customer's own details.
+    (t) => !isTaskPriceable(t) && !isEntireHomeRoom(t.room) && !t.laundryService && !t.pet && !t.needsReview
   )
   if (needsEstimate.length === 0) return allTasks
 

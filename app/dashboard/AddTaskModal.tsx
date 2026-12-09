@@ -6,7 +6,7 @@ import type { Tier } from '@/lib/pricingRules'
 import ModalShell from '@/app/components/ModalShell'
 import { saveCustomRoom } from './actions'
 import { ENTIRE_HOME_ALLOWED_MESSAGE, ENTIRE_HOME_ROOM, entireHomeTier } from '@/lib/entireHome'
-import { broadTaskMessage, combinedTaskMessage, vagueFloorMessage } from '@/lib/taskSpecificity'
+import { broadTaskMessage, combinedTaskMessage, splitCombinedTask, vagueFloorMessage } from '@/lib/taskSpecificity'
 import {
   LAUNDRY_SERVICES,
   LAUNDRY_SERVICE_HINT,
@@ -107,6 +107,15 @@ type Props = {
   // Shows "Save & add another" on the last step: saves, then the caller opens
   // a fresh Add Task.
   onSaveAndAddAnother?: (task: TidyTask) => void
+  // Adds the separate tasks split from one line that named several specific
+  // jobs ("Wipe counters and scrub the sink"), when they tap Save on the first
+  // step. Each is marked needsReview, unpriced, until the customer edits it
+  // and gives its own mess level and anything unusual. Without it, such a
+  // line is turned back with combinedTaskMessage.
+  onSaveSplit?: (tasks: TidyTask[]) => void
+  // Opens on this task to finish it (a split task needing review). Saving
+  // gives back the finished task with the same id, no longer needing review.
+  editTask?: TidyTask | null
   onClose: () => void
   // Shown at the top of the first step, e.g. what was just added.
   notice?: string | null
@@ -115,22 +124,24 @@ type Props = {
   initialRoom?: string
 }
 
-export default function AddTaskModal({ savedRooms, existingRooms, existingTasks = [], onRoomSaved, onRemoveTask, onSave, onSaveAndAddAnother, onClose, initialRoom, notice }: Props) {
+export default function AddTaskModal({ savedRooms, existingRooms, existingTasks = [], onRoomSaved, onRemoveTask, onSave, onSaveAndAddAnother, onSaveSplit, editTask, onClose, initialRoom, notice }: Props) {
   // savedRooms = rooms persisted to the user's profile (survives task deletion)
   // existingRooms = rooms from current in-progress tasks
   const [addedRooms, setAddedRooms] = useState<string[]>([])
   const allRooms = Array.from(new Set([...DEFAULT_ROOMS, ...savedRooms, ...existingRooms, ...addedRooms]))
 
   const [step, setStep] = useState<Step>('create')
-  const [name, setName] = useState('')
-  const [notes, setNotes] = useState('')
+  const [name, setName] = useState(editTask?.name ?? '')
+  const [notes, setNotes] = useState(editTask?.notes ?? '')
   // "+ Add notes" was tapped: the notes box stays open across steps.
   const [showNotes, setShowNotes] = useState(false)
-  const [room, setRoom] = useState(initialRoom ?? '')
+  const [room, setRoom] = useState(editTask?.room ?? initialRoom ?? '')
   const [newRoom, setNewRoom] = useState('')
   const [showNewRoom, setShowNewRoom] = useState(false)
-  const [dirtLevel, setDirtLevel] = useState<DirtLevel | null>(null)
-  const [unusual, setUnusual] = useState<string[]>([])
+  const [dirtLevel, setDirtLevel] = useState<DirtLevel | null>(editTask?.dirtLevel ?? null)
+  const [unusual, setUnusual] = useState<string[]>(editTask?.unusual ?? [])
+  // An edited task keeps its id, so the caller replaces it.
+  const [taskId] = useState(() => editTask?.id ?? crypto.randomUUID())
   const [validating, setValidating] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   // Automatic pricing was down for exactly these inputs: offer to add the
@@ -198,6 +209,20 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const isEntireHome = selectedRoom === ENTIRE_HOME_ROOM
   // Next stays disabled until the task has a name.
   const hasName = name.trim() !== ''
+  // One line naming several specific jobs ("Wipe counters and scrub the
+  // sink"): the separate tasks it's split into on Save. Only when every one is
+  // a plain task that passes the first step's checks on its own; dishes,
+  // laundry and pet tasks have their own questions, so those still have to be
+  // added one at a time.
+  const splitNames = (() => {
+    if (!onSaveSplit || editTask || !selectedRoom || isEntireHome) return null
+    const parts = splitCombinedTask(name)
+    if (!parts) return null
+    const eachOk = parts.every(
+      (p) => !unsupportedTaskMessage(p) && !vagueFloorMessage(p, selectedRoom) && !broadTaskMessage(p, selectedRoom) && !combinedTaskMessage(p)
+    )
+    return eachOk ? parts : null
+  })()
 
   useEffect(() => {
     if (!showEntireHomeToast) return
@@ -313,6 +338,29 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     }
     // "Sweep and mop floor" is two tasks. Entire home accepts sweep and mop together.
     const combined = isEntireHome ? null : combinedTaskMessage(name)
+    // Several specific jobs in one line are split into separate tasks on Save.
+    if (splitNames && onSaveSplit) {
+      onSaveSplit(
+        splitNames.map((n) => ({
+          id: crypto.randomUUID(),
+          name: n,
+          notes,
+          room: selectedRoom,
+          dirtLevel: null,
+          unusual: [],
+          completed: false,
+          hasDishwasher: null,
+          laundryLoads: null,
+          laundryService: null,
+          laundryBaskets: null,
+          ironItems: null,
+          needsReview: true,
+          tier: null,
+          estimatedMinutes: null,
+        }))
+      )
+      return
+    }
     if (combined) {
       setRoomError(combined)
       return
@@ -380,7 +428,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   function handlePetAdd(details: PetTaskDetails, estimate: { tier: Tier; minutes: number } | null) {
     if (!requireName()) return
     onSave({
-      id: crypto.randomUUID(),
+      id: taskId,
       name: name.trim() || selectedRoom,
       notes,
       room: selectedRoom,
@@ -458,7 +506,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
 
     const save = another && onSaveAndAddAnother ? onSaveAndAddAnother : onSave
     save({
-      id: crypto.randomUUID(),
+      id: taskId,
       name: name.trim() || selectedRoom,
       notes,
       room: selectedRoom,
@@ -570,7 +618,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
               </svg>
             </button>
           )}
-          <h2 id="add-task-title" className="text-xl font-bold text-slate-900">Add One Task</h2>
+          <h2 id="add-task-title" className="text-xl font-bold text-slate-900">{editTask ? 'Finish Task' : 'Add One Task'}</h2>
         </div>
         <button onClick={handleClose} aria-label="Close" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -671,7 +719,8 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
               className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
               style={{ backgroundColor: '#1a2332' }}
             >
-              Next
+              {/* Several jobs on one line are split into separate tasks here. */}
+              {splitNames ? 'Save' : 'Next'}
             </button>
           </div>
         </>
@@ -927,7 +976,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
 
           <div className="flex gap-3">
             <button onClick={handleClose} className="flex-1 py-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-600">
-              Delete
+              {editTask ? 'Cancel' : 'Delete'}
             </button>
             <button
               onClick={handleStep2Save}
@@ -993,7 +1042,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
 
           <div className="flex gap-3">
             <button onClick={handleClose} className="flex-1 py-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-600">
-              Delete
+              {editTask ? 'Cancel' : 'Delete'}
             </button>
             <button
               onClick={() => void handleFinalSave({ forQuote: quoteOffered })}
@@ -1004,7 +1053,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
               {validating ? 'Checking…' : quoteOffered ? 'Add for a quote' : 'Save'}
             </button>
           </div>
-          {onSaveAndAddAnother && (
+          {onSaveAndAddAnother && !editTask && (
             <button
               type="button"
               onClick={() => void handleFinalSave({ forQuote: quoteOffered, another: true })}

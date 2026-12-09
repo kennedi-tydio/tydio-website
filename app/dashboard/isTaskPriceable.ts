@@ -18,6 +18,9 @@ import type { TidyTask } from './types'
 // OpenAI client construction throws immediately without a server-side
 // OPENAI_API_KEY in scope.
 export function isTaskPriceable(task: TidyTask): boolean {
+  // Split from one line and not finished yet: it has no mess level or
+  // details of its own until the customer edits and saves it.
+  if (task.needsReview) return false
   if (task.laundryService === 'iron') return isValidIronItemCount(task.ironItems)
   if (task.laundryService) {
     return (

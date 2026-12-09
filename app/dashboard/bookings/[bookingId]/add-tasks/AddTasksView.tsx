@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import AddTaskModal from '@/app/dashboard/AddTaskModal'
+import SplitTasksNotice from '@/app/dashboard/SplitTasksNotice'
 import { saveTasks } from '@/app/dashboard/actions'
 import type { TidyTask } from '@/app/dashboard/types'
 import { bookedTaskName } from '@/lib/laundry'
@@ -47,6 +48,8 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
   const [selected, setSelected] = useState<string[]>([])
   const [scope, setScope] = useState<'visit' | 'series'>('visit')
   const [showModal, setShowModal] = useState(false)
+  // A split task needing review, opened with Edit to finish it.
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [quote, setQuote] = useState<TaskAdditionQuoteView | null>(null)
   // The selection the quote and error are for.
   const [quotedKey, setQuotedKey] = useState('')
@@ -104,6 +107,30 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
     setSelected((ids) => [...ids, task.id])
   }
 
+  // Tasks split from one line go on the dashboard unpicked: each is edited
+  // and saved with its own details before it can be added to this booking.
+  async function handleSplitTasks(newTasks: TidyTask[]) {
+    const updated = [...allTasks, ...newTasks]
+    setAllTasks(updated)
+    setShowModal(false)
+    await persist(updated)
+  }
+
+  // A split task, finished with its own details, replaces the one needing
+  // review and is picked for this booking once saved.
+  async function handleFinishTask(task: TidyTask) {
+    const updated = allTasks
+      .map((t) => (task.sameLaundryAsTaskId === t.id ? { ...t, sameLaundryAsTaskId: task.id } : t))
+      .map((t) => (t.id === task.id ? task : t))
+    setAllTasks(updated)
+    setShowModal(false)
+    setEditingTaskId(null)
+    await persist(updated)
+    setSelected((ids) => (ids.includes(task.id) ? ids : [...ids, task.id]))
+  }
+
+  const editingTask = editingTaskId ? (allTasks.find((t) => t.id === editingTaskId) ?? null) : null
+
   function handleRemoveTask(taskId: string) {
     const updated = allTasks.filter((t) => t.id !== taskId).map((t) => (t.sameLaundryAsTaskId === taskId ? { ...t, sameLaundryAsTaskId: null } : t))
     setAllTasks(updated)
@@ -131,7 +158,38 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
             <p className="text-sm text-slate-500 mb-2">You don&apos;t have any other tasks on your dashboard yet.</p>
           ) : (
             <div className="flex flex-col gap-2">
-              {offered.map((task) => (
+              <SplitTasksNotice tasks={offered} />
+              {offered.map((task) =>
+                task.needsReview ? (
+                  <div key={task.id} className="flex items-center gap-3 rounded-xl border border-red-300 bg-red-50 px-3 py-3 text-sm">
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-red-700">{bookedTaskName(task)}</span>
+                      <span className="block text-xs font-semibold text-red-600">Needs review</span>
+                      <span className="block text-xs text-slate-400">{task.room}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTaskId(task.id)
+                        setShowModal(true)
+                      }}
+                      aria-label={`Edit ${bookedTaskName(task)}`}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTask(task.id)}
+                      aria-label={`Remove ${bookedTaskName(task)}`}
+                      className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-red-100"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                        <path d="M12 4L4 12M4 4l8 8" stroke="#b91c1c" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : (
                 <label
                   key={task.id}
                   className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-sm ${selected.includes(task.id) ? 'border-brand' : 'border-slate-200'}`}
@@ -142,10 +200,17 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
                     <span className="block text-xs text-slate-400">{task.room}</span>
                   </span>
                 </label>
-              ))}
+                )
+              )}
             </div>
           )}
-          <button type="button" onClick={() => setShowModal(true)} className="mt-3 text-sm font-semibold text-brand underline">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTaskId(null)
+              setShowModal(true)
+            }}
+            className="mt-3 text-sm font-semibold text-brand underline">
             + Create a new task
           </button>
         </fieldset>
@@ -207,8 +272,13 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
           existingRooms={rooms}
           existingTasks={allTasks}
           onRemoveTask={handleRemoveTask}
-          onSave={handleNewTask}
-          onClose={() => setShowModal(false)}
+          editTask={editingTask}
+          onSave={(task) => void (editingTask ? handleFinishTask(task) : handleNewTask(task))}
+          onSaveSplit={(tasks) => void handleSplitTasks(tasks)}
+          onClose={() => {
+            setShowModal(false)
+            setEditingTaskId(null)
+          }}
         />
       )}
     </main>

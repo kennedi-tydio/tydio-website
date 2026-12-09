@@ -28,7 +28,19 @@ function groupByRoom(tasks: TidyTask[]): Record<string, TidyTask[]> {
   }, {})
 }
 
-export default function TidyTaskList({ tasks, onToggle }: { tasks: TidyTask[]; onToggle: (taskId: string) => void }) {
+export default function TidyTaskList({
+  tasks,
+  onToggle,
+  onEdit,
+  onRemove,
+}: {
+  tasks: TidyTask[]
+  onToggle: (taskId: string) => void
+  // A task split from one line (needsReview) can't be picked until it's
+  // edited and saved with its own details; it shows Edit and Remove instead.
+  onEdit?: (taskId: string) => void
+  onRemove?: (taskId: string) => void
+}) {
   const [collapsedRooms, setCollapsedRooms] = useState<Set<string>>(new Set())
 
   function toggleRoom(room: string) {
@@ -78,6 +90,38 @@ export default function TidyTaskList({ tasks, onToggle }: { tasks: TidyTask[]; o
             {!collapsed && (
               <div className="pb-2">
                 {roomTasks.map(task => {
+                  if (task.needsReview && onEdit) {
+                    const label = task.name || task.room
+                    return (
+                      <div key={task.id} className="flex items-center gap-3 px-4 py-2.5 bg-red-50 border-l-4 border-red-400">
+                        <div aria-hidden="true" className="w-5 h-5 rounded-full border-2 border-red-300 flex-shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-red-700 font-medium leading-tight truncate">{label}</p>
+                          <p className="text-xs font-semibold text-red-600 mt-0.5">Needs review</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onEdit(task.id)}
+                          aria-label={`Edit ${label}`}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-xs font-semibold text-red-700 flex-shrink-0"
+                        >
+                          Edit
+                        </button>
+                        {onRemove && (
+                          <button
+                            type="button"
+                            onClick={() => onRemove(task.id)}
+                            aria-label={`Remove ${label}`}
+                            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-red-100 flex-shrink-0"
+                          >
+                            <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                              <path d="M12 4L4 12M4 4l8 8" stroke="#b91c1c" strokeWidth="2" strokeLinecap="round"/>
+                            </svg>
+                          </button>
+                        )}
+                      </div>
+                    )
+                  }
                   const dirtLabel = task.dirtLevel === 'light' ? 'Light touch-up' : task.dirtLevel === 'standard' ? 'Standard cleaning' : task.dirtLevel === 'heavy' ? 'Heavy cleaning' : null
                   const dishwasherLabel = task.hasDishwasher === true ? 'Has dishwasher' : task.hasDishwasher === false ? 'No dishwasher — hand wash' : null
                   const laundryLabel = task.laundryService
@@ -120,7 +164,7 @@ export default function TidyTaskList({ tasks, onToggle }: { tasks: TidyTask[]; o
                         {priceable && task.needsQuote === true && (
                           <p className="text-xs font-semibold text-amber-700 mt-0.5">{QUOTE_TASK_LABEL}</p>
                         )}
-                        {!priceable && (
+                        {!priceable && !task.needsReview && (
                           <p className="text-xs text-red-600 mt-0.5">
                             {isPetTask(task) && task.pet.photos.length === 0
                               ? 'Photos expired after 7 days. Remove and re-add this task with new photos'

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import AddTaskModal from '@/app/dashboard/AddTaskModal'
 import TidyTaskList from '@/app/dashboard/TidyTaskList'
+import SplitTasksNotice from '@/app/dashboard/SplitTasksNotice'
 import OverlapPrompt from '@/app/components/OverlapPrompt'
 import { saveTasks } from '@/app/dashboard/actions'
 import type { TidyTask } from '@/app/dashboard/types'
@@ -43,6 +44,9 @@ export default function TasksStep({
     router.refresh()
   }, [router])
   const [showModal, setShowModal] = useState(false)
+  // A split task needing review, opened with Edit to finish it.
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+  const editingTask = editingTaskId ? (tasks.find((t) => t.id === editingTaskId) ?? null) : null
   const [roomsSavedThisVisit, setRoomsSavedThisVisit] = useState<string[]>([])
   const [pending, setPending] = useState<Pending | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -89,6 +93,36 @@ export default function TasksStep({
       return
     }
     setPending({ mode: 'add', task, decision })
+  }
+
+  // Tasks split from one line go on the list unpicked: each is edited and
+  // saved with its own details before it can be added to this booking.
+  function handleSaveSplit(newTasks: TidyTask[]) {
+    setShowModal(false)
+    setNotice(null)
+    persist([...tasks, ...newTasks])
+  }
+
+  // A split task, finished with its own details, replaces the one needing
+  // review and is added to this booking, asking the usual question if the
+  // cleaning may already cover it.
+  function handleFinishTask(task: TidyTask) {
+    setShowModal(false)
+    setEditingTaskId(null)
+    setNotice(null)
+    const decision = decideOverlap(task, selection)
+    const linked = tasks.map((t) => (task.sameLaundryAsTaskId === t.id ? { ...t, sameLaundryAsTaskId: task.id } : t))
+    persist(linked.map((t) => (t.id === task.id ? { ...task, completed: decision.kind === 'none' } : t)))
+    if (decision.kind === 'none') {
+      if (decision.outOfScope) setNotice(`“${task.name}” isn’t part of your cleaning, so it’s added as a Tidy Task.`)
+      return
+    }
+    setPending({ mode: 'select', task, decision })
+  }
+
+  function openEdit(taskId: string) {
+    setEditingTaskId(taskId)
+    setShowModal(true)
   }
 
   function handleToggle(taskId: string) {
@@ -174,13 +208,17 @@ export default function TasksStep({
       ) : (
         <>
           <p className="text-xs text-slate-500 mb-2">Tap a task to add it to this booking.</p>
-          <TidyTaskList tasks={visibleTasks} onToggle={handleToggle} />
+          <SplitTasksNotice tasks={visibleTasks} />
+          <TidyTaskList tasks={visibleTasks} onToggle={handleToggle} onEdit={openEdit} onRemove={handleRemoveTask} />
         </>
       )}
 
       <button
         type="button"
-        onClick={() => setShowModal(true)}
+        onClick={() => {
+          setEditingTaskId(null)
+          setShowModal(true)
+        }}
         className="mt-4 w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide"
         style={{ backgroundColor: '#1a2332' }}
       >
@@ -194,8 +232,13 @@ export default function TasksStep({
           existingTasks={tasks}
           onRoomSaved={(room) => setRoomsSavedThisVisit((prev) => (prev.includes(room) ? prev : [...prev, room]))}
           onRemoveTask={handleRemoveTask}
-          onSave={handleSave}
-          onClose={() => setShowModal(false)}
+          editTask={editingTask}
+          onSave={editingTask ? handleFinishTask : handleSave}
+          onSaveSplit={handleSaveSplit}
+          onClose={() => {
+            setShowModal(false)
+            setEditingTaskId(null)
+          }}
         />
       )}
 
