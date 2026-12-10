@@ -11,6 +11,7 @@ import {
   LATE_CANCEL_REASON,
   NO_ACCESS_REASON,
   NO_RESPONSE_REASON,
+  RESPONSE_EXPIRED_REASON,
   REQUEST_FILLED_REASON,
   isAwaitingReplacements,
 } from '@/lib/bookingRequestGroups'
@@ -85,6 +86,8 @@ function canceledBy(b: { cancelled_reason: string | null }): string {
       return 'Tidy Pro never arrived'
     case NO_RESPONSE_REASON:
       return 'Automatic, no Tidy Pro responded'
+    case RESPONSE_EXPIRED_REASON:
+      return 'Customer, after Tidy Pro didn’t respond in time'
     case ALL_DECLINED_REASON:
       return 'Automatic, every Tidy Pro declined'
     case UNPAID_VISIT_CANCELLED_REASON:

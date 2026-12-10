@@ -32,12 +32,14 @@ import { promoDiscountAmount, type PromoDiscount } from '@/lib/promoCodes'
 import { getPaidUpcharges, upchargeCustomerCharge } from '@/lib/bookingUpcharges'
 import {
   REPLACEMENT_DIFFERENCE_REFUND,
+  anyRequestExpired,
   canRequestReplacements,
   expireBooking,
   getReplacementOptions,
   liveReplacementGroup,
 } from '@/lib/bookingRequestGroups'
 import { hasAcceptanceWindowClosed } from '@/lib/bookingTime'
+import { respondWithinForSchedule } from '@/lib/requestResponseWindow'
 import { notifyNewBookingRequest, notifyReplacementDeclined } from '@/lib/notifications'
 import { notifyCustomer } from '@/lib/customerNotifications'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
@@ -419,7 +421,7 @@ export async function sendChainReplacementRequest(
   ] as never)
 
   const { data: profile } = await admin.from('profiles').select('first_name').eq('id', input.customerId).maybeSingle()
-  const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(price.snapshot))
+  const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(price.snapshot), respondWithinForSchedule(booking.scheduled_date, booking.scheduled_time, booking.time_zone))
   const { data: tidyPro } = await admin.from('tidypro_profiles').select('phone, sms_consent').eq('id', cleaner.id).maybeSingle()
   if (canSendSms(tidyPro?.sms_consent ?? null, tidyPro?.phone ?? null)) await sendSmsForPayload(tidyPro!.phone!, payload).catch(() => {})
   await sendPushForPayload(cleaner.id, payload).catch(() => {})
@@ -513,5 +515,7 @@ export async function returnChainPaymentToOriginal(admin: Admin, groupId: string
     await expireBooking(admin, original)
     return
   }
-  await notifyCustomer(admin, group.user_id, notifyReplacementDeclined(original.id))
+  await notifyCustomer(admin, group.user_id, notifyReplacementDeclined(original.id, await anyRequestExpired(admin, groupId)), {
+    holdTextInQuietHours: { bookingId: original.id, timeZone: original.time_zone },
+  })
 }

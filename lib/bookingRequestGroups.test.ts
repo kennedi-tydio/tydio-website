@@ -302,8 +302,10 @@ describe('closeGroupIfNoRequestsLeft for a booking first sent to several cleaner
     expect(updates[0]).toEqual({ table: 'booking_request_groups', values: { status: 'closed' } })
     expect(updates[1]).toEqual({
       table: 'bookings',
-      values: { status: 'declined', decision_status: 'declined', request_group_id: null, user_unread: true },
+      values: { status: 'declined', request_group_id: null, user_unread: true },
     })
+    // Unless the first choice's time ran out (see endPendingRequest), which stays 'expired'.
+    expect(updates[2]).toEqual({ table: 'bookings', values: { decision_status: 'declined' } })
     expect(push.mock.calls[0][1]).toMatchObject({ url: expect.stringContaining('/dashboard/bookings/b1/replace') })
   })
 

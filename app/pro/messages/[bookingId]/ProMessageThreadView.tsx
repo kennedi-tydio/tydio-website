@@ -29,6 +29,7 @@ import TaskAdditionRequestCard, { type TaskAdditionRequest } from './TaskAdditio
 import TaskAdditionRecordCard, { TaskAdditionOutcomeBubble, type TaskAdditionRecordView } from '@/app/components/TaskAdditionRecordCard'
 import { CLEANER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
 import { DECLINE_REASONS, type Decline } from '@/lib/declineReasons'
+import RespondByNote from '@/app/components/RespondByNote'
 import FullServiceSummary, { type SummaryLine } from '@/app/components/FullServiceSummary'
 import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService'
 
@@ -229,6 +230,8 @@ type Props = {
   // The real start instant, so "Start booking" appears at the right moment
   // whatever time zone the cleaner's device is in.
   startsAtMs: number | null
+  // When a pending request has to be answered by (lib/requestResponseWindow).
+  respondBy?: { deadlineMs: number; handsBack: boolean } | null
   customerLocalTime: string | null
   durationMinutes: number
   distanceMiles: number | null
@@ -268,6 +271,7 @@ export default function ProMessageThreadView({
   scheduledDate,
   scheduledTime,
   startsAtMs,
+  respondBy = null,
   customerLocalTime,
   durationMinutes,
   distanceMiles,
@@ -762,6 +766,9 @@ export default function ProMessageThreadView({
 
           {actionError && <p role="alert" className="text-xs text-red-600 mt-3">{actionError}</p>}
 
+          {outcome === 'pending' && respondBy && !pendingProposal && (
+            <RespondByNote deadlineMs={respondBy.deadlineMs} handsBack={respondBy.handsBack} viewer="tidy_pro" />
+          )}
           {outcome === 'pending' && (
             <div className="flex gap-3 mt-4">
               <button

@@ -618,8 +618,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'declined',
         question: 'What happens if my Tidy Pro declines or cancels?',
-        keywords: 'declined canceled replacement another cleaner nobody accepted',
+        keywords: 'declined canceled replacement another cleaner nobody accepted expired no response respond in time',
         answer: [
+          {
+            type: 'p',
+            text: 'Your Tidy Pro has a set time to accept or decline: 2 hours if your booking is less than 24 hours away, 6 hours if it’s 24 to 48 hours away, and 12 hours if it’s further out. You’ll see the deadline on your booking. If they don’t answer in time, the request expires and it’s treated just like a decline.',
+          },
           {
             type: 'p',
             text: 'We’ll notify you with a link to choose a replacement or cancel. For Tidy Tasks, you can choose up to 3 other Tidy Pros at no extra charge, and your payment carries over to whoever accepts first. For a Standard or Deep Cleaning, you choose one Tidy Pro at a time and see their price first: if it’s higher, the difference is charged when you confirm, and if it’s lower, the difference is refunded. If they decline too, you can choose someone else, up until an hour before your booking. Rather not? Cancel instead, and you’re refunded everything except the booking fees.',
@@ -971,6 +975,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'p',
             text: 'You’ll get a notification when a customer requests you. Review the tasks and accept or decline. If the time doesn’t work, you can suggest a new start time in the message thread, and the customer can approve it.',
+          },
+          {
+            type: 'p',
+            text: 'You have a set time to answer each request: 2 hours if the booking is less than 24 hours away, 6 hours if it’s 24 to 48 hours away, and 12 hours if it’s further out. The deadline is shown on the request, and we’ll remind you halfway through and again shortly before it ends. If you don’t answer in time, the request expires and the customer can choose another Tidy Pro. A request won’t expire while the customer is considering a new time you suggested.',
           },
           {
             type: 'p',

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { replacesOneAtATime, settleDifference } from './replacementChain'
-import { notifyAllRequestsDeclined, notifyBookingDeclined, notifyCleanerCancelled, notifyReplacementDeclined } from './notifications'
+import {
+  notifyAllRequestsDeclined,
+  notifyBookingDeclined,
+  notifyCleanerCancelled,
+  notifyReplacementDeclined,
+  notifyReplacementsDeclined,
+  notifyRequestExpiredForCustomer,
+} from './notifications'
 import { textBody } from './manualTextEmail'
 
 // $100 for the service, $103.30 charged on a US card.
@@ -56,6 +63,10 @@ describe('decline texts', () => {
       notifyCleanerCancelled('Sam', 'b1'),
       notifyCleanerCancelled('Sam', 'b1', true),
       notifyReplacementDeclined('b1'),
+      notifyReplacementDeclined('b1', true),
+      notifyAllRequestsDeclined('b1', false, true),
+      notifyRequestExpiredForCustomer('b1'),
+      notifyRequestExpiredForCustomer('b1', true),
     ]) {
       const text = textBody(payload)
       expect(text).toMatch(/cancel your booking for a refund\. Do either here: http\S+\/dashboard\/bookings\/b1\/replace$/)
@@ -66,5 +77,14 @@ describe('decline texts', () => {
     expect(notifyBookingDeclined('b1').body).toContain('up to 3 other Tidy Pros with no new charge')
     expect(notifyBookingDeclined('b1', true).body).toContain('Choose another Tidy Pro')
     expect(notifyBookingDeclined('b1', true).body).not.toContain('up to 3')
+  })
+
+  it('say when a Tidy Pro didn’t respond in time instead of declining', () => {
+    expect(notifyRequestExpiredForCustomer('b1').body).toContain('didn’t respond to your booking request in time')
+    expect(notifyReplacementDeclined('b1', true).body).toContain('didn’t respond')
+    expect(notifyReplacementDeclined('b1').body).not.toContain('respond')
+    expect(notifyAllRequestsDeclined('b1', false, true).body).toContain('declined or didn’t respond in time')
+    expect(notifyReplacementsDeclined(true).body).toContain('declined or didn’t respond in time')
+    expect(notifyReplacementsDeclined().body).not.toContain('respond')
   })
 })

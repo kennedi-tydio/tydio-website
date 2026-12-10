@@ -13,6 +13,7 @@ import TaskAdditionRecordCard, { TaskAdditionOutcomeBubble, type TaskAdditionRec
 import UpdatedBookingRequestCard from '@/app/components/UpdatedBookingRequestCard'
 import { CUSTOMER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
 import SuppliesNotice from '@/app/components/SuppliesNotice'
+import RespondByNote from '@/app/components/RespondByNote'
 
 export type ChatMessage = {
   id: string
@@ -166,6 +167,10 @@ type Props = {
   replacesOneAtATime?: boolean
   // The cleaner accepted, then canceled. Shown like a decline otherwise.
   cleanerCancelled: boolean
+  // The cleaner didn't answer the request in time (lib/requestResponseWindow). Shown like a decline otherwise.
+  responseExpired?: boolean
+  // While pending: when the cleaner has to answer by.
+  respondBy?: { deadlineMs: number; handsBack: boolean } | null
   cancelledNote: string | null
   status: string
   decisionStatus: string
@@ -196,6 +201,8 @@ export default function MessageThreadView({
   canChooseReplacements,
   replacesOneAtATime = false,
   cleanerCancelled,
+  responseExpired = false,
+  respondBy = null,
   cancelledNote,
   status: initialStatus,
   decisionStatus,
@@ -308,7 +315,7 @@ export default function MessageThreadView({
       : outcome === 'accepted'
         ? 'Accepted'
         : outcome === 'declined'
-          ? 'Declined'
+          ? responseExpired ? 'Expired' : 'Declined'
           : outcome === 'cancelled'
             ? 'Canceled'
             : 'Pending'
@@ -476,6 +483,9 @@ export default function MessageThreadView({
             <CancelReasonSheet reasons={CUSTOMER_CANCEL_REASONS} onConfirm={handleCancel} onClose={() => setAskingReason(false)} />
           )}
 
+          {outcome === 'pending' && respondBy && !pendingProposal && (
+            <RespondByNote deadlineMs={respondBy.deadlineMs} handsBack={respondBy.handsBack} viewer="customer" tidyProName={firstName} />
+          )}
           {outcome === 'pending' && (
             <button
               type="button"
@@ -492,7 +502,7 @@ export default function MessageThreadView({
           )}
           {outcome === 'declined' && (
             <div className="flex items-center justify-center gap-1.5 w-full mt-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-red-600">
-              <IconX /> {cleanerCancelled ? 'Canceled' : 'Declined'}
+              <IconX /> {cleanerCancelled ? 'Canceled' : responseExpired ? 'Expired' : 'Declined'}
             </div>
           )}
           {outcome === 'accepted' && (
@@ -655,7 +665,11 @@ export default function MessageThreadView({
             className="rounded-2xl rounded-bl-sm px-4 py-3 mt-4 mr-auto max-w-[85%] text-sm leading-relaxed text-white"
             style={{ backgroundColor: '#1a2332' }}
           >
-            {cleanerCancelled ? `${firstName} canceled your booking` : `${firstName} declined your booking request`}
+            {cleanerCancelled
+              ? `${firstName} canceled your booking`
+              : responseExpired
+                ? `${firstName} didn’t respond to your booking request in time`
+                : `${firstName} declined your booking request`}
           </div>
         )}
         {outcome === 'declined' && canChooseReplacements && (

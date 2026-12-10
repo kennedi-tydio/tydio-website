@@ -65,6 +65,10 @@ export const NO_RESPONSE_REASON = 'no_response'
 export const ALL_DECLINED_REASON = 'all_declined'
 export const CLEANER_CANCELLED_REASON = 'cleaner_cancelled'
 export const LATE_CANCEL_REASON = 'late_cancel'
+// A request the Tidy Pro didn't answer within their response window
+// (lib/requestResponseWindow). It's declined, not canceled: the customer can choose a
+// replacement. Stays on the booking if the customer then cancels it themselves.
+export const RESPONSE_EXPIRED_REASON = 'response_expired'
 // Reported incidents the admin settles (see lib/bookingIncidents).
 export const NO_ACCESS_REASON = 'no_access'
 export const CLEANER_NO_SHOW_REASON = 'cleaner_no_show'
@@ -75,6 +79,7 @@ export const ADMIN_CANCELLED_REASON = 'admin_cancelled'
 export function cleanerCancelledNote(reason: string | null): string | null {
   if (reason === REQUEST_FILLED_REASON) return 'Another Tidy Pro accepted this booking first'
   if (reason === NO_RESPONSE_REASON) return 'This request expired because it was not accepted at least an hour before the booking'
+  if (reason === RESPONSE_EXPIRED_REASON) return 'This request expired because it wasn’t accepted or declined in time'
   if (reason === LATE_CANCEL_REASON) return 'The customer canceled less than 2 hours before the booking, so you’ll still be paid 50% of your pay for it'
   if (reason === NO_ACCESS_REASON) return 'You reported that you couldn’t get in. Our team will review it and email you about your pay'
   if (reason === CLEANER_NO_SHOW_REASON) return 'The customer reported that you didn’t arrive. Our team will review it and email you'
@@ -537,6 +542,18 @@ async function refundHeldUpcharges(admin: Admin, bookingIds: string[], refund: (
 }
 
 // Called after a cleaner in the group declines. Ends the booking once nobody's left.
+// Whether any request in the group ran out of time rather than being declined, for the
+// wording of what the customer is told. Marked by endPendingRequest (lib/tidyProCancellation)
+// with decision_status 'expired', which keeps it out of the Tidy Pro's acceptance rate.
+export async function anyRequestExpired(admin: Admin, groupId: string): Promise<boolean> {
+  const { count } = await admin
+    .from('bookings')
+    .select('id', { count: 'exact', head: true })
+    .eq('request_group_id', groupId)
+    .eq('decision_status', 'expired')
+  return (count ?? 0) > 0
+}
+
 export async function closeGroupIfNoRequestsLeft(admin: Admin, groupId: string): Promise<void> {
   const { count } = await admin
     .from('bookings')
@@ -570,18 +587,24 @@ export async function closeGroupIfNoRequestsLeft(admin: Admin, groupId: string):
       .eq('status', 'open')
       .select('id')
     if (!closed?.length) return
+    // Checked first: the first choice leaves the group below.
+    const expired = await anyRequestExpired(admin, groupId)
     const { data: primary } = await admin
       .from('bookings')
-      .update({ status: 'declined', decision_status: 'declined', request_group_id: null, user_unread: true })
+      .update({ status: 'declined', request_group_id: null, user_unread: true })
       .eq('id', group.primary_booking_id)
-      .select('full_service')
+      .select('full_service, time_zone')
       .maybeSingle()
-    await notifyCustomer(admin, group.user_id, notifyAllRequestsDeclined(group.primary_booking_id, primary?.full_service != null))
+    // Left as is if their time ran out, so it isn't counted against their acceptance rate.
+    await admin.from('bookings').update({ decision_status: 'declined' }).eq('id', group.primary_booking_id).neq('decision_status', 'expired')
+    await notifyCustomer(admin, group.user_id, notifyAllRequestsDeclined(group.primary_booking_id, primary?.full_service != null, expired), {
+      holdTextInQuietHours: { bookingId: group.primary_booking_id, timeZone: primary?.time_zone ?? null },
+    })
     return
   }
 
   const result = await closeAndRefundGroup(admin, groupId, ALL_DECLINED_REASON)
-  if (result.closed) await notifyCustomer(admin, result.userId, notifyReplacementsDeclined())
+  if (result.closed) await notifyCustomer(admin, result.userId, notifyReplacementsDeclined(await anyRequestExpired(admin, groupId)))
 }
 
 // A customer canceling is canceling the booking, not one cleaner, so every request goes.

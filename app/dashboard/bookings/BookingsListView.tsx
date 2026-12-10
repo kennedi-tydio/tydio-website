@@ -88,7 +88,7 @@ export type BookingRow = {
   needsAttention: boolean
   // The Tidy Pro canceled or declined it; the payment is held until the customer chooses
   // other Tidy Pros or cancels (in the chat). Once they cancel, it's gone from upcoming.
-  droppedByTidyPro: 'cancelled' | 'declined' | null
+  droppedByTidyPro: 'cancelled' | 'declined' | 'expired' | null
 }
 
 type Tab = 'today' | 'upcoming' | 'past'
@@ -121,7 +121,11 @@ function BookingRowCard({ booking }: { booking: BookingRow }) {
       <div className="flex-1 min-w-0">
         {booking.droppedByTidyPro && (
           <p className="inline-block text-[11px] font-semibold text-red-700 bg-red-50 rounded-full px-2 py-0.5 mb-1">
-            {booking.droppedByTidyPro === 'cancelled' ? 'Booking canceled by Tidy Pro' : 'Booking declined by Tidy Pro'}
+            {booking.droppedByTidyPro === 'cancelled'
+              ? 'Booking canceled by Tidy Pro'
+              : booking.droppedByTidyPro === 'expired'
+                ? 'Tidy Pro didn’t respond in time'
+                : 'Booking declined by Tidy Pro'}
           </p>
         )}
         {booking.needsAttention && (

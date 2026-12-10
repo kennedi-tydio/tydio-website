@@ -10,7 +10,7 @@ import { loadFullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { typicalTaskDollars } from '@/lib/upfrontPrices'
 import { resolveStatePricing } from './taskPricing'
 import { completeBookingPayout, getUnreadMessageCountForUser } from '@/lib/bookings'
-import { CLEANER_CANCELLED_REASON, bookingsBeingReplaced, isAwaitingReplacements } from '@/lib/bookingRequestGroups'
+import { CLEANER_CANCELLED_REASON, RESPONSE_EXPIRED_REASON, bookingsBeingReplaced, isAwaitingReplacements } from '@/lib/bookingRequestGroups'
 
 export const metadata: Metadata = { title: 'Home — Tydio' }
 
@@ -188,6 +188,7 @@ export default async function DashboardPage({
       kind: 'tidy_pro_dropped',
       progressStatus: null,
       cleanerCancelled: b.cancelled_reason === CLEANER_CANCELLED_REASON,
+      responseExpired: b.cancelled_reason === RESPONSE_EXPIRED_REASON,
     })
   }
 

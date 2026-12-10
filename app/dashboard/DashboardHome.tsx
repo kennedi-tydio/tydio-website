@@ -101,6 +101,8 @@ export type UpcomingBooking = {
   kind: 'upcoming' | 'active' | 'pending' | 'tracking' | 'review_prompt' | 'needs_attention' | 'tidy_pro_dropped'
   // tidy_pro_dropped only: canceled after accepting, rather than declined.
   cleanerCancelled?: boolean
+  // The Tidy Pro didn't answer the request in time (lib/requestResponseWindow).
+  responseExpired?: boolean
   // pending only: the request went to more than one Tidy Pro.
   sentToSeveral?: boolean
   // needs_attention only: an unpaid upcharge, or a recurring visit's failed charge.
@@ -150,10 +152,10 @@ function BookingCard({ booking }: { booking: UpcomingBooking }) {
         {dropped ? (
           <>
             <p className="inline-block text-[11px] font-semibold text-red-700 bg-red-50 rounded-full px-2 py-0.5 mb-0.5">
-              {booking.cleanerCancelled ? 'Booking canceled by Tidy Pro' : 'Booking declined by Tidy Pro'}
+              {booking.cleanerCancelled ? 'Booking canceled by Tidy Pro' : booking.responseExpired ? 'Tidy Pro didn’t respond' : 'Booking declined by Tidy Pro'}
             </p>
             <p className="text-sm font-bold text-slate-900 truncate">
-              {firstName} {booking.cleanerCancelled ? 'canceled' : 'declined'}
+              {firstName} {booking.cleanerCancelled ? 'canceled' : booking.responseExpired ? 'didn’t respond to' : 'declined'}
               {booking.scheduledTime ? ` your ${formatTimeRange(booking.scheduledTime, booking.durationMinutes)} booking` : ' your booking'}
             </p>
             <p className="text-xs text-slate-500">Tap to choose a replacement Tidy Pro, or cancel for a refund</p>

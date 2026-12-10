@@ -14,10 +14,12 @@ function siteUrl(path: string): string {
 }
 
 // serviceLabel: "Standard Cleaning" / "Deep Cleaning" when the booking includes one.
-export function notifyNewBookingRequest(customerFirstName: string, bookingId: string, serviceLabel?: string | null): NotificationPayload {
+// respondWithin: how long they have to answer (lib/requestResponseWindow), e.g. "6 hours".
+export function notifyNewBookingRequest(customerFirstName: string, bookingId: string, serviceLabel?: string | null, respondWithin?: string | null): NotificationPayload {
+  const respond = respondWithin ? ` Accept or decline within ${respondWithin}, or the request expires.` : ''
   return {
     title: serviceLabel ? `New ${serviceLabel} request` : 'New booking request',
-    body: serviceLabel ? `${customerFirstName} just requested a ${serviceLabel}.` : `${customerFirstName} just requested a Tidy Task booking.`,
+    body: (serviceLabel ? `${customerFirstName} just requested a ${serviceLabel}.` : `${customerFirstName} just requested a Tidy Task booking.`) + respond,
     url: siteUrl(`/pro/messages/${bookingId}`),
   }
 }
@@ -48,19 +50,30 @@ export function notifyBookingDeclined(bookingId: string, fullService = false): N
   }
 }
 
-export function notifyAllRequestsDeclined(bookingId: string, fullService = false): NotificationPayload {
+// The Tidy Pro didn't accept or decline within their response window.
+export function notifyRequestExpiredForCustomer(bookingId: string, fullService = false): NotificationPayload {
   return {
-    title: 'Booking declined',
-    body: `The Tidy Pros you asked declined your booking. ${replacementChoices(fullService)}`,
+    title: 'Your Tidy Pro didn’t respond',
+    body: `Your Tidy Pro didn’t respond to your booking request in time. ${replacementChoices(fullService)}`,
+    url: siteUrl(`/dashboard/bookings/${bookingId}/replace`),
+  }
+}
+
+// `expired`: at least one of them ran out of time to respond rather than declining.
+export function notifyAllRequestsDeclined(bookingId: string, fullService = false, expired = false): NotificationPayload {
+  return {
+    title: expired ? 'No Tidy Pro accepted' : 'Booking declined',
+    body: `The Tidy Pros you asked ${expired ? 'declined or didn’t respond in time' : 'declined your booking'}. ${replacementChoices(fullService)}`,
     url: siteUrl(`/dashboard/bookings/${bookingId}/replace`),
   }
 }
 
 // One replacement in a Standard / Deep Cleaning chain declined.
-export function notifyReplacementDeclined(bookingId: string): NotificationPayload {
+// `expired`: they didn't respond in time rather than declining.
+export function notifyReplacementDeclined(bookingId: string, expired = false): NotificationPayload {
   return {
-    title: 'Replacement declined',
-    body: `The Tidy Pro you chose declined your booking. ${replacementChoices(true)}`,
+    title: expired ? 'Replacement didn’t respond' : 'Replacement declined',
+    body: `The Tidy Pro you chose ${expired ? 'didn’t respond to your booking request in time' : 'declined your booking'}. ${replacementChoices(true)}`,
     url: siteUrl(`/dashboard/bookings/${bookingId}/replace`),
   }
 }
@@ -73,10 +86,10 @@ export function notifyRequestFilled(bookingId: string): NotificationPayload {
   }
 }
 
-export function notifyReplacementsDeclined(): NotificationPayload {
+export function notifyReplacementsDeclined(expired = false): NotificationPayload {
   return {
     title: 'Booking canceled',
-    body: 'The Tidy Pros you asked declined, so your booking has been canceled and your payment refunded, minus the nonrefundable booking fees. Your tasks are back on your list.',
+    body: `The Tidy Pros you asked ${expired ? 'declined or didn’t respond in time' : 'declined'}, so your booking has been canceled and your payment refunded, minus the nonrefundable booking fees. Your tasks are back on your list.`,
     url: siteUrl('/dashboard'),
   }
 }
@@ -189,6 +202,26 @@ export function notifyBookingExpired(): NotificationPayload {
     title: 'Booking canceled',
     body: 'No Tidy Pro accepted by an hour before your booking time, so it has been canceled and your payment refunded, minus the nonrefundable booking fees. Your tasks are back on your list.',
     url: siteUrl('/dashboard'),
+  }
+}
+
+// To the Tidy Pro, reminding them to answer a request. `timeLeft` e.g. "3 hours".
+export function notifyRequestResponseReminder(customerFirstName: string, timeLeft: string, bookingId: string, final: boolean): NotificationPayload {
+  return {
+    title: final ? 'Last call: booking request' : 'Booking request waiting',
+    body: final
+      ? `${customerFirstName}'s booking request expires in about ${timeLeft}. Accept or decline it now.`
+      : `${customerFirstName}'s booking request is still waiting. You have about ${timeLeft} left to accept or decline it.`,
+    url: siteUrl(`/pro/messages/${bookingId}`),
+  }
+}
+
+// To the Tidy Pro, when their time to answer ran out (lib/requestResponseWindow).
+export function notifyRequestResponseExpired(bookingId: string): NotificationPayload {
+  return {
+    title: 'Request expired',
+    body: 'A booking request expired because it wasn’t accepted or declined in time. The customer can now choose another Tidy Pro.',
+    url: siteUrl(`/pro/messages/${bookingId}`),
   }
 }
 

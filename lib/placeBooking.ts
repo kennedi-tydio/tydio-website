@@ -30,6 +30,7 @@ export const QUOTE_NEEDED_MESSAGE = 'Some of your tasks need a quote from your T
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import { bookingDurationMinutes, combineWithFullService, priceTasksPart } from '@/lib/bookingPricing'
 import { requiredServiceForFullService, type FullServiceSelection } from '@/lib/fullService'
+import { respondWithinForSchedule } from '@/lib/requestResponseWindow'
 import {
   FULL_SERVICE_UNAVAILABLE_MESSAGE,
   HOME_SIZE_REQUIRED_MESSAGE,
@@ -405,7 +406,7 @@ export async function placeBooking(
   await Promise.all(
     requests.map(async (request) => {
       if (!request.tidy_pro_id) return
-      const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(fullServiceSnapshot))
+      const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(fullServiceSnapshot), respondWithinForSchedule(input.date, input.time, input.timeZone))
       const contact =
         request.tidy_pro_id === input.tidyProId
           ? tidyProStats

@@ -411,6 +411,11 @@ export interface Database {
           stripe_transfer_reversal_id: string | null
           payout_held_at: string | null
           payout_hold_note: string | null
+          // When the Tidy Pro was reminded to answer the request (migration 112).
+          response_reminder_sent_at: string | null
+          response_final_reminder_sent_at: string | null
+          // Set for requests already waiting when migration 112 went live; else null.
+          response_window_started_at: string | null
           created_at: string
           updated_at: string
           full_service: Json | null
@@ -500,6 +505,9 @@ export interface Database {
           stripe_transfer_reversal_id?: string | null
           payout_held_at?: string | null
           payout_hold_note?: string | null
+          response_reminder_sent_at?: string | null
+          response_final_reminder_sent_at?: string | null
+          response_window_started_at?: string | null
           created_at?: string
           updated_at?: string
           full_service?: Json | null
@@ -1701,6 +1709,32 @@ export interface Database {
           reviewed_at?: string
         }
         Update: Partial<Database['public']['Tables']['admin_review_reminders']['Insert']>
+        Relationships: []
+      }
+      customer_text_queue: {
+        Row: {
+          id: string
+          user_id: string
+          booking_id: string | null
+          kind: string
+          payload: Json
+          send_after: string
+          sent_at: string | null
+          skipped_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          booking_id?: string | null
+          kind: string
+          payload: Json
+          send_after: string
+          sent_at?: string | null
+          skipped_at?: string | null
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['customer_text_queue']['Insert']>
         Relationships: []
       }
       rate_limit_events: {

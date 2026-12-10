@@ -7,7 +7,8 @@ import { canCall } from '@/lib/maskedCalls'
 import { noShowReportableAt } from '@/lib/bookingTime'
 import { isRecurrenceFrequency, recurrenceScheduleLabel } from '@/lib/recurrence'
 import { listTaskAdditions } from '@/lib/bookingTaskAdditions'
-import { CLEANER_CANCELLED_REASON, canRequestReplacements, customerCancelledNote, liveReplacementGroup } from '@/lib/bookingRequestGroups'
+import { CLEANER_CANCELLED_REASON, RESPONSE_EXPIRED_REASON, canRequestReplacements, customerCancelledNote, liveReplacementGroup } from '@/lib/bookingRequestGroups'
+import { requestResponseTimes } from '@/lib/requestResponseWindow'
 import type { TidyTask } from '@/app/dashboard/types'
 import MessageThreadView, { type ChatMessage } from './MessageThreadView'
 import { isBlockedBetween } from '@/lib/userBlocks'
@@ -33,7 +34,7 @@ export default async function MessageThreadPage({
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, tidy_pro_id, tidy_pro_name, tidy_pro_photo_url, scheduled_date, scheduled_time, estimated_duration_minutes, task_list, will_provide_supplies, total_customer_charge, status, decision_status, progress_status, user_unread, request_group_id, scheduled_date, stripe_payment_intent_id, stripe_refund_id, cancelled_reason, time_zone, recurring_booking_id, full_service'
+      'id, tidy_pro_id, tidy_pro_name, tidy_pro_photo_url, scheduled_date, scheduled_time, estimated_duration_minutes, task_list, will_provide_supplies, total_customer_charge, status, decision_status, progress_status, user_unread, request_group_id, scheduled_date, stripe_payment_intent_id, stripe_refund_id, cancelled_reason, time_zone, recurring_booking_id, full_service, created_at, response_window_started_at'
     )
     .eq('id', bookingId)
     .eq('user_id', session.profileId)
@@ -75,6 +76,9 @@ export default async function MessageThreadPage({
 
   const blocked = await isBlockedBetween(admin, session.profileId, booking.tidy_pro_id)
 
+  const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
+  const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
+
   return (
     <MessageThreadView
       blocked={blocked}
@@ -91,6 +95,8 @@ export default async function MessageThreadPage({
       canChooseReplacements={canRequestReplacements(booking, replacementGroup != null)}
       replacesOneAtATime={booking.full_service != null}
       cleanerCancelled={booking.cancelled_reason === CLEANER_CANCELLED_REASON}
+      responseExpired={booking.cancelled_reason === RESPONSE_EXPIRED_REASON}
+      respondBy={respondBy}
       cancelledNote={customerCancelledNote(booking.cancelled_reason)}
       status={booking.status ?? 'pending'}
       decisionStatus={booking.decision_status}

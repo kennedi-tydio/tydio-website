@@ -2,6 +2,7 @@ import type { createAdminClient } from '@/lib/supabase/admin'
 import type { TidyTask } from '@/app/dashboard/types'
 import {
   CLEANER_CANCELLED_REASON,
+  RESPONSE_EXPIRED_REASON,
   closeGroupIfNoRequestsLeft,
   refundBookingTotal,
   refundUpchargesForReplacement,
@@ -11,7 +12,17 @@ import { hasAcceptanceWindowClosed } from '@/lib/bookingTime'
 import { withdrawPendingProposals } from '@/lib/bookingTimeProposals'
 import { dropPendingUpcharges, refundUpchargesOfUnpaidVisit } from '@/lib/bookingUpcharges'
 import { notifyCustomer } from '@/lib/customerNotifications'
-import { notifyBookingDeclined, notifyCleanerCancelled, notifyCleanerCancelledRefunded, notifyRecurringVisitCancelledByTidyPro } from '@/lib/notifications'
+import {
+  type NotificationPayload,
+  notifyBookingDeclined,
+  notifyCleanerCancelled,
+  notifyCleanerCancelledRefunded,
+  notifyRecurringVisitCancelledByTidyPro,
+  notifyRequestExpiredForCustomer,
+  notifyRequestResponseExpired,
+} from '@/lib/notifications'
+import { sendPushForPayload } from '@/lib/push'
+import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { isUnpaidVisit } from '@/lib/recurringPayments'
 import { userFacingError } from '@/lib/userFacingError'
 import { emailAdminOfTidyProCancel } from '@/lib/tidyProCancelAlert'
@@ -143,7 +154,9 @@ async function cancelForTidyPro(
     // cleaner's visit comes back.
     await dropPendingUpcharges(admin, input.bookingId)
     await refundUpchargesForReplacement(admin, input.bookingId).catch((err) => console.error('Upcharge refund failed', input.bookingId, err))
-    await notifyCustomer(admin, booking.user_id, notifyCleanerCancelled(cleanerName, input.bookingId, booking.full_service != null))
+    await notifyCustomer(admin, booking.user_id, notifyCleanerCancelled(cleanerName, input.bookingId, booking.full_service != null), {
+      holdTextInQuietHours: { bookingId: input.bookingId, timeZone: booking.time_zone },
+    })
   }
 
   return { success: true }
@@ -157,9 +170,35 @@ export async function declineRequestForTidyPro(
   // Why they declined, for admins only. Left out when an admin action ends the request.
   input: { bookingId: string; tidyProId: string; reason?: { reason: string; note: string | null } }
 ): Promise<{ success: true } | { error: string }> {
+  return endPendingRequest(admin, { ...input, why: 'declined' })
+}
+
+// A Tidy Pro who didn't accept or decline within their response window
+// (lib/requestResponseWindow). The request ends exactly as if they'd declined it, so the
+// customer can choose a replacement, and the Tidy Pro is told it expired.
+export async function expireRequestForTidyPro(
+  admin: Admin,
+  input: { bookingId: string; tidyProId: string }
+): Promise<{ success: true } | { error: string }> {
+  const result = await endPendingRequest(admin, { ...input, why: 'expired' })
+  if ('success' in result) await notifyTidyPro(admin, input.tidyProId, notifyRequestResponseExpired(input.bookingId))
+  return result
+}
+
+async function notifyTidyPro(admin: Admin, tidyProId: string, payload: NotificationPayload): Promise<void> {
+  const { data: tidyPro } = await admin.from('tidypro_profiles').select('phone, sms_consent').eq('id', tidyProId).maybeSingle()
+  if (canSendSms(tidyPro?.sms_consent ?? null, tidyPro?.phone ?? null)) await sendSmsForPayload(tidyPro!.phone!, payload).catch(() => {})
+  await sendPushForPayload(tidyProId, payload).catch(() => {})
+}
+
+async function endPendingRequest(
+  admin: Admin,
+  input: { bookingId: string; tidyProId: string; why: 'declined' | 'expired'; reason?: { reason: string; note: string | null } }
+): Promise<{ success: true } | { error: string }> {
+  const expired = input.why === 'expired'
   const { data: booking } = await admin
     .from('bookings')
-    .select('id, user_id, status, request_group_id, full_service')
+    .select('id, user_id, status, request_group_id, full_service, time_zone')
     .eq('id', input.bookingId)
     .eq('tidy_pro_id', input.tidyProId)
     .maybeSingle()
@@ -170,10 +209,19 @@ export async function declineRequestForTidyPro(
 
   // The customer's payment backs every request in a group, so one cleaner declining
   // mustn't touch it. The customer only hears about it if nobody is left to accept.
+  // An expired request has status 'declined' too, with its own reason, so everything that
+  // follows a decline (replacements, the replace page) works the same. Its decision_status
+  // is 'expired', which leaves it out of the Tidy Pro's acceptance rate (057).
   const inGroup = booking.request_group_id != null
   const { data: declined, error } = await admin
     .from('bookings')
-    .update({ decision_status: 'declined', status: 'declined', tidy_pro_unread: false, ...(inGroup ? {} : { user_unread: true }) })
+    .update({
+      decision_status: expired ? 'expired' : 'declined',
+      status: 'declined',
+      tidy_pro_unread: expired,
+      ...(expired ? { cancelled_reason: RESPONSE_EXPIRED_REASON } : {}),
+      ...(inGroup ? {} : { user_unread: true }),
+    })
     .eq('id', input.bookingId)
     .eq('status', 'pending')
     .select('id')
@@ -193,7 +241,13 @@ export async function declineRequestForTidyPro(
   } else {
     // The payment stays where it is: the customer can send this to other cleaners with no
     // new charge. It's refunded if they cancel, or when the booking time arrives.
-    await notifyCustomer(admin, booking.user_id, notifyBookingDeclined(input.bookingId, booking.full_service != null))
+    const fullService = booking.full_service != null
+    await notifyCustomer(
+      admin,
+      booking.user_id,
+      expired ? notifyRequestExpiredForCustomer(input.bookingId, fullService) : notifyBookingDeclined(input.bookingId, fullService),
+      { holdTextInQuietHours: { bookingId: input.bookingId, timeZone: booking.time_zone } }
+    )
   }
   return { success: true }
 }

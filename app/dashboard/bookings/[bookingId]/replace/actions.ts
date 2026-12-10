@@ -16,6 +16,7 @@ import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { sendPushForPayload } from '@/lib/push'
 import type { TidyTask } from '@/app/dashboard/types'
 import { bookedTaskName } from '@/lib/laundry'
+import { respondWithinForSchedule } from '@/lib/requestResponseWindow'
 import { checklistInsertRows, fullServiceLabel, readSnapshot } from '@/lib/fullServiceBooking'
 
 // A Standard / Deep Cleaning: one Tidy Pro at a time, at their own price, with the
@@ -160,7 +161,7 @@ export async function sendReplacementRequestsAction(
   await Promise.all(
     requests.map(async (request) => {
       if (!request.tidy_pro_id) return
-      const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(fullService))
+      const payload = notifyNewBookingRequest(profile?.first_name ?? 'A customer', request.id, fullServiceLabel(fullService), respondWithinForSchedule(booking.scheduled_date, booking.scheduled_time, booking.time_zone))
       const { data: tidyPro } = await admin
         .from('tidypro_profiles')
         .select('phone, sms_consent')

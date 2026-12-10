@@ -5,6 +5,10 @@ import { sendPush } from '@/lib/push'
 import { captureServerEvent } from '@/lib/posthogServer'
 import { timeZoneForState } from '@/lib/serviceTimeZone'
 import { readQuoteDetails } from '@/lib/quoteDetails'
+import { firstSendableTime, inQuietHours } from '@/lib/quietHours'
+
+// Quiet hours (9 p.m. – 9 a.m. local) live in lib/quietHours, shared with other customer texts.
+export { QUIET_START_HOUR, QUIET_END_HOUR, inQuietHours, firstSendableTime } from '@/lib/quietHours'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -49,9 +53,6 @@ export const COOLDOWN_DAYS = 7
 export const ATTRIBUTION_DAYS = 7
 // A quote first noticed this long after its last view is too old to start reminders for.
 export const START_WINDOW_HOURS = 6
-// Quiet hours, local time: from 9 p.m. to 9 a.m.
-export const QUIET_START_HOUR = 21
-export const QUIET_END_HOUR = 9
 // The last step has no later one to overtake it; quiet hours hold a send back at most
 // 12 hours, so past this it's stale.
 export const LAST_STEP_GRACE_HOURS = 13
@@ -70,21 +71,6 @@ function siteUrl(path: string): string {
 }
 
 // ── Timing ───────────────────────────────────────────────────────────────────
-
-export function localHour(now: Date, timeZone: string): number {
-  const read = (tz: string) =>
-    Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).formatToParts(now).find((p) => p.type === 'hour')?.value)
-  try {
-    return read(timeZone)
-  } catch {
-    return read(DEFAULT_RECOVERY_TIME_ZONE)
-  }
-}
-
-export function inQuietHours(now: Date, timeZone: string): boolean {
-  const hour = localHour(now, timeZone)
-  return hour >= QUIET_START_HOUR || hour < QUIET_END_HOUR
-}
 
 export function recoveryTimeZone(state: string | null | undefined): string {
   return timeZoneForState(state) ?? DEFAULT_RECOVERY_TIME_ZONE
@@ -798,12 +784,6 @@ export async function syncRecoveryEmailOpens(admin: Admin, now: Date = new Date(
 
 // ── One-off backfill ─────────────────────────────────────────────────────────
 
-// The first moment from `now` that isn't in the customer's quiet hours.
-export function firstSendableTime(now: Date, timeZone: string): Date {
-  let t = now.getTime()
-  for (let i = 0; i < 24 * 12 && inQuietHours(new Date(t), timeZone); i++) t += 5 * MINUTE
-  return new Date(t)
-}
 
 export type BackfillPlan = { customerId: string; quoteId: string; kind: RecoveryKind; hasPush: boolean; firstSendAt: string }
 

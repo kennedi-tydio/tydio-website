@@ -8,6 +8,7 @@ import { CLEANER_CANCELLED_REASON, cleanerCancelledNote } from '@/lib/bookingReq
 import { haversineDistanceMiles } from '@/lib/cleanerMatching'
 import { canCall } from '@/lib/maskedCalls'
 import { bookingStartInstant, scheduleForViewer } from '@/lib/bookingTime'
+import { requestResponseTimes } from '@/lib/requestResponseWindow'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import type { TidyTask } from '@/app/dashboard/types'
 import ProMessageThreadView, { type ChatMessage } from './ProMessageThreadView'
@@ -41,7 +42,7 @@ export default async function ProMessageThreadPage({
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, user_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pets, notes, will_provide_supplies, cleaner_pay, status, decision_status, progress_status, tidy_pro_unread, cancelled_reason, time_zone, recurring_booking_id, payment_due_at, pricing_breakdown'
+      'id, user_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pets, notes, will_provide_supplies, cleaner_pay, status, decision_status, progress_status, tidy_pro_unread, cancelled_reason, time_zone, recurring_booking_id, payment_due_at, pricing_breakdown, created_at, response_window_started_at'
     )
     .eq('id', bookingId)
     .eq('tidy_pro_id', session.profileId)
@@ -120,6 +121,9 @@ export default async function ProMessageThreadPage({
 
   const blocked = await isBlockedBetween(admin, booking.user_id, session.profileId)
 
+  const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
+  const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
+
   return (
     <ProMessageThreadView
       blocked={blocked}
@@ -170,6 +174,7 @@ export default async function ProMessageThreadPage({
       cancelledNote={cleanerCancelledNote(booking.cancelled_reason)}
       cancelledByMe={booking.cancelled_reason === CLEANER_CANCELLED_REASON}
       decisionStatus={booking.decision_status}
+      respondBy={respondBy}
       progressStatus={booking.progress_status}
       messages={messages}
       recurrence={recurrence}

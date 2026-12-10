@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { CLEANER_CANCELLED_REASON, bookingsBeingReplaced, isAwaitingReplacements, isHiddenGroupRequest } from '@/lib/bookingRequestGroups'
+import { CLEANER_CANCELLED_REASON, RESPONSE_EXPIRED_REASON, bookingsBeingReplaced, isAwaitingReplacements, isHiddenGroupRequest } from '@/lib/bookingRequestGroups'
 import { todayInZone } from '@/lib/bookingTime'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import { getUnreadMessageCountForUser } from '@/lib/bookings'
@@ -58,7 +58,7 @@ export default async function BookingsPage() {
       bucket,
       today,
       recurring: b.recurring_booking_id != null,
-      droppedByTidyPro: dropped ? (b.cancelled_reason === CLEANER_CANCELLED_REASON ? 'cancelled' : 'declined') : null,
+      droppedByTidyPro: dropped ? (b.cancelled_reason === CLEANER_CANCELLED_REASON ? 'cancelled' : b.cancelled_reason === RESPONSE_EXPIRED_REASON ? 'expired' : 'declined') : null,
       // An upcharge waiting to be paid (see lib/bookingUpcharges).
       // An unpaid upcharge, or a recurring visit whose charge failed (lib/recurringPayments).
       needsAttention:

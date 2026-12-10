@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test-only Supabase mock */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/email', () => ({
   sendEmail: vi.fn(),
@@ -91,5 +91,53 @@ describe('notifyCustomer', () => {
   it('does not throw when email fails', async () => {
     email.mockRejectedValue(new Error('brevo down'))
     await expect(notifyCustomer(adminWith(customer), 'c1', payload)).resolves.toBeUndefined()
+  })
+})
+
+describe('notifyCustomer holding a replacement text in quiet hours', () => {
+  const hold = { holdTextInQuietHours: { bookingId: 'b1', timeZone: 'America/New_York' } }
+
+  function adminRecordingInserts() {
+    const inserts: any[] = []
+    const chain: any = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: customer }) }
+    const admin = {
+      from: (table: string) => (table === 'customer_text_queue' ? { insert: async (row: any) => (inserts.push(row), { error: null }) } : chain),
+    } as any
+    return { admin, inserts }
+  }
+
+  afterEach(() => vi.useRealTimers())
+
+  it('queues the text for 9 a.m. at night, but pushes and emails now', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T04:00:00Z')) // 11 p.m. Eastern
+    const { admin, inserts } = adminRecordingInserts()
+    await notifyCustomer(admin, 'c1', payload, hold)
+    expect(sms).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledOnce()
+    expect(email).toHaveBeenCalledOnce()
+    expect(inserts).toHaveLength(1)
+    expect(inserts[0]).toMatchObject({ user_id: 'c1', booking_id: 'b1', kind: 'replacement_choice', payload })
+    expect(inserts[0].send_after).toBe('2026-12-10T14:00:00.000Z') // 9 a.m. Eastern
+  })
+
+  it('texts straight away in the daytime', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T17:00:00Z')) // noon Eastern
+    const { admin, inserts } = adminRecordingInserts()
+    await notifyCustomer(admin, 'c1', payload, hold)
+    expect(sms).toHaveBeenCalledOnce()
+    expect(inserts).toHaveLength(0)
+  })
+
+  it('queues nothing for someone who hasn’t opted in to texts', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T04:00:00Z'))
+    const inserts: any[] = []
+    const chain: any = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { ...customer, sms_consent: null } }) }
+    const admin = { from: (table: string) => (table === 'customer_text_queue' ? { insert: async (r: any) => (inserts.push(r), { error: null }) } : chain) } as any
+    await notifyCustomer(admin, 'c1', payload, hold)
+    expect(inserts).toHaveLength(0)
+    expect(push).toHaveBeenCalledOnce()
   })
 })
