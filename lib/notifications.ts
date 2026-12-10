@@ -78,6 +78,36 @@ export function notifyReplacementDeclined(bookingId: string, expired = false): N
   }
 }
 
+// No other Tidy Pro is free to take over, so rather than ask them to choose, the booking
+// is canceled (lib/replacementOffer). `why` says what happened to their Tidy Pro.
+export function notifyNoReplacementAvailable(why: 'declined' | 'expired' | 'cancelled'): NotificationPayload {
+  const what = { declined: 'Your Tidy Pro declined your booking', expired: 'Your Tidy Pro didn’t respond to your booking request in time', cancelled: 'Your Tidy Pro canceled your booking' }[why]
+  return {
+    title: 'Booking canceled',
+    body: `${what}, and no other Tidy Pro is available at that time, so your booking has been canceled and your payment refunded, minus the nonrefundable booking fees. Your tasks are back on your list.`,
+    url: siteUrl('/dashboard'),
+  }
+}
+
+// While their request is still waiting: they can send it to another available Tidy Pro
+// too (lib/askAnotherTidyPro). Texts end with the link.
+export function notifyCanAskAnother(bookingId: string, cleanerFirstName: string): NotificationPayload {
+  return {
+    title: 'Ask another Tidy Pro',
+    body: `${cleanerFirstName} hasn’t accepted your booking request yet. Other Tidy Pros are available, so you can send it to one of them too, and whoever accepts first gets it. If their price is higher, you’ll pay the difference when you send it; if it’s lower, you’ll get the difference back when they accept. Choose here:`,
+    url: siteUrl(`/dashboard/bookings/${bookingId}/ask-another`),
+  }
+}
+
+// A Tidy Pro asked later accepted at a lower price than what was paid.
+export function notifyLowerPriceRefunded(amount: number, bookingId: string): NotificationPayload {
+  return {
+    title: 'Price difference refunded',
+    body: `Your Tidy Pro’s price is lower, so we’ve refunded $${amount.toFixed(2)} to your card. Refunds usually reach your card within 5–10 business days.`,
+    url: siteUrl(`/dashboard/bookings/${bookingId}`),
+  }
+}
+
 export function notifyRequestFilled(bookingId: string): NotificationPayload {
   return {
     title: 'Request no longer available',

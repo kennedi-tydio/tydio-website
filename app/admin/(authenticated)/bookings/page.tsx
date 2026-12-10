@@ -10,6 +10,7 @@ import {
   CLEANER_NO_SHOW_REASON,
   LATE_CANCEL_REASON,
   NO_ACCESS_REASON,
+  NO_REPLACEMENT_REASON,
   NO_RESPONSE_REASON,
   RESPONSE_EXPIRED_REASON,
   REQUEST_FILLED_REASON,
@@ -86,6 +87,8 @@ function canceledBy(b: { cancelled_reason: string | null }): string {
       return 'Tidy Pro never arrived'
     case NO_RESPONSE_REASON:
       return 'Automatic, no Tidy Pro responded'
+    case NO_REPLACEMENT_REASON:
+      return 'Automatic, no replacement Tidy Pro available'
     case RESPONSE_EXPIRED_REASON:
       return 'Customer, after Tidy Pro didn’t respond in time'
     case ALL_DECLINED_REASON:

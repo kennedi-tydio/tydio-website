@@ -11,6 +11,7 @@ import {
   notifyAdminCancelledRequest,
   notifyAllRequestsDeclined,
   notifyBookingExpired,
+  notifyLowerPriceRefunded,
   notifyReplacementsDeclined,
   notifyRequestExpired,
   notifyRequestFilled,
@@ -69,6 +70,9 @@ export const LATE_CANCEL_REASON = 'late_cancel'
 // (lib/requestResponseWindow). It's declined, not canceled: the customer can choose a
 // replacement. Stays on the booking if the customer then cancels it themselves.
 export const RESPONSE_EXPIRED_REASON = 'response_expired'
+// Declined, canceled or expired with no other Tidy Pro free to take over, so canceled
+// and refunded minus the booking fees rather than offering replacements (lib/replacementOffer).
+export const NO_REPLACEMENT_REASON = 'no_replacement'
 // Reported incidents the admin settles (see lib/bookingIncidents).
 export const NO_ACCESS_REASON = 'no_access'
 export const CLEANER_NO_SHOW_REASON = 'cleaner_no_show'
@@ -80,6 +84,7 @@ export function cleanerCancelledNote(reason: string | null): string | null {
   if (reason === REQUEST_FILLED_REASON) return 'Another Tidy Pro accepted this booking first'
   if (reason === NO_RESPONSE_REASON) return 'This request expired because it was not accepted at least an hour before the booking'
   if (reason === RESPONSE_EXPIRED_REASON) return 'This request expired because it wasn’t accepted or declined in time'
+  if (reason === NO_REPLACEMENT_REASON) return 'The customer’s booking was canceled because no other Tidy Pro was available'
   if (reason === LATE_CANCEL_REASON) return 'The customer canceled less than 2 hours before the booking, so you’ll still be paid 50% of your pay for it'
   if (reason === NO_ACCESS_REASON) return 'You reported that you couldn’t get in. Our team will review it and email you about your pay'
   if (reason === CLEANER_NO_SHOW_REASON) return 'The customer reported that you didn’t arrive. Our team will review it and email you'
@@ -90,6 +95,7 @@ export function cleanerCancelledNote(reason: string | null): string | null {
 
 export function customerCancelledNote(reason: string | null): string | null {
   if (reason === NO_RESPONSE_REASON) return 'No Tidy Pro accepted by an hour before the booking time, so it was canceled and your payment refunded, minus the nonrefundable booking fees.'
+  if (reason === NO_REPLACEMENT_REASON) return 'No other Tidy Pro was available, so your booking was canceled and your payment refunded, minus the nonrefundable booking fees.'
   if (reason === ALL_DECLINED_REASON) return 'The Tidy Pros you asked declined, so your booking was canceled and your payment refunded, minus the nonrefundable booking fees.'
   if (reason === CLEANER_CANCELLED_REASON) return 'Your Tidy Pro canceled less than an hour before the booking, so your payment has been refunded in full.'
   if (reason === NO_ACCESS_REASON) return 'Your Tidy Pro couldn’t get into your home, so the booking was canceled. Our team will review it and email you about any refund.'
@@ -444,6 +450,9 @@ export async function restoreBookingTasks(admin: Admin, userId: string, tasks: T
   await admin.from('booking_drafts').update({ task_list: merged as never }).eq('id', draft.id)
 }
 
+// Called once a request in a group is accepted: withdraws the others, refunds any price
+// difference charged for them, and refunds the difference if the Tidy Pro who accepted
+// costs less than what was paid (lib/askAnotherTidyPro).
 export async function cancelOtherRequests(admin: Admin, groupId: string, acceptedBookingId: string): Promise<void> {
   const { data: others } = await admin
     .from('bookings')
@@ -452,6 +461,9 @@ export async function cancelOtherRequests(admin: Admin, groupId: string, accepte
     .eq('status', 'pending')
     .neq('id', acceptedBookingId)
     .select('id, tidy_pro_id')
+
+  await refundLosingDifferences(admin, (others ?? []).map((b) => b.id)).catch((err) => console.error('Refunding price differences failed', groupId, err))
+  await settleLowerPrice(admin, groupId, acceptedBookingId).catch((err) => console.error('Refunding a lower price failed', groupId, acceptedBookingId, err))
 
   await Promise.all(
     (others ?? [])
@@ -526,6 +538,56 @@ async function closeAndRefundGroup(
 // Refunds the paid upcharges on these bookings with the same refund as the booking's own
 // payment. The payment itself is already refunded by now, so a failure here is logged for
 // the admin rather than undoing that.
+// A price difference charged for a Tidy Pro who didn't end up with the booking: refunded
+// in full, Stripe's fee included, since nothing was bought with it.
+export async function refundLosingDifferences(admin: Admin, requestIds: string[]): Promise<void> {
+  for (const requestId of requestIds) {
+    const differences = (await getPaidUpcharges(admin, requestId)).filter((u) => u.replacementDifference)
+    const refunds: { upchargeId: string; refundId: string | null }[] = []
+    for (const u of differences) {
+      try {
+        const refund = await stripe.refunds.create({ payment_intent: u.paymentIntentId }, { idempotencyKey: `refund-losing-difference-${u.id}` })
+        refunds.push({ upchargeId: u.id, refundId: refund.id })
+      } catch (err) {
+        console.error('Could not refund a losing price difference', u.id, err)
+      }
+    }
+    await markUpchargesRefunded(admin, refunds)
+  }
+}
+
+// Pure: how much to refund when a Tidy Pro whose price is lower accepts, in cents. Only
+// the price of the service differs; booking fees aren't part of it.
+export function lowerPriceRefundCents(paidChargedPrice: number | null, acceptedChargedPrice: number | null): number {
+  if (paidChargedPrice == null || acceptedChargedPrice == null) return 0
+  return Math.max(0, Math.round(Number(paidChargedPrice) * 100) - Math.round(Number(acceptedChargedPrice) * 100))
+}
+
+// In a group asked from the start, the first request records what was paid. Requests
+// asked from it later (lib/askAnotherTidyPro) can cost less; when one of those is
+// accepted, the difference comes back from the shared payment, tagged so later refunds
+// of the booking work from what's left.
+async function settleLowerPrice(admin: Admin, groupId: string, acceptedBookingId: string): Promise<void> {
+  const { data: group } = await admin
+    .from('booking_request_groups')
+    .select('original_booking_id, primary_booking_id, chain, stripe_payment_intent_id, user_id')
+    .eq('id', groupId)
+    .maybeSingle()
+  if (!group || group.chain || group.original_booking_id != null || !group.primary_booking_id || group.primary_booking_id === acceptedBookingId) return
+
+  const { data: rows } = await admin.from('bookings').select('id, charged_price').in('id', [group.primary_booking_id, acceptedBookingId])
+  const paid = rows?.find((r) => r.id === group.primary_booking_id)?.charged_price ?? null
+  const accepted = rows?.find((r) => r.id === acceptedBookingId)?.charged_price ?? null
+  const cents = lowerPriceRefundCents(paid, accepted)
+  if (cents <= 0) return
+
+  await stripe.refunds.create(
+    { payment_intent: group.stripe_payment_intent_id, amount: cents, metadata: { tydio_refund: REPLACEMENT_DIFFERENCE_REFUND } },
+    { idempotencyKey: `lower-price-refund-${acceptedBookingId}` }
+  )
+  await notifyCustomer(admin, group.user_id, notifyLowerPriceRefunded(cents / 100, acceptedBookingId))
+}
+
 async function refundHeldUpcharges(admin: Admin, bookingIds: string[], refund: (paymentIntentId: string) => Promise<string | null>): Promise<void> {
   for (const bookingId of bookingIds) {
     const upcharges = await getPaidUpcharges(admin, bookingId)
@@ -597,8 +659,13 @@ export async function closeGroupIfNoRequestsLeft(admin: Admin, groupId: string):
       .maybeSingle()
     // Left as is if their time ran out, so it isn't counted against their acceptance rate.
     await admin.from('bookings').update({ decision_status: 'declined' }).eq('id', group.primary_booking_id).neq('decision_status', 'expired')
-    await notifyCustomer(admin, group.user_id, notifyAllRequestsDeclined(group.primary_booking_id, primary?.full_service != null, expired), {
-      holdTextInQuietHours: { bookingId: group.primary_booking_id, timeZone: primary?.time_zone ?? null },
+    // Only if someone else is free to take it; otherwise it's canceled and refunded.
+    // Imported here: lib/replacementOffer imports this module.
+    const { offerReplacementsOrCancel } = await import('@/lib/replacementOffer')
+    await offerReplacementsOrCancel(admin, {
+      bookingId: group.primary_booking_id,
+      payload: notifyAllRequestsDeclined(group.primary_booking_id, primary?.full_service != null, expired),
+      why: expired ? 'expired' : 'declined',
     })
     return
   }
@@ -957,7 +1024,10 @@ export async function expireBooking(
     status: string | null
     stripe_payment_intent_id: string | null
     task_list: unknown
-  }
+  },
+  // Also used when no replacement is available (lib/replacementOffer), with its own reason
+  // and message. Either way it's the same refund, minus the booking fees.
+  { reason = NO_RESPONSE_REASON, payload = notifyBookingExpired() }: { reason?: string; payload?: NotificationPayload } = {}
 ): Promise<void> {
   if (!booking.status) return
   // With any upcharges held on it: a replacement chain's price differences.
@@ -965,7 +1035,7 @@ export async function expireBooking(
 
   const { data: updated } = await admin
     .from('bookings')
-    .update({ status: 'cancelled', cancelled_reason: NO_RESPONSE_REASON, stripe_refund_id: refundId, user_unread: true, tidy_pro_unread: booking.status === 'pending' })
+    .update({ status: 'cancelled', cancelled_reason: reason, stripe_refund_id: refundId, user_unread: true, tidy_pro_unread: booking.status === 'pending' })
     .eq('id', booking.id)
     .eq('status', booking.status)
     .select('id')
@@ -973,7 +1043,7 @@ export async function expireBooking(
   if (!updated || updated.length === 0) return
 
   await restoreBookingTasks(admin, booking.user_id, (booking.task_list as TidyTask[] | null) ?? [])
-  await notifyCustomer(admin, booking.user_id, notifyBookingExpired())
+  await notifyCustomer(admin, booking.user_id, payload)
   if (booking.status === 'pending' && booking.tidy_pro_id) {
     await notifyCleaner(admin, booking.tidy_pro_id, notifyRequestExpired(booking.id))
   }

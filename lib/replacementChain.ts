@@ -429,13 +429,16 @@ export async function sendChainReplacementRequest(
   return { success: true }
 }
 
-async function chargeDifference(
+// Charges a pricier Tidy Pro's difference to the card, recorded as a price-difference
+// upcharge on their request. `key` makes it once only (a chain round's group, or the
+// request itself for lib/askAnotherTidyPro).
+export async function chargeDifference(
   admin: Admin,
   customerId: string,
   requestId: string,
   paymentMethodId: string,
-  price: ReplacementPrice,
-  groupId: string
+  price: Pick<ReplacementPrice, 'difference' | 'extraCharge'>,
+  key: string
 ): Promise<{ success: true } | { error: string; paymentFailed?: true }> {
   let paymentIntentId: string
   try {
@@ -449,7 +452,7 @@ async function chargeDifference(
         confirm: true,
         metadata: { profile_id: customerId, booking_id: requestId, kind: 'replacement_difference' },
       },
-      { idempotencyKey: `replacement-difference-${groupId}` }
+      { idempotencyKey: `replacement-difference-${key}` }
     )
     paymentIntentId = intent.id
   } catch (err) {
@@ -515,7 +518,13 @@ export async function returnChainPaymentToOriginal(admin: Admin, groupId: string
     await expireBooking(admin, original)
     return
   }
-  await notifyCustomer(admin, group.user_id, notifyReplacementDeclined(original.id, await anyRequestExpired(admin, groupId)), {
-    holdTextInQuietHours: { bookingId: original.id, timeZone: original.time_zone },
+  // Only if someone else is free to take it; otherwise it's canceled and refunded.
+  // Imported here: lib/replacementOffer imports this module.
+  const expired = await anyRequestExpired(admin, groupId)
+  const { offerReplacementsOrCancel } = await import('@/lib/replacementOffer')
+  await offerReplacementsOrCancel(admin, {
+    bookingId: original.id,
+    payload: notifyReplacementDeclined(original.id, expired),
+    why: expired ? 'expired' : 'declined',
   })
 }

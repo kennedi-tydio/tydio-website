@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { ALL_DECLINED_REASON, NO_RESPONSE_REASON } from '@/lib/bookingRequestGroups'
+import { ALL_DECLINED_REASON, NO_REPLACEMENT_REASON, NO_RESPONSE_REASON } from '@/lib/bookingRequestGroups'
 import { oneRowPerRequest, prosAskedByRow } from '@/lib/adminBookingRows'
 import { saveCancellationReviewAction } from '../../actions'
 import ReviewForm from '../ReviewForm'
@@ -11,6 +11,7 @@ const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wi
 const REASON_LABELS: Record<string, string> = {
   [NO_RESPONSE_REASON]: 'No pros available',
   [ALL_DECLINED_REASON]: 'Everyone declined',
+  [NO_REPLACEMENT_REASON]: 'No replacement available',
 }
 
 function fullName(p: { first_name: string | null; last_name: string | null } | undefined): string {

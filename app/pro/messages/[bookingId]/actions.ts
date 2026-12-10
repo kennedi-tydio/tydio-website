@@ -134,7 +134,9 @@ export async function acceptBookingRequestAction(bookingId: string): Promise<{ s
   if (outcome === 'not_pending') return { error: 'This request has already been resolved.' }
   if (outcome !== 'accepted') return { error: 'Booking not found.' }
 
-  if (booking.request_group_id) await cancelOtherRequests(admin, booking.request_group_id, bookingId)
+  // Read again: the customer may have asked another Tidy Pro a moment ago (lib/askAnotherTidyPro).
+  const groupId = (await admin.from('bookings').select('request_group_id').eq('id', bookingId).maybeSingle()).data?.request_group_id ?? booking.request_group_id
+  if (groupId) await cancelOtherRequests(admin, groupId, bookingId)
   // A visit of a recurring booking: accepting it accepts every later visit too.
   await acceptSeriesForBooking(admin, bookingId, session.profileId)
   await withdrawPendingProposals(admin, bookingId)

@@ -171,6 +171,8 @@ type Props = {
   responseExpired?: boolean
   // While pending: when the cleaner has to answer by.
   respondBy?: { deadlineMs: number; handsBack: boolean } | null
+  // While pending: where to send it to another Tidy Pro too, when that's possible.
+  askAnotherHref?: string | null
   cancelledNote: string | null
   status: string
   decisionStatus: string
@@ -203,6 +205,7 @@ export default function MessageThreadView({
   cleanerCancelled,
   responseExpired = false,
   respondBy = null,
+  askAnotherHref = null,
   cancelledNote,
   status: initialStatus,
   decisionStatus,
@@ -485,6 +488,15 @@ export default function MessageThreadView({
 
           {outcome === 'pending' && respondBy && !pendingProposal && (
             <RespondByNote deadlineMs={respondBy.deadlineMs} handsBack={respondBy.handsBack} viewer="customer" tidyProName={firstName} />
+          )}
+          {outcome === 'pending' && askAnotherHref && (
+            <Link
+              href={askAnotherHref}
+              className="block w-full mt-4 py-2.5 rounded-xl text-center text-sm font-semibold text-white"
+              style={{ backgroundColor: 'var(--color-brand)' }}
+            >
+              Ask another Tidy Pro
+            </Link>
           )}
           {outcome === 'pending' && (
             <button

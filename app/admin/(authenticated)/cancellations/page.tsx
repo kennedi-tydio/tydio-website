@@ -6,6 +6,7 @@ import {
   CLEANER_NO_SHOW_REASON,
   LATE_CANCEL_REASON,
   NO_ACCESS_REASON,
+  NO_REPLACEMENT_REASON,
   NO_RESPONSE_REASON,
   REQUEST_FILLED_REASON,
 } from '@/lib/bookingRequestGroups'
@@ -19,7 +20,7 @@ const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wi
 
 // Closed by the system rather than by a person: another Tidy Pro took the request, or
 // nobody took it (those are on /admin/no-pros). Incidents (no access, no-show) have their own tab.
-const NOT_A_CANCELLATION = [REQUEST_FILLED_REASON, NO_RESPONSE_REASON, ALL_DECLINED_REASON, NO_ACCESS_REASON, CLEANER_NO_SHOW_REASON]
+const NOT_A_CANCELLATION = [REQUEST_FILLED_REASON, NO_RESPONSE_REASON, ALL_DECLINED_REASON, NO_REPLACEMENT_REASON, NO_ACCESS_REASON, CLEANER_NO_SHOW_REASON]
 
 function fullName(p: { first_name: string | null; last_name: string | null } | undefined): string {
   return [p?.first_name, p?.last_name].filter(Boolean).join(' ') || '—'

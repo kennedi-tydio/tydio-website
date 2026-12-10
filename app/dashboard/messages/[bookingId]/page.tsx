@@ -9,6 +9,7 @@ import { isRecurrenceFrequency, recurrenceScheduleLabel } from '@/lib/recurrence
 import { listTaskAdditions } from '@/lib/bookingTaskAdditions'
 import { CLEANER_CANCELLED_REASON, RESPONSE_EXPIRED_REASON, canRequestReplacements, customerCancelledNote, liveReplacementGroup } from '@/lib/bookingRequestGroups'
 import { requestResponseTimes } from '@/lib/requestResponseWindow'
+import { askAnotherState, loadAskAnotherBooking } from '@/lib/askAnotherTidyPro'
 import type { TidyTask } from '@/app/dashboard/types'
 import MessageThreadView, { type ChatMessage } from './MessageThreadView'
 import { isBlockedBetween } from '@/lib/userBlocks'
@@ -77,6 +78,9 @@ export default async function MessageThreadPage({
   const blocked = await isBlockedBetween(admin, session.profileId, booking.tidy_pro_id)
 
   const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
+  // While waiting, the customer can send it to another Tidy Pro too (lib/askAnotherTidyPro).
+  const askAnotherBooking = booking.status === 'pending' ? await loadAskAnotherBooking(admin, booking.id, session.profileId) : null
+  const canAskAnother = askAnotherBooking != null && (await askAnotherState(admin, askAnotherBooking))
   const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
 
   return (
@@ -97,6 +101,7 @@ export default async function MessageThreadPage({
       cleanerCancelled={booking.cancelled_reason === CLEANER_CANCELLED_REASON}
       responseExpired={booking.cancelled_reason === RESPONSE_EXPIRED_REASON}
       respondBy={respondBy}
+      askAnotherHref={canAskAnother ? `/dashboard/bookings/${booking.id}/ask-another` : null}
       cancelledNote={customerCancelledNote(booking.cancelled_reason)}
       status={booking.status ?? 'pending'}
       decisionStatus={booking.decision_status}

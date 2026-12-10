@@ -630,7 +630,11 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'If nobody accepts by one hour before the start time, the booking is canceled and you’re refunded everything except the booking fees. If a Tidy Pro cancels an hour or less before the start, you get a full refund, including the booking fees.',
+            text: 'Don’t want to wait? While your request is still waiting, tap Ask another Tidy Pro to send it to one more available Tidy Pro too. Whoever accepts first gets the booking, and the other request is withdrawn. If their price is higher, you pay the difference when you send it, and it’s refunded in full if they don’t take the booking. If their price is lower and they accept, the difference is refunded to you.',
+          },
+          {
+            type: 'p',
+            text: 'If no other Tidy Pro is available when your request is declined, expires or is canceled, we won’t ask you to choose. Your booking is canceled and you’re refunded everything except the booking fees. If nobody accepts by one hour before the start time, the booking is canceled the same way. If a Tidy Pro cancels an hour or less before the start, you get a full refund, including the booking fees.',
           },
         ],
       },

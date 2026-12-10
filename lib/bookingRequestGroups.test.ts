@@ -8,12 +8,15 @@ vi.mock('@/lib/stripe', () => ({
   },
 }))
 vi.mock('@/lib/sms', () => ({ canSendSms: () => false, sendSmsForPayload: vi.fn() }))
+// Whether anyone is free to replace them is checked against live availability; stubbed here.
+vi.mock('@/lib/replacementOffer', () => ({ offerReplacementsOrCancel: vi.fn().mockResolvedValue('offered') }))
 vi.mock('@/lib/push', () => ({ sendPushForPayload: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/email', () => ({ sendEmail: vi.fn().mockResolvedValue(undefined), emailShell: (b: string) => b, escapeHtml: (v: string) => v, TYDIO_ADMIN_EMAIL: 'a@example.com' }))
 
 import { stripe } from '@/lib/stripe'
 import { sendPushForPayload } from '@/lib/push'
 import { sendEmail } from '@/lib/email'
+import { offerReplacementsOrCancel } from '@/lib/replacementOffer'
 import {
   ADMIN_CANCELLED_REASON,
   ALL_DECLINED_REASON,
@@ -30,6 +33,7 @@ import {
   expireBooking,
   expireUnacceptedBookings,
   isHiddenGroupRequest,
+  lowerPriceRefundCents,
   refundBookingInFull,
   refundBookingTotal,
   refundLateCancellation,
@@ -257,6 +261,71 @@ describe('cancelOtherRequests', () => {
   })
 })
 
+describe('cancelOtherRequests settling prices (asking another Tidy Pro)', () => {
+  const group = { original_booking_id: null, primary_booking_id: 'b1', chain: false, stripe_payment_intent_id: 'pi_1', user_id: 'c1' }
+  const losingDifference = { id: 'u1', stripe_payment_intent_id: 'pi_up', amount: 10, customer_charge: 10.62, cleaner_pay: 0, replacement_difference: true }
+
+  it('refunds in full a price difference charged for a Tidy Pro who didn’t get the booking', async () => {
+    refundCreate.mockResolvedValue({ id: 're_up' } as any)
+    const { admin, updates } = fakeAdmin(
+      { bookings: [{ data: [{ id: 'b2', tidy_pro_id: 'p2' }] }], booking_upcharges: [{ data: [losingDifference] }] },
+      { booking_request_groups: group }
+    )
+    await cancelOtherRequests(admin, 'g1', 'b1')
+    expect(refundCreate).toHaveBeenCalledTimes(1)
+    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_up' }, { idempotencyKey: 'refund-losing-difference-u1' })
+    expect(updates).toContainEqual({ table: 'booking_upcharges', values: expect.objectContaining({ status: 'refunded', stripe_refund_id: 're_up' }) })
+  })
+
+  it('leaves other upcharges alone', async () => {
+    const { admin } = fakeAdmin(
+      { bookings: [{ data: [{ id: 'b2', tidy_pro_id: 'p2' }] }], booking_upcharges: [{ data: [{ ...losingDifference, replacement_difference: false }] }] },
+      { booking_request_groups: group }
+    )
+    await cancelOtherRequests(admin, 'g1', 'b1')
+    expect(refundCreate).not.toHaveBeenCalled()
+  })
+
+  it('refunds the difference when a cheaper Tidy Pro asked later accepts, tagged as a price difference', async () => {
+    const { admin } = fakeAdmin(
+      { bookings: [{ data: [] }, { data: [{ id: 'b1', charged_price: 150 }, { id: 'b2', charged_price: 120.5 }] }] },
+      { booking_request_groups: group }
+    )
+    await cancelOtherRequests(admin, 'g1', 'b2')
+    expect(refundCreate).toHaveBeenCalledWith(
+      { payment_intent: 'pi_1', amount: 2950, metadata: { tydio_refund: 'replacement_difference' } },
+      { idempotencyKey: 'lower-price-refund-b2' }
+    )
+    expect(push.mock.calls.at(-1)?.[1]).toMatchObject({ title: 'Price difference refunded', body: expect.stringContaining('$29.50') })
+  })
+
+  it('refunds nothing when the first Tidy Pro accepts, or the one who accepts costs the same or more', async () => {
+    for (const [accepted, prices] of [
+      ['b1', [{ id: 'b1', charged_price: 150 }]],
+      ['b2', [{ id: 'b1', charged_price: 150 }, { id: 'b2', charged_price: 150 }]],
+      ['b2', [{ id: 'b1', charged_price: 150 }, { id: 'b2', charged_price: 180 }]],
+    ] as const) {
+      const { admin } = fakeAdmin({ bookings: [{ data: [] }, { data: prices }] }, { booking_request_groups: group })
+      await cancelOtherRequests(admin, 'g1', accepted)
+    }
+    expect(refundCreate).not.toHaveBeenCalled()
+  })
+
+  it('refunds nothing in a replacement chain or a replacement round', async () => {
+    for (const g of [{ ...group, chain: true }, { ...group, original_booking_id: 'b0' }]) {
+      const { admin } = fakeAdmin({ bookings: [{ data: [] }, { data: [{ id: 'b1', charged_price: 150 }, { id: 'b2', charged_price: 100 }] }] }, { booking_request_groups: g })
+      await cancelOtherRequests(admin, 'g1', 'b2')
+    }
+    expect(refundCreate).not.toHaveBeenCalled()
+  })
+
+  it('works out the lower price refund in cents', () => {
+    expect(lowerPriceRefundCents(150, 120.5)).toBe(2950)
+    expect(lowerPriceRefundCents(99.99, 100)).toBe(0)
+    expect(lowerPriceRefundCents(null, 50)).toBe(0)
+  })
+})
+
 describe('closeGroupIfNoRequestsLeft', () => {
   const openGroup = { data: [{ user_id: 'customer_1', stripe_payment_intent_id: 'pi_1', original_booking_id: 'b0' }] }
 
@@ -306,7 +375,12 @@ describe('closeGroupIfNoRequestsLeft for a booking first sent to several cleaner
     })
     // Unless the first choice's time ran out (see endPendingRequest), which stays 'expired'.
     expect(updates[2]).toEqual({ table: 'bookings', values: { decision_status: 'declined' } })
-    expect(push.mock.calls[0][1]).toMatchObject({ url: expect.stringContaining('/dashboard/bookings/b1/replace') })
+    // Offered replacements only if someone's available (lib/replacementOffer).
+    expect(vi.mocked(offerReplacementsOrCancel)).toHaveBeenCalledWith(admin, {
+      bookingId: 'b1',
+      payload: expect.objectContaining({ url: expect.stringContaining('/dashboard/bookings/b1/replace') }),
+      why: 'declined',
+    })
   })
 
   it('does nothing if a cleaner accepted at the same moment', async () => {

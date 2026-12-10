@@ -4,6 +4,7 @@ import {
   CLEANER_CANCELLED_REASON,
   RESPONSE_EXPIRED_REASON,
   closeGroupIfNoRequestsLeft,
+  refundLosingDifferences,
   refundBookingTotal,
   refundUpchargesForReplacement,
   restoreBookingTasks,
@@ -23,6 +24,7 @@ import {
 } from '@/lib/notifications'
 import { sendPushForPayload } from '@/lib/push'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
+import { offerReplacementsOrCancel } from '@/lib/replacementOffer'
 import { isUnpaidVisit } from '@/lib/recurringPayments'
 import { userFacingError } from '@/lib/userFacingError'
 import { emailAdminOfTidyProCancel } from '@/lib/tidyProCancelAlert'
@@ -154,8 +156,11 @@ async function cancelForTidyPro(
     // cleaner's visit comes back.
     await dropPendingUpcharges(admin, input.bookingId)
     await refundUpchargesForReplacement(admin, input.bookingId).catch((err) => console.error('Upcharge refund failed', input.bookingId, err))
-    await notifyCustomer(admin, booking.user_id, notifyCleanerCancelled(cleanerName, input.bookingId, booking.full_service != null), {
-      holdTextInQuietHours: { bookingId: input.bookingId, timeZone: booking.time_zone },
+    // Only if someone else is free to take it; otherwise it's canceled and refunded.
+    await offerReplacementsOrCancel(admin, {
+      bookingId: input.bookingId,
+      payload: notifyCleanerCancelled(cleanerName, input.bookingId, booking.full_service != null),
+      why: 'cancelled',
     })
   }
 
@@ -237,17 +242,23 @@ async function endPendingRequest(
   }
 
   if (booking.request_group_id) {
+    // A price difference charged to ask this Tidy Pro (lib/askAnotherTidyPro) comes back now
+    // they won't take it. Not in a replacement chain, where it goes back to the original.
+    const { data: group } = await admin.from('booking_request_groups').select('chain').eq('id', booking.request_group_id).maybeSingle()
+    if (group && !group.chain) {
+      await refundLosingDifferences(admin, [input.bookingId]).catch((err) => console.error('Refunding a price difference failed', input.bookingId, err))
+    }
     await closeGroupIfNoRequestsLeft(admin, booking.request_group_id)
   } else {
     // The payment stays where it is: the customer can send this to other cleaners with no
     // new charge. It's refunded if they cancel, or when the booking time arrives.
+    // Only if someone else is free to take it; otherwise it's canceled and refunded.
     const fullService = booking.full_service != null
-    await notifyCustomer(
-      admin,
-      booking.user_id,
-      expired ? notifyRequestExpiredForCustomer(input.bookingId, fullService) : notifyBookingDeclined(input.bookingId, fullService),
-      { holdTextInQuietHours: { bookingId: input.bookingId, timeZone: booking.time_zone } }
-    )
+    await offerReplacementsOrCancel(admin, {
+      bookingId: input.bookingId,
+      payload: expired ? notifyRequestExpiredForCustomer(input.bookingId, fullService) : notifyBookingDeclined(input.bookingId, fullService),
+      why: expired ? 'expired' : 'declined',
+    })
   }
   return { success: true }
 }

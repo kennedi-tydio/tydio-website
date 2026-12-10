@@ -324,7 +324,9 @@ export async function respondToTimeProposalAction(
         if (outcome === 'taken') return { error: 'Another Tidy Pro already accepted this booking.' }
         return { error: 'This booking can no longer be changed.' }
       }
-      if (booking.request_group_id) await cancelOtherRequests(admin, booking.request_group_id, bookingId)
+      // Read again: another Tidy Pro may have been asked a moment ago (lib/askAnotherTidyPro).
+      const groupId = (await admin.from('bookings').select('request_group_id').eq('id', bookingId).maybeSingle()).data?.request_group_id ?? booking.request_group_id
+      if (groupId) await cancelOtherRequests(admin, groupId, bookingId)
       await acceptSeriesForBooking(admin, bookingId, tidyProId)
     } else {
       const conflict = await hasScheduleConflict(admin, tidyProId, bookingId, {

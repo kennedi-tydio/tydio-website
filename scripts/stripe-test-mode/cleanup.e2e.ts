@@ -25,7 +25,7 @@ describe('cleanup', () => {
     await db.from('bookings').update({ request_group_id: null }).in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
     await del('booking_request_groups', 'user_id', [s.customerId])
     await del('bookings', 'id', ids)
-    for (const t of ['payment_methods', 'booking_drafts', 'notification_batches', 'push_subscriptions', 'push_tokens', 'user_addresses', 'customer_pets', 'tasks']) {
+    for (const t of ['payment_methods', 'booking_drafts', 'notification_batches', 'push_subscriptions', 'push_tokens', 'user_addresses', 'customer_pets', 'tasks', 'customer_text_queue']) {
       await del(t, 'user_id', people)
     }
     // Left by browser testing (ui-setup.e2e.ts): recurring series, saved searches,

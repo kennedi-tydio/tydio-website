@@ -8,6 +8,7 @@ import {
   CLEANER_NO_SHOW_REASON,
   LATE_CANCEL_REASON,
   NO_ACCESS_REASON,
+  NO_REPLACEMENT_REASON,
   NO_RESPONSE_REASON,
   RESPONSE_EXPIRED_REASON,
   REQUEST_FILLED_REASON,
@@ -66,6 +67,8 @@ function bookingReason(booking: MatchedBooking): { trigger: RefundTrigger; reaso
       return { trigger: 'Admin', reason: 'Admin canceled the booking' }
     case NO_RESPONSE_REASON:
       return { trigger: 'Automatic', reason: 'No Tidy Pro responded in time' }
+    case NO_REPLACEMENT_REASON:
+      return { trigger: 'Automatic', reason: 'Tidy Pro declined, canceled or didn’t respond, and no replacement was available' }
     case RESPONSE_EXPIRED_REASON:
       return { trigger: 'Customer', reason: 'Customer canceled after their Tidy Pro didn’t respond in time' }
     case ALL_DECLINED_REASON:
