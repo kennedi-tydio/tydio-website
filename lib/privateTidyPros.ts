@@ -20,12 +20,20 @@ export function isHiddenFromCustomer(tidyProId: string | null, customerId: strin
   return !customerId || !allowed.includes(customerId)
 }
 
-// The founder's own accounts used for testing on the live site: the private Tidy Pros and
-// the customer accounts allowed to book them. Left out of admin booking counts so test
-// bookings don't inflate real activity.
-const TEST_ACCOUNT_IDS = new Set<string>(
-  Object.entries(PRIVATE_TIDY_PROS).flatMap(([tidyProId, customerIds]) => [tidyProId, ...customerIds])
-)
+// The Stripe test-mode harness's accounts (scripts/stripe-test-mode), made 2026-11-22.
+const STRIPE_HARNESS_ACCOUNT_IDS = [
+  '2d3f8cdd-a0a8-4510-a31a-f39245e9b18e', // Stripe Test Customer (kennedicoats773+stripetest)
+  '47ec51ff-7c7b-4586-ae9b-538f1b173e89', // Stripe Test Pro (rvrblossom+stripetest)
+  'abc5ed36-254c-44d0-ae15-9e78bc957298', // Stripe Test Pro Two (rvrblossom+stripetest2)
+]
+
+// The founder's own accounts used for testing on the live site: the private Tidy Pros,
+// the customer accounts allowed to book them, and the Stripe harness's accounts. Left
+// out of admin counts so test activity doesn't inflate real activity.
+const TEST_ACCOUNT_IDS = new Set<string>([
+  ...Object.entries(PRIVATE_TIDY_PROS).flatMap(([tidyProId, customerIds]) => [tidyProId, ...customerIds]),
+  ...STRIPE_HARNESS_ACCOUNT_IDS,
+])
 
 export function isFounderTestAccount(profileId: string | null | undefined): boolean {
   return !!profileId && TEST_ACCOUNT_IDS.has(profileId)

@@ -4,7 +4,7 @@ import { isAvailableForBooking } from '@/lib/cleanerMatching'
 import { withPushStatus } from '@/lib/pushRequirement'
 import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
 import { ACCEPTANCE_RATE_THRESHOLD, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
-import { loadBookingParticipantCounts } from '@/lib/adminUserBookingStats'
+import { loadBookingParticipants } from '@/lib/adminUserBookingStats'
 import { ACTIVE_USER_WINDOW_DAYS } from '@/lib/auth/session'
 import { isFounderTestAccount } from '@/lib/privateTidyPros'
 
@@ -65,10 +65,13 @@ export default async function AdminOverviewPage() {
       }).length
 
   // A failed load shows as "—" rather than a misleading 0.
-  const bookingParticipants = await loadBookingParticipantCounts(admin).catch((err: Error) => {
-    console.error('[Tydio] Counting customers who booked and Tidy Pros who accepted failed:', err.message)
-    return null
-  })
+  const bookingParticipants = await loadBookingParticipants(admin).then(
+    ({ customerIds, tidyProIds }) => ({ customers: customerIds.length, tidyPros: tidyProIds.length }),
+    (err: Error) => {
+      console.error('[Tydio] Counting customers who booked and Tidy Pros who accepted failed:', err.message)
+      return null
+    }
+  )
 
   const lowAcceptanceCount = [...(await getAllAcceptanceStats(admin)).values()].filter(isAcceptanceRateLow).length
 
@@ -118,7 +121,7 @@ export default async function AdminOverviewPage() {
         />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard label="New Users (7d)" value={recentCount ?? 0} color="teal" href={`/admin/users?role=USER&state=`} />
+        <StatCard label="New Users (7d)" value={recentCount ?? 0} color="teal" href="/admin/users?role=USER&joined=7&state=" />
         <StatCard label="Tidy Pro Waitlist" value={tidyProWaitlist} color="amber" href="/admin/users?role=TIDYPRO&status=not_approved&state=" />
         <StatCard label="Tidy Pros Away" value={awayError ? null : awayCount ?? 0} color="amber" href="/admin/users?role=TIDYPRO&available=away&state=" />
       </div>
@@ -166,13 +169,13 @@ function BookingParticipantsCard({ counts }: { counts: { customers: number; tidy
     <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm col-span-2">
       <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Bookings So Far</p>
       <div className="grid grid-cols-2 gap-4">
-        <Link href="/admin/users?role=USER&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
+        <Link href="/admin/users?status=booked&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
           <p className="text-3xl font-bold" style={{ color: 'var(--color-brand)' }}>
             {counts?.customers ?? '—'}
           </p>
           <p className="text-xs text-slate-500 mt-1">customers have booked</p>
         </Link>
-        <Link href="/admin/users?role=TIDYPRO&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
+        <Link href="/admin/users?status=accepted_booking&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
           <p className="text-3xl font-bold" style={{ color: 'var(--color-brand)' }}>
             {counts?.tidyPros ?? '—'}
           </p>

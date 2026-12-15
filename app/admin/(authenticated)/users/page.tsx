@@ -21,7 +21,7 @@ import { onboardingStatusLabel, remainingOnboardingActions } from '@/lib/onboard
 import { loadRatesFor, resolveRates, unpricedFullServices, type FullServiceRates } from '@/lib/fullServiceRates'
 import { MAX_TRAVEL_RADIUS_MILES, WEEKDAY_KEYS, formatCompactTime, isAvailableForBooking, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import Link from 'next/link'
-import { NO_BOOKING_STATS, loadUserBookingStats } from '@/lib/adminUserBookingStats'
+import { NO_BOOKING_STATS, loadBookingParticipants, loadUserBookingStats } from '@/lib/adminUserBookingStats'
 import { ACTIVE_USER_WINDOW_DAYS } from '@/lib/auth/session'
 import { FOUNDER_TEST_ACCOUNT_IDS, isFounderTestAccount } from '@/lib/privateTidyPros'
 import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
@@ -186,14 +186,17 @@ function CustomersNearby({ nearby, note }: { nearby: CustomerNearby[] | null; no
   )
 }
 
+// Matches nobody: for an id filter whose list came back empty.
+const NO_MATCH_ID = '00000000-0000-0000-0000-000000000000'
+
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; role?: string; status?: string; verified?: string; state?: string; city?: string; organic?: string; acceptance?: string; available?: string; favorite?: string }>
+  searchParams: Promise<{ search?: string; role?: string; status?: string; verified?: string; state?: string; city?: string; organic?: string; acceptance?: string; available?: string; favorite?: string; joined?: string }>
 }) {
   // With no state in the URL the page opens on Georgia; picking "All states" sends
   // state= (empty), which shows everyone.
-  const { search = '', role = '', status = '', verified = '', state = DEFAULT_STATE, city = '', organic = '', acceptance = '', available = '', favorite = '' } = await searchParams
+  const { search = '', role = '', status = '', verified = '', state = DEFAULT_STATE, city = '', organic = '', acceptance = '', available = '', favorite = '', joined = '' } = await searchParams
   const admin = createAdminClient()
   const locations = await userLocations(admin)
   // City options are "City, ST" so two same-named cities stay distinct.
@@ -230,6 +233,9 @@ export default async function UsersPage({
     )
   }
   if (role) query = query.eq('role', role as 'USER' | 'TIDYPRO' | 'ADMIN')
+  // Joined in the last N days (the Overview's New Users (7d) card uses 7).
+  const joinedDays = Number(joined)
+  if (joinedDays > 0) query = query.gte('created_at', new Date(Date.now() - joinedDays * 24 * 60 * 60 * 1000).toISOString())
   if (status === 'suspended') query = query.not('suspended_at', 'is', null)
   // Customers who signed in or created their account within the last 30 days, not
   // banned and not the founder's test account (the Overview's Active Users card).
@@ -245,7 +251,14 @@ export default async function UsersPage({
   // test Pros (the Overview's Active Tidy Pros card).
   else if (status === 'bookable') {
     const proIds = (await bookableTidyProIds(admin)).filter((id) => !isFounderTestAccount(id))
-    query = proIds.length ? query.in('id', proIds) : query.in('id', ['00000000-0000-0000-0000-000000000000'])
+    query = query.in('id', proIds.length ? proIds : [NO_MATCH_ID])
+  }
+  // Customers who've sent a booking request, and Tidy Pros who've accepted one (the
+  // Overview's Bookings So Far card). Test accounts are left out, the same as the card.
+  else if (status === 'booked' || status === 'accepted_booking') {
+    const { customerIds, tidyProIds } = await loadBookingParticipants(admin)
+    const ids = status === 'booked' ? customerIds : tidyProIds
+    query = query.in('id', ids.length ? ids : [NO_MATCH_ID])
   }
   else if (status === 'not_approved' || status === 'all_waitlisted') {
     // Tidy Pros not let into the app yet (the Overview's Tidy Pro Waitlist card):
@@ -325,7 +338,7 @@ export default async function UsersPage({
   }
 
   const { data: users, error: usersError, count: userCount } = await query
-  const hasFilters = search || role || status || verified || state || city || organic || acceptance || available || favorite
+  const hasFilters = search || role || status || verified || state || city || organic || acceptance || available || favorite || joined
 
   const cleanerIds = (users ?? []).filter((u) => u.role === 'TIDYPRO').map((u) => u.id)
   const { data: cleanerProfiles } = cleanerIds.length
@@ -441,6 +454,8 @@ export default async function UsersPage({
           <option value="waitlisted">Waitlisted</option>
           <option value="active">Active customers (signed in or joined within 30 days)</option>
           <option value="bookable">Active Tidy Pros (can accept bookings)</option>
+          <option value="booked">Customers who have booked</option>
+          <option value="accepted_booking">Tidy Pros who have accepted a booking</option>
           <option value="booking_allowed">Booking Allowed</option>
           <option value="paused">Paused</option>
           <option value="closed">Closed</option>
@@ -448,6 +463,16 @@ export default async function UsersPage({
           <option value="suspended">Suspended</option>
           <option value="not_approved">Tidy Pros not let in yet</option>
           <option value="all_waitlisted">All waitlisted (customers + Tidy Pros)</option>
+        </select>
+        <select
+          aria-label="Filter by when they joined"
+          name="joined"
+          defaultValue={joined}
+          className="px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-brand"
+        >
+          <option value="">Joined any time</option>
+          <option value="7">Joined in the last 7 days</option>
+          <option value="30">Joined in the last 30 days</option>
         </select>
         <select
           aria-label="Filter by verified"

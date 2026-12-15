@@ -100,7 +100,9 @@ export async function loadUserBookingStats(
 // (lib/privateTidyPros) are left out on both sides.
 export type BookingParticipantRow = { user_id: string | null; tidy_pro_id: string | null; decision_status: string | null }
 
-export function bookingParticipantCounts(rows: BookingParticipantRow[]): { customers: number; tidyPros: number } {
+export type BookingParticipants = { customerIds: string[]; tidyProIds: string[] }
+
+export function bookingParticipants(rows: BookingParticipantRow[]): BookingParticipants {
   const customers = new Set<string>()
   const tidyPros = new Set<string>()
   for (const b of rows) {
@@ -108,10 +110,17 @@ export function bookingParticipantCounts(rows: BookingParticipantRow[]): { custo
     if (b.user_id) customers.add(b.user_id)
     if (b.tidy_pro_id && b.decision_status === 'accepted') tidyPros.add(b.tidy_pro_id)
   }
-  return { customers: customers.size, tidyPros: tidyPros.size }
+  return { customerIds: [...customers], tidyProIds: [...tidyPros] }
 }
 
-export async function loadBookingParticipantCounts(admin: Admin): Promise<{ customers: number; tidyPros: number }> {
+export function bookingParticipantCounts(rows: BookingParticipantRow[]): { customers: number; tidyPros: number } {
+  const { customerIds, tidyProIds } = bookingParticipants(rows)
+  return { customers: customerIds.length, tidyPros: tidyProIds.length }
+}
+
+// The people behind the Overview's Bookings So Far card; /admin/users lists the same
+// sets (status=booked, status=accepted_booking).
+export async function loadBookingParticipants(admin: Admin): Promise<BookingParticipants> {
   const rows: BookingParticipantRow[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
@@ -123,5 +132,5 @@ export async function loadBookingParticipantCounts(admin: Admin): Promise<{ cust
     rows.push(...((data ?? []) as BookingParticipantRow[]))
     if (!data || data.length < PAGE) break
   }
-  return bookingParticipantCounts(rows)
+  return bookingParticipants(rows)
 }
