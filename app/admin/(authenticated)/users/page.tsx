@@ -11,7 +11,8 @@ import { BulkAccountActions, RowAccountActions, RowSelectCheckbox, SelectAllAcco
 import { UserNote } from './UserNote'
 import { FavoriteStar } from './FavoriteStar'
 import { zipLocation } from '@/lib/zipLocation'
-import { customersNearPro, prosNearZip, type CustomerNearby, type CustomerPoint, type ProLocation, type ProNearby } from '@/lib/prosNearZip'
+import { customersNearPro, prosNearZip, type CustomerNearby, type ProLocation, type ProNearby } from '@/lib/prosNearZip'
+import { customerPoints } from '@/lib/customerLocations'
 import { zipCoordinatesFor } from '@/lib/zipCoordinates'
 import { isSamePhone } from '@/lib/smsPhone'
 import { IconLeaf } from '@/app/components/IconLeaf'
@@ -156,43 +157,6 @@ function ProsNearby({ zip, nearby }: { zip: string | null; nearby: ProNearby[] |
       </ul>
     </div>
   )
-}
-
-// Every customer (not suspended or banned) placed at their ZIP's center, for the
-// "customers nearby" list under each Tidy Pro. Their signup ZIP, else their saved
-// address's, the same as the customer rows. Paged because PostgREST caps a
-// response at 1,000 rows.
-async function customerPoints(admin: ReturnType<typeof createAdminClient>): Promise<CustomerPoint[]> {
-  const customers: { id: string; name: string; zip: string | null }[] = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await admin
-      .from('profiles')
-      .select('id, first_name, last_name, zip_code')
-      .eq('role', 'USER')
-      .is('suspended_at', null)
-      .is('banned_at', null)
-      .order('id')
-      .range(from, from + 999)
-    if (error) throw new Error(`Failed to load customer locations: ${error.message}`)
-    for (const c of data) customers.push({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Customer', zip: c.zip_code })
-    if (data.length < 1000) break
-  }
-  const missingZip = customers.filter((c) => !zipCoordinatesFor(c.zip)).map((c) => c.id)
-  const savedZip = new Map<string, string>()
-  for (let i = 0; i < missingZip.length; i += 200) {
-    const { data, error } = await admin
-      .from('user_addresses')
-      .select('user_id, zip_code')
-      .in('user_id', missingZip.slice(i, i + 200))
-      .order('is_default', { ascending: false })
-      .order('created_at', { ascending: true })
-    if (error) throw new Error(`Failed to load customer addresses: ${error.message}`)
-    for (const a of data) if (a.zip_code && !savedZip.has(a.user_id)) savedZip.set(a.user_id, a.zip_code)
-  }
-  return customers.flatMap((c) => {
-    const point = zipCoordinatesFor(c.zip) ?? zipCoordinatesFor(savedZip.get(c.id))
-    return point ? [{ id: c.id, name: c.name, ...point }] : []
-  })
 }
 
 // Under a Tidy Pro's name: how many customers live within their travel radius,

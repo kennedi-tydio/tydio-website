@@ -15,7 +15,7 @@ vi.mock('@/lib/sms', () => ({
 
 import { sendEmail } from '@/lib/email'
 import { sendSmsForPayload } from '@/lib/sms'
-import { onboardingReminderDue, onboardingReminderText, onboardingTextDue, remainingSteps, sendOnboardingReminders } from './onboardingReminders'
+import { customersNearbySentence, onboardingReminderDue, onboardingReminderText, onboardingTextDue, remainingSteps, sendOnboardingReminders } from './onboardingReminders'
 
 const email = vi.mocked(sendEmail)
 const sms = vi.mocked(sendSmsForPayload)
@@ -43,11 +43,12 @@ function cleaner(overrides: any = {}) {
 
 const goodProfile = { id: 'p1', email: 'pro@example.com', first_name: 'Nia', last_name: 'T', email_verified_at: daysAgo(4), booking_access_status: 'booking_allowed', suspended_at: null, banned_at: null }
 
-function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null) {
+function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null, customers: any[] = []) {
   const updates: any[] = []
   const admin = {
     from: (table: string) => {
       let isUpdate = false
+      let customerQuery = false
       const chain: any = {
         select: () => chain,
         update: (values: any) => {
@@ -55,7 +56,12 @@ function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null) {
           updates.push(values)
           return chain
         },
-        eq: () => chain,
+        eq: (column: string, value: string) => {
+          if (column === 'role' && value === 'USER') customerQuery = true
+          return chain
+        },
+        order: () => chain,
+        range: () => chain,
         is: () => chain,
         lte: () => chain,
         gt: () => chain,
@@ -63,6 +69,8 @@ function fakeAdmin(rows: any[], profile: any = goodProfile, check: any = null) {
         in: () => chain,
         then: (resolve: any) => {
           if (isUpdate) return resolve({ data: [{ id: 'p1' }], error: null })
+          if (table === 'profiles' && customerQuery) return resolve({ data: customers, error: null })
+          if (table === 'user_addresses') return resolve({ data: [], error: null })
           if (table === 'profiles') return resolve({ data: profile ? [profile] : [] })
           if (table === 'push_subscriptions') return resolve({ data: rows.map((r) => ({ profile_id: r.id })), error: null })
           if (table === 'background_checks') return resolve({ data: check ? [{ pro_id: 'p1', ...check }] : [] })
@@ -171,6 +179,31 @@ describe('sendOnboardingReminders', () => {
     expect(sms.mock.calls[0][1].body).toContain("customers can't book you")
   })
 
+  it('says how many customers live within their travel radius', async () => {
+    const customers = [
+      { id: 'c1', first_name: 'A', last_name: null, zip_code: '30305' }, // Buckhead, ~1 mi
+      { id: 'c2', first_name: 'B', last_name: null, zip_code: '30308' }, // Midtown, ~5 mi
+      { id: 'c3', first_name: 'C', last_name: null, zip_code: '30901' }, // Augusta, far away
+    ]
+    const pro = cleaner({ cleaner_status: 'applied', latitude: 33.84, longitude: -84.37, phone: '+15555550123', sms_consent: 'opted_in' })
+    const { admin } = fakeAdmin([pro], goodProfile, null, customers)
+    await sendOnboardingReminders(admin, now)
+    expect(email.mock.calls[0][0].htmlContent).toContain('2 customers on Tydio live in your area.')
+    expect(sms.mock.calls[0][1].body).toContain('2 customers on Tydio live in your area. Next:')
+  })
+
+  it('measures from their ZIP when they have no address yet, and leaves out a zero', async () => {
+    const customers = [{ id: 'c1', first_name: 'A', last_name: null, zip_code: '30253' }]
+    const noAddress = { cleaner_status: 'applied', latitude: null, longitude: null, travel_radius_miles: null }
+    const near = fakeAdmin([cleaner(noAddress)], { ...goodProfile, zip_code: '30253' }, null, customers)
+    await sendOnboardingReminders(near.admin, now)
+    expect(email.mock.calls[0][0].htmlContent).toContain('1 customer on Tydio lives in your area.')
+    email.mockClear()
+    const far = fakeAdmin([cleaner(noAddress)], { ...goodProfile, zip_code: '30901' }, null, customers)
+    await sendOnboardingReminders(far.admin, now)
+    expect(email.mock.calls[0][0].htmlContent).not.toContain('in your area')
+  })
+
   it('does not text without SMS consent or a phone', async () => {
     for (const extra of [{ phone: '+15555550123', sms_consent: 'declined' }, { phone: null, sms_consent: 'opted_in' }]) {
       const { admin } = fakeAdmin([cleaner(extra)])
@@ -197,5 +230,16 @@ describe('onboardingReminderText', () => {
     const t = onboardingReminderText('first', 'Nia', [{ label: 'Write your bio', href: '/pro/onboarding' }], 'https://www.tydioapp.com')
     expect(t.body).toBe("Hi Nia, you're a few steps away from getting jobs on Tydio. Next: Write your bio. Finish here:")
     expect(t.url).toBe('https://www.tydioapp.com/pro/onboarding')
+  })
+})
+
+describe('customersNearbySentence', () => {
+  it('leaves out zero and unknown', () => {
+    expect(customersNearbySentence(0)).toBeNull()
+    expect(customersNearbySentence(null)).toBeNull()
+  })
+  it('counts one or many', () => {
+    expect(customersNearbySentence(1)).toBe('1 customer on Tydio lives in your area.')
+    expect(customersNearbySentence(1200)).toBe('1,200 customers on Tydio live in your area.')
   })
 })
