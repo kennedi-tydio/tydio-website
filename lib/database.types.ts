@@ -1391,6 +1391,38 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['promo_code_recipients']['Insert']>
         Relationships: []
       }
+      promo_code_scheduled_sends: {
+        Row: {
+          id: string
+          promo_code_id: string
+          profile_ids: string[]
+          message: string
+          send_at: string
+          status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'canceled'
+          sent_count: number
+          failed_count: number
+          error: string | null
+          claimed_at: string | null
+          created_at: string
+          sent_at: string | null
+        }
+        Insert: {
+          id?: string
+          promo_code_id: string
+          profile_ids: string[]
+          message?: string
+          send_at: string
+          status?: 'scheduled' | 'sending' | 'sent' | 'failed' | 'canceled'
+          sent_count?: number
+          failed_count?: number
+          error?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Update: Partial<Database['public']['Tables']['promo_code_scheduled_sends']['Insert']>
+        Relationships: []
+      }
       job_notifications: {
         Row: {
           id: string

@@ -3,10 +3,8 @@
 import { revalidatePath } from 'next/cache'
 import { isAdminAuthed } from '@/lib/auth/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendEmail } from '@/lib/email'
-import { PROMO_MESSAGE_MAX, parsePromoCodeForm, type PromoCode } from '@/lib/promoCodes'
-import { PROMO_CODE_COLUMNS } from '@/lib/promoCodesData'
-import { promoEmailHtml, promoEmailSubject } from '@/lib/promoCodeEmail'
+import { parsePromoCodeForm } from '@/lib/promoCodes'
+import { loadSendablePromo, parsePromoSendAt, sendPromoToCustomers, validatePromoMessage } from '@/lib/promoCodeSend'
 
 export type PromoFormState = { error?: string; message?: string; createdId?: string }
 
@@ -49,77 +47,65 @@ export async function deletePromoCodeAction(id: string): Promise<{ error?: strin
   return {}
 }
 
+// Emails the code now, or, when a send date and time are given, schedules it for then
+// (sent by /api/cron/promo-sends).
 export async function sendPromoCodeAction(_prev: PromoFormState, formData: FormData): Promise<PromoFormState> {
   if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
 
   const promoId = String(formData.get('promo_code_id') ?? '')
   const ids = [...new Set(formData.getAll('ids').map(String).filter(Boolean))]
   const message = String(formData.get('message') ?? '').trim()
+  const scheduled = formData.get('when') === 'later'
   if (!promoId) return { error: 'Choose a promo code to send.' }
   if (ids.length === 0) return { error: 'Select at least one customer.' }
-  if (message.length > PROMO_MESSAGE_MAX) return { error: `Keep the message under ${PROMO_MESSAGE_MAX} characters.` }
+  const messageError = validatePromoMessage(message)
+  if (messageError) return { error: messageError }
 
   const admin = createAdminClient()
-  const { data: promoRow } = await admin.from('promo_codes').select(PROMO_CODE_COLUMNS).eq('id', promoId).is('deleted_at', null).maybeSingle()
-  const promo = promoRow as PromoCode | null
-  if (!promo) return { error: 'That promo code no longer exists.' }
-  if (!promo.active) return { error: `${promo.code} is turned off. Turn it on before sending it.` }
-  if (promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now()) return { error: `${promo.code} has expired.` }
 
-  // Only customers, whatever ids were posted.
-  const { data: people, error } = await admin
-    .from('profiles')
-    .select('id, email, first_name')
-    .in('id', ids)
-    .eq('role', 'USER')
-    .is('banned_at', null)
-  if (error) return { error: error.message }
-  if (!people?.length) return { error: 'None of those customers can be emailed.' }
+  if (scheduled) {
+    const loaded = await loadSendablePromo(admin, promoId)
+    if ('error' in loaded) return loaded
+    const when = parsePromoSendAt(String(formData.get('send_date') ?? ''), String(formData.get('send_time') ?? ''), loaded.promo)
+    if ('error' in when) return when
 
-  const subject = promoEmailSubject(promo)
-  const sent: string[] = []
-  // Small batches, so a big send doesn't open hundreds of connections to Brevo at once.
-  for (let i = 0; i < people.length; i += 10) {
-    await Promise.all(
-      people.slice(i, i + 10).map(async (p) => {
-        try {
-          await sendEmail({
-            to: [{ email: p.email, name: p.first_name ?? undefined }],
-            subject,
-            htmlContent: promoEmailHtml({
-              code: promo.code,
-              discount_type: promo.discount_type,
-              discount_value: Number(promo.discount_value),
-              firstName: p.first_name,
-              expiresAt: promo.expires_at,
-              maxUsesPerCustomer: promo.max_uses_per_customer,
-              message,
-            }),
-          })
-          sent.push(p.id)
-        } catch (err) {
-          console.error(`[Tydio] Promo email to ${p.id} failed:`, err)
-        }
-      })
-    )
+    const { error } = await admin
+      .from('promo_code_scheduled_sends')
+      .insert({ promo_code_id: promoId, profile_ids: ids, message, send_at: when.sendAt.toISOString() })
+    if (error) return { error: error.message }
+
+    revalidatePath('/admin/promo-codes')
+    const label = when.sendAt.toLocaleString('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York',
+    })
+    return {
+      message: `${loaded.promo.code} will be emailed to ${ids.length} ${ids.length === 1 ? 'customer' : 'customers'} on ${label} ET.`,
+    }
   }
 
-  // Recorded only for emails that went out: a recipients-only code works for exactly these people.
-  if (sent.length > 0) {
-    const now = new Date().toISOString()
-    await admin
-      .from('promo_code_recipients')
-      .upsert(sent.map((profile_id) => ({ promo_code_id: promo.id, profile_id, emailed_at: now })), { onConflict: 'promo_code_id,profile_id' })
-  }
-
+  const result = await sendPromoToCustomers(admin, promoId, ids, message)
   revalidatePath('/admin/promo-codes')
-  const failed = people.length - sent.length
-  if (sent.length === 0) return { error: 'No emails could be sent. Check the Brevo settings and try again.' }
+  if ('error' in result) return result
   return {
     message:
-      `Emailed ${promo.code} to ${sent.length} ${sent.length === 1 ? 'customer' : 'customers'}.` +
-      (failed > 0 ? ` ${failed} failed to send.` : ''),
+      `Emailed ${result.code} to ${result.sent} ${result.sent === 1 ? 'customer' : 'customers'}.` +
+      (result.failed > 0 ? ` ${result.failed} failed to send.` : ''),
   }
+}
+
+// Only a send that hasn't started yet can be canceled.
+export async function cancelScheduledPromoSendAction(id: string): Promise<{ error?: string }> {
+  if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
+  const { data, error } = await createAdminClient()
+    .from('promo_code_scheduled_sends')
+    .update({ status: 'canceled' })
+    .eq('id', id)
+    .eq('status', 'scheduled')
+    .select('id')
+  if (error) return { error: error.message }
+  revalidatePath('/admin/promo-codes')
+  if (!data?.length) return { error: 'That send has already gone out or was canceled.' }
+  return {}
 }
 
 export async function setPromoFailureResolvedAction(id: string, resolved: boolean): Promise<{ error?: string }> {

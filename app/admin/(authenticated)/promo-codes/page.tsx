@@ -1,11 +1,11 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { listPromoCodesForAdmin, listPromoRecipientCandidates } from '@/lib/promoCodesData'
-import PromoCodesAdmin, { type PromoEmailedRecipient } from './PromoCodesAdmin'
+import PromoCodesAdmin, { type PromoEmailedRecipient, type ScheduledPromoSend } from './PromoCodesAdmin'
 import PromoFailures, { type PromoFailure } from './PromoFailures'
 
 export default async function PromoCodesPage() {
   const admin = createAdminClient()
-  const [promos, customers, { data: recipients }, { data: failures }] = await Promise.all([
+  const [promos, customers, { data: recipients }, { data: failures }, { data: scheduledRows }] = await Promise.all([
     listPromoCodesForAdmin(admin),
     listPromoRecipientCandidates(admin),
     admin
@@ -13,6 +13,13 @@ export default async function PromoCodesPage() {
       .select('promo_code_id, profile_id, emailed_at')
       .order('emailed_at', { ascending: false }),
     admin.from('promo_code_failures').select('*').order('created_at', { ascending: false }).limit(200),
+    // Upcoming sends, plus recent ones that went out or failed.
+    admin
+      .from('promo_code_scheduled_sends')
+      .select('id, promo_code_id, profile_ids, message, send_at, status, sent_count, failed_count, error')
+      .neq('status', 'canceled')
+      .order('send_at', { ascending: false })
+      .limit(50),
   ])
 
   // Names and emails for everyone a code went to, banned or not (customers above leaves banned accounts out).
@@ -37,6 +44,19 @@ export default async function PromoCodesPage() {
     })
   }
 
+  const codeById = new Map(promos.map((p) => [p.id, p.code]))
+  const scheduled: ScheduledPromoSend[] = (scheduledRows ?? []).map((r) => ({
+    id: r.id,
+    code: codeById.get(r.promo_code_id) ?? 'Deleted code',
+    recipients: r.profile_ids.length,
+    message: r.message,
+    sendAt: r.send_at,
+    status: r.status,
+    sentCount: r.sent_count,
+    failedCount: r.failed_count,
+    error: r.error,
+  }))
+
   return (
     <div>
       <h1 className="text-2xl font-bold text-slate-900 mb-1">Promo Codes</h1>
@@ -47,7 +67,7 @@ export default async function PromoCodesPage() {
       </p>
       <div className="space-y-6">
         <PromoFailures failures={(failures ?? []) as PromoFailure[]} />
-        <PromoCodesAdmin promos={promos} customers={customers} emailedTo={emailedTo} emailedList={emailedList} />
+        <PromoCodesAdmin promos={promos} customers={customers} emailedTo={emailedTo} emailedList={emailedList} scheduled={scheduled} />
       </div>
     </div>
   )

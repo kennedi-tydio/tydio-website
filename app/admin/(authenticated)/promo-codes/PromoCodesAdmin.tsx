@@ -12,7 +12,14 @@ import {
   type PromoDiscountType,
 } from '@/lib/promoCodes'
 import type { AdminPromoCode, PromoRecipientCandidate } from '@/lib/promoCodesData'
-import { createPromoCodeAction, deletePromoCodeAction, sendPromoCodeAction, setPromoCodeActiveAction, type PromoFormState } from './actions'
+import {
+  cancelScheduledPromoSendAction,
+  createPromoCodeAction,
+  deletePromoCodeAction,
+  sendPromoCodeAction,
+  setPromoCodeActiveAction,
+  type PromoFormState,
+} from './actions'
 
 const inputClass =
   'w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-brand transition-colors'
@@ -26,12 +33,43 @@ export type PromoEmailedRecipient = {
   emailedAt: string
 }
 
+// A promo email set to go out later, or one that recently did.
+export type ScheduledPromoSend = {
+  id: string
+  code: string
+  recipients: number
+  message: string
+  sendAt: string
+  status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'canceled'
+  sentCount: number
+  failedCount: number
+  error: string | null
+}
+
 type Props = {
   promos: AdminPromoCode[]
   customers: PromoRecipientCandidate[]
   emailedTo: Record<string, string[]>
   // Per code, newest first.
   emailedList: Record<string, PromoEmailedRecipient[]>
+  scheduled: ScheduledPromoSend[]
+}
+
+// Today's date in Eastern time, as YYYY-MM-DD, for the schedule picker's minimum.
+function todayEastern(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+}
+
+function dateTimeEastern(iso: string): string {
+  return new Date(iso).toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'America/New_York',
+  })
 }
 
 function displayName(c: PromoRecipientCandidate): string {
@@ -200,21 +238,25 @@ function SendPromoCodeForm({
   emailedTo,
   selectedPromoId,
   onSelectPromo,
-}: Omit<Props, 'emailedList'> & { selectedPromoId: string; onSelectPromo: (id: string) => void }) {
-  const [state, action] = useActionState(async (prev: PromoFormState, formData: FormData) => {
-    const result = await sendPromoCodeAction(prev, formData)
-    // Once a send goes out, start fresh so the same people/message aren't re-sent by accident.
-    if (!result.error) {
-      setSelected(new Set())
-      setMessage('')
-    }
-    return result
-  }, {})
+}: Omit<Props, 'emailedList' | 'scheduled'> & { selectedPromoId: string; onSelectPromo: (id: string) => void }) {
+  const [when, setWhen] = useState<'now' | 'later'>('now')
+  const [sendDate, setSendDate] = useState(todayEastern)
+  const [sendTime, setSendTime] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [optedInOnly, setOptedInOnly] = useState(false)
   const [hideAlreadySent, setHideAlreadySent] = useState(false)
   const [message, setMessage] = useState('')
+  const [state, action] = useActionState(async (prev: PromoFormState, formData: FormData) => {
+    const result = await sendPromoCodeAction(prev, formData)
+    // Once a send goes out or is scheduled, start fresh so the same people/message aren't re-sent by accident.
+    if (!result.error) {
+      setSelected(new Set())
+      setMessage('')
+      setSendTime('')
+    }
+    return result
+  }, {})
 
   const sendable = promos.filter((p) => p.active && !isExpired(p))
   const promo = sendable.find((p) => p.id === selectedPromoId) ?? null
@@ -249,7 +291,12 @@ function SendPromoCodeForm({
       notOptedIn > 0
         ? `\n\n${notOptedIn} of them didn't opt in to marketing emails. Only send to them if this is a personal offer they'd expect.`
         : ''
-    if (!window.confirm(`Email ${promo?.code} to ${count} ${count === 1 ? 'customer' : 'customers'}?${warning}`)) e.preventDefault()
+    const people = `${count} ${count === 1 ? 'customer' : 'customers'}`
+    const question =
+      when === 'later'
+        ? `Schedule ${promo?.code} to be emailed to ${people} on ${sendDate} at ${sendTime} ET?`
+        : `Email ${promo?.code} to ${people}?`
+    if (!window.confirm(`${question}${warning}`)) e.preventDefault()
   }
 
   if (sendable.length === 0) {
@@ -358,11 +405,55 @@ function SendPromoCodeForm({
         <p className="text-xs text-slate-400 mt-1">Shown above the code. The email already says what the code takes off and how to use it.</p>
       </div>
 
+      <fieldset>
+        <legend className="block text-sm font-semibold text-slate-900 mb-1">When</legend>
+        <div className="flex rounded-lg border border-slate-200 overflow-hidden w-fit" role="radiogroup">
+          {(['now', 'later'] as const).map((w) => (
+            <label
+              key={w}
+              className={`cursor-pointer px-3 py-2 text-sm font-medium ${when === w ? 'bg-slate-100 text-slate-900' : 'text-slate-500'}`}
+            >
+              <input type="radio" name="when" value={w} checked={when === w} onChange={() => setWhen(w)} className="sr-only" />
+              {w === 'now' ? 'Send now' : 'Schedule for later'}
+            </label>
+          ))}
+        </div>
+        {when === 'later' && (
+          <div className="mt-2">
+            <div className="flex gap-2 flex-wrap">
+              <input
+                name="send_date"
+                type="date"
+                aria-label="Send date"
+                required
+                min={todayEastern()}
+                max={promo?.expires_at ? new Date(promo.expires_at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : undefined}
+                value={sendDate}
+                onChange={(e) => setSendDate(e.target.value)}
+                className={`${inputClass} w-auto`}
+              />
+              <input
+                name="send_time"
+                type="time"
+                aria-label="Send time"
+                required
+                value={sendTime}
+                onChange={(e) => setSendTime(e.target.value)}
+                className={`${inputClass} w-auto`}
+              />
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Eastern time. Goes out within a minute of then. If the code is turned off, deleted or expired by that time, it won&apos;t be sent.
+            </p>
+          </div>
+        )}
+      </fieldset>
+
       <div className="flex items-center gap-4 flex-wrap">
         <Submit
-          idle={`Email ${selected.size} ${selected.size === 1 ? 'customer' : 'customers'}`}
-          busy="Sending…"
-          disabled={!promo || selected.size === 0}
+          idle={`${when === 'later' ? 'Schedule for' : 'Email'} ${selected.size} ${selected.size === 1 ? 'customer' : 'customers'}`}
+          busy={when === 'later' ? 'Scheduling…' : 'Sending…'}
+          disabled={!promo || selected.size === 0 || (when === 'later' && (!sendDate || !sendTime))}
         />
         <Status state={state} />
       </div>
@@ -582,7 +673,86 @@ function PromoCodeTable({ promos, emailedList }: { promos: AdminPromoCode[]; ema
   )
 }
 
-export default function PromoCodesAdmin({ promos, customers, emailedTo, emailedList }: Props) {
+function ScheduledSends({ sends }: { sends: ScheduledPromoSend[] }) {
+  const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+
+  if (sends.length === 0) return null
+  // Soonest upcoming first, then what already went out, newest first.
+  const upcoming = sends.filter((s) => s.status === 'scheduled' || s.status === 'sending').reverse()
+  const past = sends.filter((s) => s.status === 'sent' || s.status === 'failed').slice(0, 10)
+
+  function cancel(s: ScheduledPromoSend) {
+    if (!window.confirm(`Cancel the ${s.code} email to ${s.recipients} ${s.recipients === 1 ? 'customer' : 'customers'} on ${dateTimeEastern(s.sendAt)}?`)) return
+    setError(null)
+    startTransition(async () => {
+      const result = await cancelScheduledPromoSendAction(s.id)
+      if (result.error) setError(result.error)
+    })
+  }
+
+  return (
+    <div className={cardClass}>
+      <div className="flex items-baseline justify-between mb-3">
+        <h2 className="font-semibold text-slate-900">Scheduled emails</h2>
+        {error && <p role="alert" className="text-red-500 text-xs">{error}</p>}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+              <th className="py-2 pr-4 font-medium">Code</th>
+              <th className="py-2 pr-4 font-medium">Send time (ET)</th>
+              <th className="py-2 pr-4 font-medium">Customers</th>
+              <th className="py-2 pr-4 font-medium">Message</th>
+              <th className="py-2 pr-4 font-medium">Status</th>
+              <th className="py-2 font-medium"><span className="sr-only">Cancel</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {[...upcoming, ...past].map((s) => (
+              <tr key={s.id}>
+                <td className="py-2.5 pr-4 font-mono font-semibold text-slate-900">{s.code}</td>
+                <td className="py-2.5 pr-4 text-slate-700 whitespace-nowrap">{dateTimeEastern(s.sendAt)}</td>
+                <td className="py-2.5 pr-4 text-slate-700">{s.recipients}</td>
+                <td className="py-2.5 pr-4 text-slate-500 max-w-xs truncate" title={s.message}>{s.message || '—'}</td>
+                <td className="py-2.5 pr-4 text-xs font-semibold">
+                  {s.status === 'scheduled' && <span className="text-sky-700">Scheduled</span>}
+                  {s.status === 'sending' && <span className="text-amber-700">Sending…</span>}
+                  {s.status === 'sent' && (
+                    <span className="text-green-700">
+                      Sent to {s.sentCount}
+                      {s.failedCount > 0 && <span className="text-red-600"> · {s.failedCount} failed</span>}
+                    </span>
+                  )}
+                  {s.status === 'failed' && (
+                    <span className="text-red-600" title={s.error ?? undefined}>
+                      Not sent{s.error ? `: ${s.error}` : ''}
+                    </span>
+                  )}
+                </td>
+                <td className="py-2.5 text-right">
+                  {s.status === 'scheduled' && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => cancel(s)}
+                      className="text-xs font-semibold text-red-600 hover:text-red-700 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export default function PromoCodesAdmin({ promos, customers, emailedTo, emailedList, scheduled }: Props) {
   // The code the email form sends; a newly created code is picked automatically.
   const [chosenPromoId, setChosenPromoId] = useState<string | null>(null)
   const firstSendable = promos.find((p) => p.active && !isExpired(p))?.id ?? ''
@@ -599,6 +769,7 @@ export default function PromoCodesAdmin({ promos, customers, emailedTo, emailedL
           onSelectPromo={setChosenPromoId}
         />
       </div>
+      <ScheduledSends sends={scheduled} />
       <PromoCodeTable promos={promos} emailedList={emailedList} />
     </div>
   )
