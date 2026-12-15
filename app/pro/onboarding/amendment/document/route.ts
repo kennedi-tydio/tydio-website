@@ -9,10 +9,11 @@ export async function GET() {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') return NextResponse.json({ error: 'Not authorized' }, { status: 401 })
 
-  const amendment = await pendingAmendment(createAdminClient(), session.profileId)
+  const admin = createAdminClient()
+  const amendment = await pendingAmendment(admin, session.profileId)
   if (!amendment) return NextResponse.json({ error: 'No amendment to sign' }, { status: 404 })
 
-  const pdf = await readAmendmentPdf(amendment, session.profileId)
+  const pdf = await readAmendmentPdf(admin, amendment, session.profileId)
   if (!pdf) return NextResponse.json({ error: 'No amendment to sign' }, { status: 404 })
   return new NextResponse(Buffer.from(pdf), {
     headers: {

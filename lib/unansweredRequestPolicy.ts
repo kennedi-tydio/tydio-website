@@ -18,6 +18,9 @@ export const UNANSWERED_REQUEST_EVENT = 'request_unanswered'
 // a report on /admin/reports takes it out of the count.
 export const BAN_AT_STREAK = 2
 
+// Amendment No. 2 (lib/legal/agreementAmendments), which adds this policy to the agreement.
+export const POLICY_AMENDMENT_VERSION = '2026-11-04.2+amendment-2'
+
 export type UnansweredAction = 'warning' | 'ban_threshold'
 
 export function unansweredAction(streak: number): UnansweredAction {
@@ -26,6 +29,9 @@ export function unansweredAction(streak: number): UnansweredAction {
 
 export type UnansweredOutcome =
   | { recorded: false; reason: 'answered' | 'not_tidy_pro' | 'already_recorded' | 'error' }
+  // Filed on /admin/reports, but before the Tidy Pro agreed to the policy: no warning, and
+  // it doesn't count toward two in a row.
+  | { recorded: false; reason: 'not_agreed' }
   | { recorded: true; streak: number; action: UnansweredAction }
 
 type RequestTimes = { response_window_started_at: string | null; created_at: string }
@@ -110,10 +116,33 @@ export async function handleUnansweredRequest(
       .order('created_at', { ascending: false })
     if ((earlier ?? []).some((e) => e.booking_id === input.bookingId)) return { recorded: false, reason: 'already_recorded' }
 
-    // The streak continues from the last unanswered request unless they answered one
-    // they got after it.
+    // The policy is Amendment No. 2 to their agreement, and covers only requests they got
+    // on or after signing it. An earlier one is still filed, so the admin sees it, but
+    // quietly: nothing is sent and it doesn't count.
+    const { data: agreed } = await admin
+      .from('agreement_signatures')
+      .select('signed_at')
+      .eq('pro_id', input.tidyProId)
+      .eq('agreement_version', POLICY_AMENDMENT_VERSION)
+      .maybeSingle()
+    if (!agreed || new Date(agreed.signed_at).getTime() > new Date(sentAt).getTime()) {
+      const { error: quietError } = await admin.from('risk_events').insert({
+        event_type: UNANSWERED_REQUEST_EVENT,
+        booking_id: input.bookingId,
+        user_id: input.tidyProId,
+        severity: 'low',
+        description: 'Unanswered request from before they signed Amendment No. 2 (the policy). Not sent to them and not counted.',
+        metadata: { streak: 0, action: 'warning', notified: false, request_sent_at: sentAt, expired_at: now.toISOString() },
+        created_by: null,
+      })
+      if (quietError && quietError.code !== '23505') console.error('Unanswered request report failed', input.bookingId, quietError.message)
+      return { recorded: false, reason: quietError?.code === '23505' ? 'already_recorded' : 'not_agreed' }
+    }
+
+    // The streak continues from the last counted unanswered request unless they answered
+    // one they got after it. Quiet reports (notified: false) never count.
     let streak = 1
-    const previous = earlier?.[0]
+    const previous = (earlier ?? []).find((e) => metadataOf(e.metadata).notified !== false)
     if (previous) {
       const meta = metadataOf(previous.metadata)
       const previousSentAt = typeof meta.request_sent_at === 'string' ? meta.request_sent_at : previous.created_at

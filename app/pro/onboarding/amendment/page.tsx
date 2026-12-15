@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { safeReturnPath } from '@/lib/legal/contractorAgreement'
-import { pendingAmendment } from '@/lib/legal/agreementAmendments'
+import { amendmentSigner, pendingAmendment } from '@/lib/legal/agreementAmendments'
 import { signedDate } from '@/lib/legal/signAgreement'
 import AmendmentView from './AmendmentView'
 
@@ -20,13 +20,16 @@ export default async function AmendmentPage({ searchParams }: { searchParams: Pr
   const amendment = await pendingAmendment(admin, session.profileId)
   if (!amendment) redirect(returnTo)
 
-  const { data: tidyPro } = await admin.from('tidypro_profiles').select('time_zone').eq('id', session.profileId).maybeSingle()
+  const [{ data: tidyPro }, signer] = await Promise.all([
+    admin.from('tidypro_profiles').select('time_zone').eq('id', session.profileId).maybeSingle(),
+    amendmentSigner(admin, amendment, session.profileId),
+  ])
 
   return (
     <AmendmentView
       title={amendment.title}
       consentText={amendment.consentText}
-      defaultName={amendment.signers[session.profileId].legalName}
+      defaultName={signer?.legalName ?? ''}
       next={returnTo}
       signedToday={signedDate(new Date(), tidyPro?.time_zone ?? null)}
     />

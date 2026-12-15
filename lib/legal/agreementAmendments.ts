@@ -7,6 +7,7 @@ import { TYDIO_ADMIN_EMAIL, emailShell, escapeHtml, sendEmail } from '@/lib/emai
 import { userFacingError } from '@/lib/userFacingError'
 import { ICA_TITLE, ICA_VERSION, SIGNED_AGREEMENTS_BUCKET, sha256Hex } from './contractorAgreement'
 import { buildSignedAgreement, signedDate, type PartialSignatureLayout } from './signAgreement'
+import { isTestAccount } from '@/lib/testAccounts'
 
 // Server-side only.
 //
@@ -23,11 +24,18 @@ export type AgreementAmendment = {
   number: number
   title: string
   consentText: string
-  // Who it applies to. Each signer gets their own copy of the amendment naming only
-  // them, so no one sees another Tidy Pro's name or signature. `layout` is where their
-  // signature and date lines are in that copy.
-  signers: Record<string, { legalName: string; file: string; layout: PartialSignatureLayout; test?: boolean }>
+  // Who it applies to, one of two ways:
+  // - `signers`: named Tidy Pros, each with their own copy naming only them, so no one
+  //   sees another Tidy Pro's name or signature. `layout` is where their signature and
+  //   date lines are in that copy.
+  // - `everyone`: every Tidy Pro who signed the agreement version given, now and in the
+  //   future, all shown one document whose Provider block is blank and filled in at
+  //   signing, like the agreement itself (so each signed copy still names only them).
+  signers?: Record<string, NamedSigner>
+  everyone?: { agreementVersion: string; file: string; layout: PartialSignatureLayout }
 }
+
+type NamedSigner = { legalName: string; file: string; layout: PartialSignatureLayout; test?: boolean }
 
 const AMENDMENT_1_TITLE = `Amendment No. 1 to the ${ICA_TITLE}`
 const legalFile = (name: string) => path.join(process.cwd(), 'lib', 'legal', name)
@@ -76,12 +84,81 @@ export const AMENDMENT_1: AgreementAmendment = {
   },
 }
 
-export const AMENDMENTS: AgreementAmendment[] = [AMENDMENT_1]
+const AMENDMENT_2_TITLE = `Amendment No. 2 to the ${ICA_TITLE}`
+
+// The Provider block on the signature page (page 3, 0-based index 2), laid out at fixed
+// positions by scripts/build-amendment-2-pdf.mjs, which builds the PDF. Change both together.
+const AMENDMENT_2_LAYOUT: PartialSignatureLayout = {
+  providerLegalName: { page: 2, x: 216, y: 440 },
+  providerBusinessEntity: { page: 2, x: 216, y: 418 },
+  providerSignature: { page: 2, x: 216, y: 396 },
+  providerDate: { page: 2, x: 216, y: 374 },
+}
+
+// Responding to booking requests (lib/unansweredRequestPolicy), 2026-12-15: accept or
+// decline each request in time; one unanswered is a warning, two in a row may end the
+// agreement. Until a Tidy Pro signs it they get no new booking requests (see
+// ./amendmentRequirements). It applies to everyone on agreement version 2026-11-04.2,
+// including anyone who signs that version later.
+export const AMENDMENT_2: AgreementAmendment = {
+  version: '2026-11-04.2+amendment-2',
+  number: 2,
+  title: AMENDMENT_2_TITLE,
+  consentText:
+    `I have read and agree to ${AMENDMENT_2_TITLE}. By checking this box and selecting Agree and Continue, ` +
+    'I intend to sign this Amendment electronically.',
+  everyone: { agreementVersion: '2026-11-04.2', file: legalFile('amendment-2.pdf'), layout: AMENDMENT_2_LAYOUT },
+}
+
+export const AMENDMENTS: AgreementAmendment[] = [AMENDMENT_1, AMENDMENT_2]
+
+// The agreement versions each Tidy Pro has signed (the agreement itself, not amendments).
+async function agreementVersionsSigned(admin: Admin, proIds: string[]): Promise<Map<string, Set<string>>> {
+  const versions = new Map<string, Set<string>>()
+  const wanted = [...new Set(AMENDMENTS.flatMap((a) => (a.everyone ? [a.everyone.agreementVersion] : [])))]
+  if (proIds.length === 0 || wanted.length === 0) return versions
+  const { data, error } = await admin.from('agreement_signatures').select('pro_id, agreement_version').in('pro_id', proIds).in('agreement_version', wanted)
+  if (error) throw new Error(`Failed to load agreement signatures: ${error.message}`)
+  for (const row of data ?? []) {
+    if (!row.pro_id) continue
+    if (!versions.has(row.pro_id)) versions.set(row.pro_id, new Set())
+    versions.get(row.pro_id)!.add(row.agreement_version)
+  }
+  return versions
+}
+
+function appliesTo(amendment: AgreementAmendment, proId: string, signedVersions: Set<string> | undefined): boolean {
+  if (amendment.signers?.[proId]) return true
+  return !!amendment.everyone && !!signedVersions?.has(amendment.everyone.agreementVersion)
+}
+
+// The signer's details for this amendment, or null if it doesn't apply to them. For an
+// amendment for everyone, their name comes from the agreement they signed.
+export async function amendmentSigner(
+  admin: Admin,
+  amendment: AgreementAmendment,
+  profileId: string
+): Promise<{ legalName: string; file: string; layout: PartialSignatureLayout; test: boolean } | null> {
+  const named = amendment.signers?.[profileId]
+  if (named) return { ...named, test: !!named.test }
+  if (!amendment.everyone) return null
+  const { data } = await admin
+    .from('agreement_signatures')
+    .select('signed_name')
+    .eq('pro_id', profileId)
+    .eq('agreement_version', amendment.everyone.agreementVersion)
+    .maybeSingle()
+  if (!data) return null
+  return { legalName: data.signed_name, file: amendment.everyone.file, layout: amendment.everyone.layout, test: isTestAccount(profileId) }
+}
+
+// The booking-request gate lives in ./amendmentRequirements so customer search can use it.
+export { AMENDMENT_PENDING_BOOKING_MESSAGE, bookingBlockedByPendingAmendment, proIdsWithPendingAmendment } from './amendmentRequirements'
 export const AMENDMENT_PATH = '/pro/onboarding/amendment'
 
-// This Tidy Pro's own copy, or null if the amendment doesn't name them.
-export async function readAmendmentPdf(amendment: AgreementAmendment, profileId: string): Promise<Uint8Array | null> {
-  const signer = amendment.signers[profileId]
+// This Tidy Pro's own copy, or null if the amendment doesn't apply to them.
+export async function readAmendmentPdf(admin: Admin, amendment: AgreementAmendment, profileId: string): Promise<Uint8Array | null> {
+  const signer = await amendmentSigner(admin, amendment, profileId)
   return signer ? new Uint8Array(await readFile(signer.file)) : null
 }
 
@@ -102,11 +179,12 @@ export type AmendmentStatus = {
   signedAt: string | null
 }
 
-// For the admin: every amendment naming each of these Tidy Pros, and whether they've
-// signed it (with the signature, to open their signed copy).
+// For the admin: every amendment that applies to each of these Tidy Pros, and whether
+// they've signed it (with the signature, to open their signed copy).
 export async function amendmentStatuses(admin: Admin, proIds: string[]): Promise<Map<string, AmendmentStatus[]>> {
   const statuses = new Map<string, AmendmentStatus[]>()
-  const named = proIds.filter((id) => AMENDMENTS.some((a) => a.signers[id]))
+  const signedVersions = await agreementVersionsSigned(admin, proIds)
+  const named = proIds.filter((id) => AMENDMENTS.some((a) => appliesTo(a, id, signedVersions.get(id))))
   if (named.length === 0) return statuses
 
   const { data, error } = await admin
@@ -120,7 +198,7 @@ export async function amendmentStatuses(admin: Admin, proIds: string[]): Promise
   for (const proId of named) {
     statuses.set(
       proId,
-      AMENDMENTS.filter((a) => a.signers[proId]).map((a) => {
+      AMENDMENTS.filter((a) => appliesTo(a, proId, signedVersions.get(proId))).map((a) => {
         const signature = signed.get(`${proId}|${a.version}`)
         return { number: a.number, title: a.title, signatureId: signature?.id ?? null, signedAt: signature?.signed_at ?? null }
       })
@@ -129,10 +207,11 @@ export async function amendmentStatuses(admin: Admin, proIds: string[]): Promise
   return statuses
 }
 
-// The first amendment naming this Tidy Pro that they haven't signed yet.
+// The first amendment that applies to this Tidy Pro that they haven't signed yet.
 export async function pendingAmendment(admin: Admin, profileId: string): Promise<AgreementAmendment | null> {
+  const signedVersions = (await agreementVersionsSigned(admin, [profileId])).get(profileId)
   for (const amendment of AMENDMENTS) {
-    if (!amendment.signers[profileId]) continue
+    if (!appliesTo(amendment, profileId, signedVersions)) continue
     if (!(await amendmentSignature(admin, profileId, amendment))) return amendment
   }
   return null
@@ -152,7 +231,7 @@ export async function signAmendment(
   signedName: string,
   request: { ipAddress: string | null; userAgent: string | null }
 ): Promise<{ signatureId: string; alreadySigned: boolean } | { error: string }> {
-  const signer = amendment.signers[profileId]
+  const signer = await amendmentSigner(admin, amendment, profileId)
   if (!signer) return { error: 'This amendment doesn’t apply to your account.' }
 
   const existing = await amendmentSignature(admin, profileId, amendment)
@@ -172,7 +251,7 @@ export async function signAmendment(
   if (!profile) return { error: 'Account not found.' }
   if (!agreement) return { error: 'Sign the contractor agreement first.' }
 
-  const original = await readAmendmentPdf(amendment, profileId)
+  const original = await readAmendmentPdf(admin, amendment, profileId)
   if (!original) return { error: 'This amendment doesn’t apply to your account.' }
   const documentSha256 = sha256Hex(original)
   const signatureId = randomUUID()
@@ -308,9 +387,21 @@ export async function notifyAdminAmendmentSigned(
   if (!signature) return
 
   const outstanding: string[] = []
-  for (const [proId, signer] of Object.entries(amendment.signers)) {
+  for (const [proId, signer] of Object.entries(amendment.signers ?? {})) {
     if (signer.test || proId === signature.pro_id) continue
     if (!(await amendmentSignature(admin, proId, amendment))) outstanding.push(signer.legalName)
+  }
+  if (amendment.everyone) {
+    const { data: agreements } = await admin
+      .from('agreement_signatures')
+      .select('pro_id, signed_name')
+      .eq('agreement_version', amendment.everyone.agreementVersion)
+    const { data: signedIt } = await admin.from('agreement_signatures').select('pro_id').eq('agreement_version', amendment.version)
+    const done = new Set((signedIt ?? []).map((s) => s.pro_id))
+    for (const a of agreements ?? []) {
+      if (!a.pro_id || a.pro_id === signature.pro_id || isTestAccount(a.pro_id) || done.has(a.pro_id)) continue
+      outstanding.push(a.signed_name)
+    }
   }
   const date = signedDate(new Date(signature.signed_at), 'America/New_York')
   const row = (label: string, value: string) =>

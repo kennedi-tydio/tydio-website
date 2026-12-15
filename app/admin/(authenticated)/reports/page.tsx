@@ -150,6 +150,15 @@ const UNANSWERED_LABEL = 'Tidy Pro didn’t answer a request'
 function UnansweredActionBadge({ metadata }: { metadata: Record<string, unknown> }) {
   const threshold = metadata.action === 'ban_threshold'
   const streak = typeof metadata.streak === 'number' ? metadata.streak : null
+  // Filed before the Tidy Pro signed Amendment No. 2 (the policy): nothing sent, not counted.
+  if (metadata.notified === false) {
+    return (
+      <div>
+        <span className="inline-block text-xs font-semibold border rounded-lg px-2 py-1 bg-slate-50 text-slate-600 border-slate-200">Recorded</span>
+        <div className="text-[11px] font-semibold text-slate-500 mt-1">Not sent · not counted</div>
+      </div>
+    )
+  }
   return (
     <div>
       <span
@@ -160,7 +169,6 @@ function UnansweredActionBadge({ metadata }: { metadata: Record<string, unknown>
         {threshold ? 'Ban review' : 'Warning'}
       </span>
       {streak != null && <div className="text-[11px] text-slate-400 mt-1">{streak} in a row</div>}
-      {metadata.notified === false && <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Not sent to the Tidy Pro</div>}
     </div>
   )
 }
@@ -183,7 +191,8 @@ function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: 
         first one sends them a <strong>warning</strong> by email, text and push. If the next request they get also goes unanswered ({BAN_AT_STREAK} in a
         row), they reach the <strong>ban threshold</strong>: you&apos;re emailed, and they&apos;re not banned or told anything beyond the usual
         &ldquo;Request expired&rdquo; notice. Decide here and use Ban if you want to. Answering any request (accept, decline, or suggest another time)
-        starts the count over. Delete a report to take it out of the count (for example, if a notification failed on our side).
+        starts the count over. Delete a report to take it out of the count (for example, if a notification failed on our side). The policy is
+        Amendment No. 2 to the contractor agreement: a request that expires before a Tidy Pro signed it is recorded here but not sent or counted.
       </div>
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-8">
         <div className="overflow-x-auto">
@@ -219,7 +228,7 @@ function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: 
                       ) : reachedBan ? (
                         <span className="font-semibold text-red-600">Reached ban threshold</span>
                       ) : (
-                        <span className="font-semibold text-amber-700">{p.notified ? 'Warned' : 'Strike recorded, warning not sent'}</span>
+                        <span className={p.notified ? 'font-semibold text-amber-700' : 'text-slate-500'}>{p.notified ? 'Warned' : 'Recorded before signing, not counted'}</span>
                       )}
                     </td>
                     <td className="px-4 py-3">

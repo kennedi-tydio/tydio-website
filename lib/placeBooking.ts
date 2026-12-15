@@ -25,6 +25,7 @@ import type { TidyTask } from '@/app/dashboard/types'
 import { hasQuoteTasks } from '@/lib/taskQuotes'
 import { BLOCKED_BOOKING_MESSAGE, isBlockedBetween } from '@/lib/userBlocks'
 import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
+import { bookingBlockedByPendingAmendment } from '@/lib/legal/amendmentRequirements'
 
 export const QUOTE_NEEDED_MESSAGE = 'Some of your tasks need a quote from your Tidy Pro first. Send your request for a quote instead.'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
@@ -106,6 +107,12 @@ export async function placeBooking(
   // recurring visit isn't booked with them. Checked before anything is charged.
   if (isHiddenFromCustomer(input.tidyProId, input.customerId)) return { error: BLOCKED_BOOKING_MESSAGE }
   if (await isBlockedBetween(admin, input.customerId, input.tidyProId)) return { error: BLOCKED_BOOKING_MESSAGE }
+  // A new request (not a visit of a series they've already accepted) waits on any
+  // agreement amendment the Tidy Pro hasn't signed.
+  if (!deferred) {
+    const unsigned = await bookingBlockedByPendingAmendment(admin, [input.tidyProId])
+    if (unsigned) return { error: unsigned }
+  }
 
   const { data: profile } = await admin
     .from('profiles')

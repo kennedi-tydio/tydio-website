@@ -7,6 +7,7 @@ import { bookingDurationMinutes } from '@/lib/bookingPricing'
 import { bookableSelection, fullServiceMinutes, quoteForTidyPro } from '@/lib/fullServiceBooking'
 import { requiredServiceForFullService } from '@/lib/fullService'
 import { quoteDraftServicePrice } from '@/lib/promoFunding'
+import { bookingBlockedByPendingAmendment } from '@/lib/legal/amendmentRequirements'
 import { cleanerPayoutForServicePrice } from '@/lib/pricingRules'
 import { hasBookingConflict } from '@/lib/cleanerMatching'
 import { overlapsTimeOff, parseTimeOff } from '@/lib/timeOff'
@@ -150,6 +151,8 @@ export async function createQuoteRequest(admin: Admin, input: QuoteRequestInput)
 
   if (isHiddenFromCustomer(input.tidyProId, input.customerId)) return { error: BLOCKED_BOOKING_MESSAGE }
   if (await isBlockedBetween(admin, input.customerId, input.tidyProId)) return { error: BLOCKED_BOOKING_MESSAGE }
+  const unsigned = await bookingBlockedByPendingAmendment(admin, [input.tidyProId])
+  if (unsigned) return { error: unsigned }
 
   const problem = await tidyProCanTake(admin, input, tasks)
   if (problem) return { error: problem }

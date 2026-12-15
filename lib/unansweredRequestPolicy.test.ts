@@ -72,6 +72,8 @@ describe('unanswered request policy', () => {
       bookings: [booking('b0', '2026-12-10T10:00:00Z', 'declined'), booking('b2', '2026-12-15T10:00:00Z')],
       booking_messages: [],
       risk_events: [],
+      // Signed Amendment No. 2 (the policy) before any of these requests.
+      agreement_signatures: [{ pro_id: 'pro-1', agreement_version: '2026-11-04.2+amendment-2', signed_at: '2026-12-01T00:00:00Z' }],
     }
   })
 
@@ -133,6 +135,30 @@ describe('unanswered request policy', () => {
     const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
     expect(outcome).toEqual({ recorded: false, reason: 'answered' })
     expect(tables.risk_events).toHaveLength(0)
+  })
+
+  it('files a request from before they signed the amendment quietly: no warning, not counted', async () => {
+    tables.agreement_signatures = []
+    const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+    expect(outcome).toEqual({ recorded: false, reason: 'not_agreed' })
+    // The caller sends the usual "Request expired" notice instead.
+    expect(sentPolicyNotice(outcome)).toBe(false)
+    expect(tables.risk_events[0]).toMatchObject({ booking_id: 'b2', metadata: expect.objectContaining({ notified: false, streak: 0 }) })
+    expect(sent.sms).toEqual([])
+    expect(sent.email).toEqual([])
+  })
+
+  it('treats a request received before signing as before the policy', async () => {
+    tables.agreement_signatures[0].signed_at = '2026-12-15T12:00:00Z'
+    const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+    expect(outcome).toEqual({ recorded: false, reason: 'not_agreed' })
+  })
+
+  it('doesn’t count a quiet report toward two in a row', async () => {
+    tables.bookings.push(booking('b1', '2026-12-12T10:00:00Z'))
+    tables.risk_events.push({ ...missed('b1', '2026-12-12T10:00:00Z'), metadata: { streak: 0, action: 'warning', notified: false, request_sent_at: '2026-12-12T10:00:00Z' } })
+    const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+    expect(outcome).toMatchObject({ recorded: true, streak: 1, action: 'warning' })
   })
 
   it('escapes the name in the email', () => {
