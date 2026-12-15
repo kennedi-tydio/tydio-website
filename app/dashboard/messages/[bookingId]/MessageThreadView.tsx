@@ -454,7 +454,7 @@ export default function MessageThreadView({
           className="rounded-2xl rounded-br-sm px-4 py-3 mb-4 ml-auto max-w-[85%] text-sm leading-relaxed text-white"
           style={{ backgroundColor: 'var(--color-brand)' }}
         >
-          You have requested a Tidy Task Booking from {firstName}. You will be notified when she accepts the booking!
+          You have requested a {replacesOneAtATime ? 'booking' : 'Tidy Task booking'} from {firstName}. You will be notified when they accept the booking!
         </div>
 
         <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">

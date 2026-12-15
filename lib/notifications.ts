@@ -20,8 +20,9 @@ export function notifyNewBookingRequest(customerFirstName: string, bookingId: st
     ? ` Respond before the timer runs out: you have ${respondWithin} to accept or decline, or the request expires.`
     : ''
   return {
-    title: serviceLabel ? `New ${serviceLabel} request` : 'New booking request',
-    body: (serviceLabel ? `${customerFirstName} just requested a ${serviceLabel}.` : `${customerFirstName} just requested a Tidy Task booking.`) + respond,
+    // Only a tasks-only booking is a "Tidy Task booking"; a Standard / Deep Cleaning is just a booking.
+    title: 'New booking request',
+    body: (serviceLabel ? `${customerFirstName} just requested a booking.` : `${customerFirstName} just requested a Tidy Task booking.`) + respond,
     url: siteUrl(`/pro/messages/${bookingId}`),
   }
 }

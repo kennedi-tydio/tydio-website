@@ -32,7 +32,7 @@ import { CLEANER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationRea
 import { DECLINE_REASONS, type Decline } from '@/lib/declineReasons'
 import RequestCountdown from '@/app/components/RequestCountdown'
 import FullServiceSummary, { type SummaryLine } from '@/app/components/FullServiceSummary'
-import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService'
+import { type FullServiceSelection } from '@/lib/fullService'
 
 export type ChatMessage = {
   id: string
@@ -703,7 +703,7 @@ export default function ProMessageThreadView({
           style={{ backgroundColor: '#1a2332' }}
         >
           {fullService
-            ? `${firstName} has requested a ${FULL_SERVICE_LABEL[fullService.selection.type]}! Please review the details and confirm.`
+            ? `${firstName} has requested a booking! Please review the details and confirm.`
             : `${firstName} has requested a Tidy Task booking! Please review the tasks and confirm.`}
         </div>
 
