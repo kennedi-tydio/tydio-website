@@ -1,5 +1,6 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { REQUEST_FILLED_REASON } from '@/lib/bookingRequestGroups'
+import { isFounderTestAccount } from '@/lib/privateTidyPros'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -91,4 +92,36 @@ export async function loadUserBookingStats(
 ): Promise<Map<string, UserBookingStats>> {
   const [customerRows, proRows] = await Promise.all([loadAll(admin, 'user_id', customerIds), loadAll(admin, 'tidy_pro_id', tidyProIds)])
   return new Map([...customerBookingStats(customerRows), ...tidyProBookingStats(proRows)])
+}
+
+// Overview card: how many customers have sent at least one booking request, and how
+// many Tidy Pros have accepted at least one (decision_status 'accepted', whatever
+// happened to the booking afterwards). Bookings involving the founder's test accounts
+// (lib/privateTidyPros) are left out on both sides.
+export type BookingParticipantRow = { user_id: string | null; tidy_pro_id: string | null; decision_status: string | null }
+
+export function bookingParticipantCounts(rows: BookingParticipantRow[]): { customers: number; tidyPros: number } {
+  const customers = new Set<string>()
+  const tidyPros = new Set<string>()
+  for (const b of rows) {
+    if (isFounderTestAccount(b.user_id) || isFounderTestAccount(b.tidy_pro_id)) continue
+    if (b.user_id) customers.add(b.user_id)
+    if (b.tidy_pro_id && b.decision_status === 'accepted') tidyPros.add(b.tidy_pro_id)
+  }
+  return { customers: customers.size, tidyPros: tidyPros.size }
+}
+
+export async function loadBookingParticipantCounts(admin: Admin): Promise<{ customers: number; tidyPros: number }> {
+  const rows: BookingParticipantRow[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from('bookings')
+      .select('user_id, tidy_pro_id, decision_status')
+      .order('id')
+      .range(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...((data ?? []) as BookingParticipantRow[]))
+    if (!data || data.length < PAGE) break
+  }
+  return bookingParticipantCounts(rows)
 }

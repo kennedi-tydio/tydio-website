@@ -3,6 +3,7 @@ import { jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
 import { currentFingerprint, isSessionCurrent } from '@/lib/auth/sessionFingerprint'
 import { hasActiveBooking } from '@/lib/auth/activeBooking'
+import { createAdminClient } from '@/lib/supabase/admin'
 import {
   IDLE_REFRESH_AFTER,
   SESSION_COOKIE,
@@ -30,6 +31,25 @@ export async function createSession(payload: SessionPayload, { remember = false 
   const token = await signSessionToken({ ...payload, pv, rm: remember }, maxAge)
   const store = await cookies()
   store.set(SESSION_COOKIE, token, sessionCookieOptions(remember, maxAge))
+  await recordSignIn(payload.profileId)
+}
+
+// profiles.last_sign_in_at: every way in (password, Google, sign-up, email
+// verification, password reset) creates a session here. The admin Overview's Active
+// Users card counts customers signed in within ACTIVE_USER_WINDOW_DAYS. A failed write
+// is logged, never allowed to stop the sign-in.
+export const ACTIVE_USER_WINDOW_DAYS = 30
+
+async function recordSignIn(profileId: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient()
+      .from('profiles')
+      .update({ last_sign_in_at: new Date().toISOString() })
+      .eq('id', profileId)
+    if (error) console.error('[Tydio] Recording sign-in time failed:', error.message)
+  } catch (err) {
+    console.error('[Tydio] Recording sign-in time failed:', (err as Error).message)
+  }
 }
 
 // Cached per request, so a page and its components share one check.

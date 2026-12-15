@@ -22,6 +22,8 @@ import { loadRatesFor, resolveRates, unpricedFullServices, type FullServiceRates
 import { MAX_TRAVEL_RADIUS_MILES, WEEKDAY_KEYS, formatCompactTime, isAvailableForBooking, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import Link from 'next/link'
 import { NO_BOOKING_STATS, loadUserBookingStats } from '@/lib/adminUserBookingStats'
+import { ACTIVE_USER_WINDOW_DAYS } from '@/lib/auth/session'
+import { FOUNDER_TEST_ACCOUNT_IDS, isFounderTestAccount } from '@/lib/privateTidyPros'
 import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
 import { ACCEPTANCE_RATE_THRESHOLD, NO_ACCEPTANCE_STATS, formatAcceptanceRate, getAcceptanceStats, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
 
@@ -229,16 +231,21 @@ export default async function UsersPage({
   }
   if (role) query = query.eq('role', role as 'USER' | 'TIDYPRO' | 'ADMIN')
   if (status === 'suspended') query = query.not('suspended_at', 'is', null)
-  // Customers allowed to book plus Tidy Pros who can accept bookings (the Overview's
-  // Active Users card).
+  // Customers who signed in or created their account within the last 30 days, not
+  // banned and not the founder's test account (the Overview's Active Users card).
   else if (status === 'active') {
-    const proIds = await bookableTidyProIds(admin)
-    query = query.or(
-      [
-        'and(role.eq.USER,booking_access_status.eq.booking_allowed,suspended_at.is.null,banned_at.is.null)',
-        ...(proIds.length ? [`id.in.(${proIds.join(',')})`] : []),
-      ].join(',')
-    )
+    const since = new Date(Date.now() - ACTIVE_USER_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    query = query
+      .eq('role', 'USER')
+      .is('banned_at', null)
+      .not('id', 'in', `(${FOUNDER_TEST_ACCOUNT_IDS.join(',')})`)
+      .or(`last_sign_in_at.gte.${since},created_at.gte.${since}`)
+  }
+  // Tidy Pros who've finished onboarding and can accept bookings, less the founder's
+  // test Pros (the Overview's Active Tidy Pros card).
+  else if (status === 'bookable') {
+    const proIds = (await bookableTidyProIds(admin)).filter((id) => !isFounderTestAccount(id))
+    query = proIds.length ? query.in('id', proIds) : query.in('id', ['00000000-0000-0000-0000-000000000000'])
   }
   else if (status === 'not_approved' || status === 'all_waitlisted') {
     // Tidy Pros not let into the app yet (the Overview's Tidy Pro Waitlist card):
@@ -432,7 +439,8 @@ export default async function UsersPage({
         >
           <option value="">All statuses</option>
           <option value="waitlisted">Waitlisted</option>
-          <option value="active">Active (can book or accept bookings)</option>
+          <option value="active">Active customers (signed in or joined within 30 days)</option>
+          <option value="bookable">Active Tidy Pros (can accept bookings)</option>
           <option value="booking_allowed">Booking Allowed</option>
           <option value="paused">Paused</option>
           <option value="closed">Closed</option>

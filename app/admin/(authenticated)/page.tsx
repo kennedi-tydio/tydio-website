@@ -4,6 +4,9 @@ import { isAvailableForBooking } from '@/lib/cleanerMatching'
 import { withPushStatus } from '@/lib/pushRequirement'
 import { bookingAllowedTidyProIds } from '@/lib/bookingAllowedTidyPros'
 import { ACCEPTANCE_RATE_THRESHOLD, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
+import { loadBookingParticipantCounts } from '@/lib/adminUserBookingStats'
+import { ACTIVE_USER_WINDOW_DAYS } from '@/lib/auth/session'
+import { isFounderTestAccount } from '@/lib/privateTidyPros'
 
 // Approved Tidy Pros, and approved ones since paused, have been let into the app.
 function isLetIn(cleanerStatus: string | null | undefined): boolean {
@@ -21,15 +24,13 @@ export default async function AdminOverviewPage() {
   const [
     { data: customers },
     { count: recentCount },
-    { count: tidyProCount },
     { data: activationEvents },
     { data: unapprovedPros, error: tidyProWaitlistError },
     { data: approvedPros },
     { count: awayCount, error: awayError },
   ] = await Promise.all([
-    admin.from('profiles').select('id, booking_access_status, suspended_at, banned_at').eq('role', 'USER'),
+    admin.from('profiles').select('id, booking_access_status, suspended_at, banned_at, last_sign_in_at, created_at').eq('role', 'USER'),
     admin.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'USER').gte('created_at', sevenDaysAgo),
-    admin.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'TIDYPRO'),
     admin.from('service_area_activation_events').select('*').order('created_at', { ascending: false }).limit(5),
     // Filtered down to the not-yet-approved ones below.
     admin
@@ -63,23 +64,36 @@ export default async function AdminOverviewPage() {
         return !isLetIn(tidyPro?.cleaner_status)
       }).length
 
+  // A failed load shows as "—" rather than a misleading 0.
+  const bookingParticipants = await loadBookingParticipantCounts(admin).catch((err: Error) => {
+    console.error('[Tydio] Counting customers who booked and Tidy Pros who accepted failed:', err.message)
+    return null
+  })
+
   const lowAcceptanceCount = [...(await getAllAcceptanceStats(admin)).values()].filter(isAcceptanceRateLow).length
 
   const total = (customers ?? []).length
   const waitlisted = (customers ?? []).filter(u => u.booking_access_status === 'waitlisted').length
   // Waitlisted customers plus Tidy Pros not let in yet (status=all_waitlisted on /admin/users).
   const totalWaitlisted = tidyProWaitlist == null ? null : waitlisted + tidyProWaitlist
-  // Tidy Pros who can receive bookings right now: every onboarding step done, the same
-  // rules customer search uses (lib/cleanerMatching).
-  const bookablePros = (await withPushStatus(admin, approvedPros ?? [])).filter(isAvailableForBooking).length
+  // Active Tidy Pros: every onboarding step done and able to accept bookings right now,
+  // the same rules customer search uses (lib/cleanerMatching). The founder's own test
+  // Pros are left out. Same set as status=bookable on /admin/users.
+  const activeTidyPros = (await withPushStatus(admin, approvedPros ?? []))
+    .filter(isAvailableForBooking)
+    .filter(p => !isFounderTestAccount(p.id)).length
   // Booking Allowed also needs a passed background check (status=booking_allowed on /admin/users).
   const bookingAllowed = (await bookingAllowedTidyProIds(admin)).length
-  // Customers allowed to book (let in, not suspended or banned) plus Tidy Pros who can
-  // accept bookings (status=active on /admin/users).
-  const allowedCustomers = (customers ?? []).filter(
-    u => u.booking_access_status === 'booking_allowed' && !u.suspended_at && !u.banned_at
+  // Active Users: customers who signed in or created their account within the last 30
+  // days (status=active on /admin/users). Banned accounts and the founder's test
+  // account are left out.
+  const signedInSince = daysAgoIso(ACTIVE_USER_WINDOW_DAYS)
+  const activeUsers = (customers ?? []).filter(
+    u =>
+      ((!!u.last_sign_in_at && u.last_sign_in_at >= signedInSince) || u.created_at >= signedInSince) &&
+      !u.banned_at &&
+      !isFounderTestAccount(u.id)
   ).length
-  const activeUsers = allowedCustomers + bookablePros
 
   return (
     <div>
@@ -88,8 +102,20 @@ export default async function AdminOverviewPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
         <StatCard label="Total Customers" value={total} href="/admin/users?role=USER&state=" />
         <StatCard label="Total Waitlisted" value={totalWaitlisted} color="amber" href="/admin/users?status=all_waitlisted&state=" />
-        <StatCard label="Active Users" value={activeUsers} color="teal" href="/admin/users?status=active&state=" />
-        <StatCard label="Tidy Pros" value={tidyProCount ?? 0} href="/admin/users?role=TIDYPRO&state=" />
+        <StatCard
+          label="Active Users"
+          value={activeUsers}
+          color="teal"
+          href="/admin/users?status=active&state="
+          note={`Customers who signed in or joined in the last ${ACTIVE_USER_WINDOW_DAYS} days`}
+        />
+        <StatCard
+          label="Active Tidy Pros"
+          value={activeTidyPros}
+          color="teal"
+          href="/admin/users?role=TIDYPRO&status=bookable&state="
+          note="Finished onboarding and can accept bookings"
+        />
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard label="New Users (7d)" value={recentCount ?? 0} color="teal" href={`/admin/users?role=USER&state=`} />
@@ -104,6 +130,7 @@ export default async function AdminOverviewPage() {
           color="amber"
           href="/admin/users?role=TIDYPRO&acceptance=low&state="
         />
+        <BookingParticipantsCard counts={bookingParticipants} />
       </div>
 
       {(activationEvents ?? []).length > 0 && (
@@ -134,16 +161,40 @@ export default async function AdminOverviewPage() {
   )
 }
 
+function BookingParticipantsCard({ counts }: { counts: { customers: number; tidyPros: number } | null }) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-sm col-span-2">
+      <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Bookings So Far</p>
+      <div className="grid grid-cols-2 gap-4">
+        <Link href="/admin/users?role=USER&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
+          <p className="text-3xl font-bold" style={{ color: 'var(--color-brand)' }}>
+            {counts?.customers ?? '—'}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">customers have booked</p>
+        </Link>
+        <Link href="/admin/users?role=TIDYPRO&state=" className="block rounded-lg hover:bg-slate-50 transition-colors">
+          <p className="text-3xl font-bold" style={{ color: 'var(--color-brand)' }}>
+            {counts?.tidyPros ?? '—'}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">Tidy Pros have accepted a booking</p>
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 function StatCard({
   label,
   value,
   color,
   href,
+  note,
 }: {
   label: string
   value: number | null
   color?: 'teal' | 'amber'
   href: string
+  note?: string
 }) {
   const valueColor =
     color === 'teal' ? 'var(--color-brand)' : color === 'amber' ? '#f59e0b' : '#1a2332'
@@ -156,6 +207,7 @@ function StatCard({
       <p className="text-3xl font-bold" style={{ color: valueColor }}>
         {value ?? '—'}
       </p>
+      {note && <p className="text-xs text-slate-400 mt-1">{note}</p>}
     </Link>
   )
 }

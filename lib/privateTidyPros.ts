@@ -19,3 +19,16 @@ export function isHiddenFromCustomer(tidyProId: string | null, customerId: strin
   if (!allowed) return false
   return !customerId || !allowed.includes(customerId)
 }
+
+// The founder's own accounts used for testing on the live site: the private Tidy Pros and
+// the customer accounts allowed to book them. Left out of admin booking counts so test
+// bookings don't inflate real activity.
+const TEST_ACCOUNT_IDS = new Set<string>(
+  Object.entries(PRIVATE_TIDY_PROS).flatMap(([tidyProId, customerIds]) => [tidyProId, ...customerIds])
+)
+
+export function isFounderTestAccount(profileId: string | null | undefined): boolean {
+  return !!profileId && TEST_ACCOUNT_IDS.has(profileId)
+}
+
+export const FOUNDER_TEST_ACCOUNT_IDS: readonly string[] = [...TEST_ACCOUNT_IDS]

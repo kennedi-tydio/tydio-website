@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { customerBookingStats, tidyProBookingStats, type BookingStatsRow } from './adminUserBookingStats'
+import { bookingParticipantCounts, customerBookingStats, tidyProBookingStats, type BookingStatsRow } from './adminUserBookingStats'
 
 function row(overrides: Partial<BookingStatsRow>): BookingStatsRow {
   return {
@@ -56,5 +56,30 @@ describe('tidyProBookingStats', () => {
       row({ tidy_pro_id: null }),
     ])
     expect(stats.get('p1')).toEqual({ requests: 4, pending: 1, completed: 1, refunds: 1 })
+  })
+})
+
+describe('bookingParticipantCounts', () => {
+  it('counts each customer once and only Tidy Pros who accepted', () => {
+    expect(
+      bookingParticipantCounts([
+        { user_id: 'c1', tidy_pro_id: 'p1', decision_status: 'accepted' },
+        { user_id: 'c1', tidy_pro_id: 'p2', decision_status: 'declined' },
+        { user_id: 'c2', tidy_pro_id: 'p1', decision_status: 'accepted' },
+        { user_id: 'c3', tidy_pro_id: 'p3', decision_status: 'expired' },
+        { user_id: 'c3', tidy_pro_id: null, decision_status: null },
+      ])
+    ).toEqual({ customers: 3, tidyPros: 1 })
+  })
+})
+
+describe('bookingParticipantCounts with the founder test accounts', () => {
+  it("leaves out bookings between the founder's own customer and Tidy Pro accounts", () => {
+    expect(
+      bookingParticipantCounts([
+        { user_id: 'df53cdfe-4ccf-4e13-a52f-19af0727ea33', tidy_pro_id: '853ac2a7-a148-4521-bf4a-b250319abc8e', decision_status: 'accepted' },
+        { user_id: 'c1', tidy_pro_id: 'p1', decision_status: 'accepted' },
+      ])
+    ).toEqual({ customers: 1, tidyPros: 1 })
   })
 })
