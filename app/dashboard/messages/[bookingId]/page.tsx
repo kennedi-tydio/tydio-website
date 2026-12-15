@@ -13,6 +13,7 @@ import { askAnotherState, loadAskAnotherBooking } from '@/lib/askAnotherTidyPro'
 import type { TidyTask } from '@/app/dashboard/types'
 import MessageThreadView, { type ChatMessage } from './MessageThreadView'
 import { isBlockedBetween } from '@/lib/userBlocks'
+import { readSnapshot } from '@/lib/fullServiceBooking'
 
 export const metadata: Metadata = { title: 'Messages — Tydio' }
 
@@ -80,6 +81,8 @@ export default async function MessageThreadPage({
         : null,
   }))
 
+  const snapshot = readSnapshot(booking.full_service)
+
   const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
   const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
 
@@ -94,6 +97,7 @@ export default async function MessageThreadPage({
       scheduledTime={booking.scheduled_time}
       durationMinutes={booking.estimated_duration_minutes ?? 30}
       tasks={(booking.task_list as TidyTask[] | null) ?? []}
+      fullService={snapshot ? { selection: { ...snapshot.selection, version: 1, step: 'notes' }, lines: snapshot.lines } : null}
       suppliesProvided={booking.will_provide_supplies ?? false}
       totalPrice={booking.total_customer_charge ?? 0}
       canChooseReplacements={canRequestReplacements(booking, replacementGroup != null)}

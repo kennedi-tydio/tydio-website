@@ -5,6 +5,11 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import type { BookingTaskRow } from './CurrentBookingView'
 import BookingFeesRow from '@/app/components/BookingFeesRow'
 import SuppliesNotice from '@/app/components/SuppliesNotice'
+import FullServiceSummary, { type SummaryLine } from '@/app/components/FullServiceSummary'
+import type { FullServiceSelection } from '@/lib/fullService'
+
+// A Standard / Deep Cleaning booking's cleaning, from its snapshot (lib/fullServiceBooking).
+export type BookedFullService = { selection: FullServiceSelection; lines: SummaryLine[] }
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -75,6 +80,7 @@ export default function BookingSummary({
   addressLabel,
   addressSubline,
   tasks,
+  fullService = null,
   suppliesProvided,
   suppliesPast = false,
   pets,
@@ -93,6 +99,9 @@ export default function BookingSummary({
   addressLabel: string | null
   addressSubline: string | null
   tasks: BookingTaskRow[]
+  // A Standard / Deep Cleaning: shown as on the review page, with `tasks` holding only
+  // the Tidy Tasks booked alongside it.
+  fullService?: BookedFullService | null
   // The customer is bringing the cleaning supplies.
   suppliesProvided: boolean
   suppliesPast?: boolean
@@ -141,9 +150,20 @@ export default function BookingSummary({
           )}
         </div>
 
-        <p className="text-sm font-bold mb-3" style={{ color: 'var(--color-brand)' }}>
-          Tasks
-        </p>
+        {fullService && (
+          <>
+            <p className="text-sm font-bold mb-2" style={{ color: 'var(--color-brand)' }}>
+              Your Cleaning
+            </p>
+            <FullServiceSummary selection={fullService.selection} lines={fullService.lines} className="mb-6" />
+          </>
+        )}
+
+        {tasks.length > 0 && (
+          <p className="text-sm font-bold mb-3" style={{ color: 'var(--color-brand)' }}>
+            {fullService ? 'Tidy Tasks' : 'Tasks'}
+          </p>
+        )}
         <div className="flex flex-col gap-4 mb-5">
           {groupByCategory(tasks).map((group) => (
             <div key={group.category}>

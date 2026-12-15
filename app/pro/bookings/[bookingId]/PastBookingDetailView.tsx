@@ -86,6 +86,8 @@ export default function PastBookingDetailView({
 }: Props) {
   const router = useRouter()
   const isUpcoming = variant === 'upcoming'
+  // A Standard / Deep Cleaning's own rows are shown in its card, so only Tidy Tasks are listed.
+  const listedTasks = fullService ? tasks.filter((t) => t.kind === 'task') : tasks
   const [choosingProfilePhotos, setChoosingProfilePhotos] = useState(false)
   const pairsToAdd = isUpcoming ? [] : profilePhotoPairs.filter((p) => !p.onProfile)
   const pairsOnProfile = profilePhotoPairs.length - pairsToAdd.length
@@ -178,11 +180,24 @@ export default function PastBookingDetailView({
           )}
         </div>
 
-        <p className="text-sm font-bold mb-3" style={{ color: 'var(--color-brand)' }}>
-          Tasks
-        </p>
+        {/* A Standard / Deep Cleaning first, as on the customer's side; its checklist
+            rows (home, rooms, add-ons) are in the card, so only Tidy Tasks are listed. */}
+        {fullService && (
+          <>
+            <p className="text-sm font-bold mb-2" style={{ color: 'var(--color-brand)' }}>
+              The Cleaning
+            </p>
+            <FullServiceSummary selection={fullService.selection} lines={fullService.lines} showPrices={false} className="mb-5" />
+          </>
+        )}
+
+        {listedTasks.length > 0 && (
+          <p className="text-sm font-bold mb-3" style={{ color: 'var(--color-brand)' }}>
+            {fullService ? 'Tidy Tasks' : 'Tasks'}
+          </p>
+        )}
         <div className="flex flex-col gap-3 mb-4">
-          {groupByCategory(tasks).map((group) => (
+          {groupByCategory(listedTasks).map((group) => (
             <div key={group.category}>
               <div className="flex items-center gap-2 mb-1">
                 <CategoryIcon category={group.category} />
@@ -198,10 +213,6 @@ export default function PastBookingDetailView({
         </div>
         <PetTaskDetails tasks={petTasks} photoUrls={photoUrls} className="mb-4" />
         <SuppliesNotice viewer="pro" provided={suppliesProvided} past={!isUpcoming} className="mb-5" />
-
-        {fullService && (
-          <FullServiceSummary selection={fullService.selection} lines={fullService.lines} showPrices={false} className="mb-5" />
-        )}
 
         {(pets || notes) && (
           <div className="border-t border-slate-100 pt-5 mb-5">

@@ -12,7 +12,7 @@ import { completeBookingPayout } from '@/lib/bookings'
 import CurrentBookingView from './CurrentBookingView'
 import UpcomingBookingDetailView from './UpcomingBookingDetailView'
 import PastBookingDetailView from './PastBookingDetailView'
-import type { OrderLine } from './BookingSummary'
+import type { BookedFullService, OrderLine } from './BookingSummary'
 import UpchargeDueView from './UpchargeDueView'
 import VisitPaymentDueView from './VisitPaymentDueView'
 import { isUnpaidVisit } from '@/lib/recurringPayments'
@@ -21,6 +21,7 @@ import { chargeableCards } from '@/lib/stripe/chargeableCards'
 import { getPendingTaskAddition, taskAdditionBlockedReason } from '@/lib/bookingTaskAdditions'
 import { bookedTaskName } from '@/lib/laundry'
 import { isEntireHomeRoom } from '@/lib/entireHome'
+import { readSnapshot } from '@/lib/fullServiceBooking'
 
 export const metadata: Metadata = { title: 'Booking Details — Tydio' }
 
@@ -53,7 +54,7 @@ export default async function CurrentBookingPage({
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, tidy_pro_id, tidy_pro_name, tidy_pro_photo_url, status, tip, decision_status, progress_status, notes, pets, will_provide_supplies, scheduled_date, scheduled_time, estimated_duration_minutes, scheduled_location, total_customer_charge, cleaner_marked_complete_at, stripe_payment_intent_id, stripe_refund_id, request_group_id, cancelled_reason, time_zone, suspended_for_upcharge_at, amount_due, payment_due_at, payment_failed_at, payment_error, suspended_for_payment_at, recurring_booking_id, task_list, pricing_breakdown'
+      'id, tidy_pro_id, tidy_pro_name, tidy_pro_photo_url, status, tip, decision_status, progress_status, notes, pets, will_provide_supplies, scheduled_date, scheduled_time, estimated_duration_minutes, scheduled_location, total_customer_charge, cleaner_marked_complete_at, stripe_payment_intent_id, stripe_refund_id, request_group_id, cancelled_reason, time_zone, suspended_for_upcharge_at, amount_due, payment_due_at, payment_failed_at, payment_error, suspended_for_payment_at, recurring_booking_id, task_list, pricing_breakdown, full_service'
     )
     .eq('id', bookingId)
     .eq('user_id', session.profileId)
@@ -108,7 +109,7 @@ export default async function CurrentBookingPage({
       : null,
     admin
       .from('booking_tasks')
-      .select('id, task_name, task_category, is_completed, completion_photo_url')
+      .select('id, task_name, task_category, kind, is_completed, completion_photo_url')
       .eq('booking_id', bookingId)
       .order('created_at', { ascending: true }),
     admin.from('reviews').select('id').eq('booking_id', bookingId).maybeSingle(),
@@ -142,6 +143,13 @@ export default async function CurrentBookingPage({
     const urls = (afterPhotoRows ?? []).filter((r) => r.booking_task_id === t.id).map((r) => r.photo_url)
     return urls.length > 0 ? { ...t, after_photo_urls: urls } : t
   })
+  // A Standard / Deep Cleaning shows its cleaning as on the review page, so its checklist
+  // rows (the home or rooms, and add-ons) are left out of the plain task list.
+  const snapshot = readSnapshot(booking.full_service)
+  const fullService: BookedFullService | null = snapshot
+    ? { selection: { ...snapshot.selection, version: 1, step: 'notes' }, lines: snapshot.lines }
+    : null
+  const summaryTasks = fullService ? taskRows.filter((t) => t.kind === 'task') : taskRows
   const totalPrice = booking.total_customer_charge ?? 0
   const upchargeAmount = Math.round(paidUpcharges.reduce((sum, u) => sum + u.amount * 100, 0)) / 100
   const upchargeCharges = paidUpcharges.reduce((sum, u) => sum + u.charge, 0)
@@ -181,7 +189,8 @@ export default async function CurrentBookingPage({
     durationMinutes: booking.estimated_duration_minutes ?? 30,
     addressLabel,
     addressLine,
-    tasks: taskRows,
+    tasks: summaryTasks,
+    fullService,
     suppliesProvided: booking.will_provide_supplies ?? false,
     pets: booking.pets,
     notes: booking.notes,
@@ -213,7 +222,8 @@ export default async function CurrentBookingPage({
         durationMinutes={booking.estimated_duration_minutes ?? 30}
         addressLabel={addressLabel}
         addressLine={addressLine}
-        tasks={taskRows}
+        tasks={summaryTasks}
+        fullService={fullService}
         suppliesProvided={booking.will_provide_supplies ?? false}
         pets={booking.pets}
         notes={booking.notes}
@@ -255,7 +265,8 @@ export default async function CurrentBookingPage({
         durationMinutes={booking.estimated_duration_minutes ?? 30}
         addressLabel={addressLabel}
         addressLine={addressLine}
-        tasks={taskRows}
+        tasks={summaryTasks}
+        fullService={fullService}
         suppliesProvided={booking.will_provide_supplies ?? false}
         pets={booking.pets}
         notes={booking.notes}
@@ -287,7 +298,8 @@ export default async function CurrentBookingPage({
         durationMinutes={booking.estimated_duration_minutes ?? 30}
         addressLabel={addressLabel}
         addressLine={addressLine}
-        tasks={taskRows}
+        tasks={summaryTasks}
+        fullService={fullService}
         suppliesProvided={booking.will_provide_supplies ?? false}
         pets={booking.pets}
         notes={booking.notes}

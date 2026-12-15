@@ -15,6 +15,8 @@ import UpdatedBookingRequestCard from '@/app/components/UpdatedBookingRequestCar
 import { CUSTOMER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
 import SuppliesNotice from '@/app/components/SuppliesNotice'
 import RespondByNote from '@/app/components/RespondByNote'
+import FullServiceSummary from '@/app/components/FullServiceSummary'
+import type { BookedFullService } from '@/app/dashboard/bookings/[bookingId]/BookingSummary'
 
 export type ChatMessage = {
   id: string
@@ -131,14 +133,18 @@ function IconChevron({ open }: { open: boolean }) {
 // on purpose: they matter to the Tidy Pro, not to the customer who entered them.
 function BookingDetails({
   tasks,
+  fullService,
   suppliesProvided,
 }: {
   tasks: TidyTask[]
+  // A Standard / Deep Cleaning: what it covers, with any Tidy Tasks booked alongside it in `tasks`.
+  fullService: BookedFullService | null
   suppliesProvided: boolean
 }) {
   return (
     <>
-      <p className="text-sm font-bold text-slate-900 mt-2">Tasks</p>
+      {fullService && <FullServiceSummary selection={fullService.selection} lines={fullService.lines} className="mt-2 bg-white" />}
+      {tasks.length > 0 && <p className="text-sm font-bold text-slate-900 mt-2">{fullService ? 'Tidy Tasks' : 'Tasks'}</p>}
       {tasks.map((task) => (
         <p key={task.id} className="text-sm text-slate-600">
           {bookedTaskName(task)}
@@ -161,6 +167,7 @@ type Props = {
   scheduledTime: string | null
   durationMinutes: number
   tasks: TidyTask[]
+  fullService?: BookedFullService | null
   suppliesProvided: boolean
   totalPrice: number
   canChooseReplacements: boolean
@@ -199,6 +206,7 @@ export default function MessageThreadView({
   scheduledTime,
   durationMinutes,
   tasks,
+  fullService = null,
   suppliesProvided,
   totalPrice,
   canChooseReplacements,
@@ -431,6 +439,7 @@ export default function MessageThreadView({
             <div className="mt-2 max-h-[45dvh] overflow-y-auto">
               <BookingDetails
                 tasks={tasks}
+                fullService={fullService}
                 suppliesProvided={suppliesProvided}
               />
             </div>
@@ -468,6 +477,7 @@ export default function MessageThreadView({
 
           <BookingDetails
             tasks={tasks}
+            fullService={fullService}
             suppliesProvided={suppliesProvided}
           />
 

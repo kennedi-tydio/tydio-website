@@ -5,7 +5,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import Link from 'next/link'
 import type { BookingTaskRow } from './CurrentBookingView'
 import type { TidyTask } from '@/app/dashboard/types'
-import BookingSummary, { type OrderLine } from './BookingSummary'
+import BookingSummary, { type BookedFullService, type OrderLine } from './BookingSummary'
 import ReportNoShowButton from './ReportNoShowButton'
 import ReportTidyProSheet from './ReportTidyProSheet'
 
@@ -34,6 +34,7 @@ type Props = {
   addressLabel: string | null
   addressLine: string | null
   tasks: BookingTaskRow[]
+  fullService?: BookedFullService | null
   suppliesProvided: boolean
   pets: string | null
   notes: string | null
@@ -68,6 +69,7 @@ export default function UpcomingBookingDetailView({
   addressLabel,
   addressLine,
   tasks,
+  fullService = null,
   suppliesProvided,
   pets,
   notes,
@@ -126,6 +128,7 @@ export default function UpcomingBookingDetailView({
       addressLabel={addressLabel}
       addressSubline={addressLine}
       tasks={tasks}
+      fullService={fullService}
       suppliesProvided={suppliesProvided}
       pets={pets}
       notes={notes}

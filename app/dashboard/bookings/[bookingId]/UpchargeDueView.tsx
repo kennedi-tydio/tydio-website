@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import type { BookingTaskRow } from './CurrentBookingView'
-import BookingSummary, { type OrderLine } from './BookingSummary'
+import BookingSummary, { type BookedFullService, type OrderLine } from './BookingSummary'
 import CancelReasonSheet from '@/app/components/CancelReasonSheet'
 import { CUSTOMER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
 import { payUpchargeAction } from './actions'
@@ -25,6 +25,7 @@ type Props = {
   addressLabel: string | null
   addressLine: string | null
   tasks: BookingTaskRow[]
+  fullService?: BookedFullService | null
   suppliesProvided: boolean
   pets: string | null
   notes: string | null
@@ -98,6 +99,7 @@ export default function UpchargeDueView({ bookingId, upcharge, cards, defaultCar
       addressLabel={booking.addressLabel}
       addressSubline={booking.addressLine}
       tasks={booking.tasks}
+      fullService={booking.fullService}
       suppliesProvided={booking.suppliesProvided}
       pets={booking.pets}
       notes={booking.notes}
