@@ -3,6 +3,7 @@
 import { AttachPhotoButton, DraftPhotoPreview, MessagePhoto, releasePhoto, useDraftPhoto } from '@/app/components/MessagePhotos'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
+import { usePollingRefresh, useStableSignedUrls } from '@/app/components/usePolling'
 import Link from 'next/link'
 import type { TidyTask } from '@/app/dashboard/types'
 import TimeSelect from '@/app/components/form/TimeSelect'
@@ -279,7 +280,7 @@ export default function ProMessageThreadView({
   addressLine,
   homeSize,
   tasks,
-  photoUrls,
+  photoUrls: freshPhotoUrls,
   pets,
   notes,
   suppliesProvided,
@@ -292,12 +293,14 @@ export default function ProMessageThreadView({
   messages: initialMessages,
   recurrence,
   taskAddition = null,
-  taskAdditionPhotoUrls = {},
+  taskAdditionPhotoUrls: freshTaskAdditionPhotoUrls = {},
   taskAdditionHistory = [],
   fullService = null,
   blocked = false,
 }: Props) {
   const router = useRouter()
+  const photoUrls = useStableSignedUrls(freshPhotoUrls)
+  const taskAdditionPhotoUrls = useStableSignedUrls(freshTaskAdditionPhotoUrls)
   const [status, setStatus] = useState(initialStatus)
   const [decisionStatus, setDecisionStatus] = useState(initialDecisionStatus)
   const [progressStatus, setProgressStatus] = useState(initialProgressStatus)
@@ -340,10 +343,7 @@ export default function ProMessageThreadView({
   // Picks up the customer's replies without the Tidy Pro needing to reload —
   // this thread has no realtime subscription yet, so polling is the cheapest
   // way to approximate it.
-  useEffect(() => {
-    const interval = setInterval(() => router.refresh(), 4000)
-    return () => clearInterval(interval)
-  }, [router])
+  usePollingRefresh(4000)
 
   const [calling, setCalling] = useState(false)
   const [callNote, setCallNote] = useState<{ message: string; error: boolean } | null>(null)

@@ -44,24 +44,29 @@ export default async function MessageThreadPage({
   if (error) throw new Error(`Failed to load booking: ${error.message}`)
   if (!booking) redirect('/dashboard/messages')
 
-  if (booking.user_unread) {
-    await admin.from('bookings').update({ user_unread: false }).eq('id', bookingId)
-  }
-
-  // A visit of a recurring booking repeats on the same weekday and time.
-  const { data: series } = booking.recurring_booking_id
-    ? await admin.from('recurring_bookings').select('frequency').eq('id', booking.recurring_booking_id).maybeSingle()
-    : { data: null }
+  // Everything below only reads, and none of it depends on the rest, so it all
+  // runs at once: this page is reloaded every few seconds while it's open.
+  const [, { data: series }, replacementGroup, { data: chatRows }, blocked, canAskAnother, taskAdditions] = await Promise.all([
+    booking.user_unread ? admin.from('bookings').update({ user_unread: false }).eq('id', bookingId) : null,
+    // A visit of a recurring booking repeats on the same weekday and time.
+    booking.recurring_booking_id
+      ? admin.from('recurring_bookings').select('frequency').eq('id', booking.recurring_booking_id).maybeSingle()
+      : { data: null },
+    liveReplacementGroup(admin, bookingId),
+    admin
+      .from('booking_messages')
+      .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status, photo_path')
+      .eq('booking_id', bookingId)
+      .order('created_at', { ascending: true }),
+    isBlockedBetween(admin, session.profileId, booking.tidy_pro_id),
+    // While waiting, the customer can send it to another Tidy Pro too (lib/askAnotherTidyPro).
+    booking.status === 'pending'
+      ? loadAskAnotherBooking(admin, booking.id, session.profileId).then(async (b) => b != null && (await askAnotherState(admin, b)))
+      : false,
+    listTaskAdditions(admin, booking.id),
+  ])
   const recurrence =
     series && isRecurrenceFrequency(series.frequency) ? recurrenceScheduleLabel(series.frequency, booking.scheduled_date, booking.scheduled_time) : null
-
-  const replacementGroup = await liveReplacementGroup(admin, bookingId)
-
-  const { data: chatRows } = await admin
-    .from('booking_messages')
-    .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status, photo_path')
-    .eq('booking_id', bookingId)
-    .order('created_at', { ascending: true })
 
   const messages: ChatMessage[] =(chatRows ?? []).map((m) => ({
     id: m.id,
@@ -75,12 +80,7 @@ export default async function MessageThreadPage({
         : null,
   }))
 
-  const blocked = await isBlockedBetween(admin, session.profileId, booking.tidy_pro_id)
-
   const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
-  // While waiting, the customer can send it to another Tidy Pro too (lib/askAnotherTidyPro).
-  const askAnotherBooking = booking.status === 'pending' ? await loadAskAnotherBooking(admin, booking.id, session.profileId) : null
-  const canAskAnother = askAnotherBooking != null && (await askAnotherState(admin, askAnotherBooking))
   const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
 
   return (
@@ -108,7 +108,7 @@ export default async function MessageThreadPage({
       progressStatus={booking.progress_status}
       messages={messages}
       recurrence={recurrence}
-      taskAdditions={(await listTaskAdditions(admin, booking.id)).map((r) => ({
+      taskAdditions={taskAdditions.map((r) => ({
         id: r.id,
         tasks: r.tasks,
         status: r.status,

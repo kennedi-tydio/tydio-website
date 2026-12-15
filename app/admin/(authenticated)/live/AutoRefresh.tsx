@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
+import { usePollingRefresh } from '@/app/components/usePolling'
 
 // Reloads the board's data in place every so often, so cards move and turn red without
 // anyone reloading the page.
@@ -9,11 +10,7 @@ export default function AutoRefresh({ seconds, renderedAt }: { seconds: number; 
   const router = useRouter()
   const [paused, setPaused] = useState(false)
 
-  useEffect(() => {
-    if (paused) return
-    const id = setInterval(() => router.refresh(), seconds * 1000)
-    return () => clearInterval(id)
-  }, [paused, router, seconds])
+  usePollingRefresh(seconds * 1000, !paused)
 
   return (
     <div className="flex items-center gap-3 text-xs text-slate-500">

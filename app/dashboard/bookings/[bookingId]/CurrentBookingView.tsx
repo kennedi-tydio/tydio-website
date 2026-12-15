@@ -1,7 +1,8 @@
 'use client'
 
 import { useRouter } from '@/app/components/NavigationSpinner'
-import { useEffect, useState } from 'react'
+import { usePollingRefresh } from '@/app/components/usePolling'
+import { useState } from 'react'
 import Link from 'next/link'
 import ProgressStepper from './ProgressStepper'
 import ReportTidyProSheet from './ReportTidyProSheet'
@@ -153,11 +154,7 @@ export default function CurrentBookingView({
   // Follows the Tidy Pro through each stage without a reload — the page
   // re-renders as "all done" once they finish. No realtime subscription yet,
   // so polling stands in for one, same as the message threads.
-  useEffect(() => {
-    if (isDone) return
-    const interval = setInterval(() => router.refresh(), 5000)
-    return () => clearInterval(interval)
-  }, [isDone, router])
+  usePollingRefresh(5000, !isDone)
 
   async function handleCancel(cancellation: Cancellation): Promise<string | null> {
     const result = await cancelBookingRequestAction(bookingId, cancellation, lateCancelRefund != null)

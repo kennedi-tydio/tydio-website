@@ -100,44 +100,49 @@ export default async function CurrentBookingPage({
   // The card's fee rate, so the tip preview and the order summary's fee line
   // match what this customer's card was really charged. Skipped while a
   // booking is in progress — that page polls, and needs neither.
-  let cardFeePercentage: number | undefined
-  if (!isInProgress && booking.stripe_payment_intent_id) {
-    const intent = await stripe.paymentIntents.retrieve(booking.stripe_payment_intent_id, { expand: ['payment_method'] }).catch(() => null)
-    const paymentMethod = intent?.payment_method
-    if (paymentMethod && typeof paymentMethod === 'object') cardFeePercentage = stripePercentageForCardCountry(paymentMethod.card?.country)
-  }
-
-  const location = booking.scheduled_location as ScheduledLocation | null
-  const addressLabel =
-    location?.type === 'address' ? location.label : location?.type === 'current_location' ? 'Current Location' : null
-  const addressLine = location?.type === 'address' ? location.line : null
-
-  const [{ data: tasks }, { data: existingReview }] = await Promise.all([
+  // These only read and don't depend on each other, so they all run at once:
+  // this page is reloaded every few seconds while a booking is in progress.
+  const [intent, { data: tasks }, { data: existingReview }, { data: allAfterPhotoRows }, paidUpcharges, { data: activeSeries }] = await Promise.all([
+    !isInProgress && booking.stripe_payment_intent_id
+      ? stripe.paymentIntents.retrieve(booking.stripe_payment_intent_id, { expand: ['payment_method'] }).catch(() => null)
+      : null,
     admin
       .from('booking_tasks')
       .select('id, task_name, task_category, is_completed, completion_photo_url')
       .eq('booking_id', bookingId)
       .order('created_at', { ascending: true }),
     admin.from('reviews').select('id').eq('booking_id', bookingId).maybeSingle(),
+    admin
+      .from('booking_task_photos')
+      .select('booking_task_id, photo_url')
+      .eq('booking_id', bookingId)
+      .eq('kind', 'after')
+      .order('created_at', { ascending: true }),
+    // A paid upcharge is part of the total (see lib/bookingUpcharges), shown as its own line.
+    getPaidUpcharges(admin, booking.id),
+    // Its recurring series, while still active: Cancel then asks this visit or the whole series.
+    booking.recurring_booking_id
+      ? admin.from('recurring_bookings').select('id').eq('id', booking.recurring_booking_id).eq('status', 'active').maybeSingle()
+      : { data: null },
   ])
+
+  let cardFeePercentage: number | undefined
+  const paymentMethod = intent?.payment_method
+  if (paymentMethod && typeof paymentMethod === 'object') cardFeePercentage = stripePercentageForCardCountry(paymentMethod.card?.country)
+
+  const location = booking.scheduled_location as ScheduledLocation | null
+  const addressLabel =
+    location?.type === 'address' ? location.label : location?.type === 'current_location' ? 'Current Location' : null
+  const addressLine = location?.type === 'address' ? location.line : null
 
   const alreadyReviewed = !!existingReview
   // Entire home tasks can have up to 3 after photos; the rest are 1 per task.
-  const { data: afterPhotoRows } = (tasks ?? []).some((t) => isEntireHomeRoom(t.task_category))
-    ? await admin
-        .from('booking_task_photos')
-        .select('booking_task_id, photo_url')
-        .eq('booking_id', bookingId)
-        .eq('kind', 'after')
-        .order('created_at', { ascending: true })
-    : { data: [] }
+  const afterPhotoRows = (tasks ?? []).some((t) => isEntireHomeRoom(t.task_category)) ? allAfterPhotoRows : []
   const taskRows = (tasks ?? []).map((t) => {
     const urls = (afterPhotoRows ?? []).filter((r) => r.booking_task_id === t.id).map((r) => r.photo_url)
     return urls.length > 0 ? { ...t, after_photo_urls: urls } : t
   })
   const totalPrice = booking.total_customer_charge ?? 0
-  // A paid upcharge is part of the total (see lib/bookingUpcharges), shown as its own line.
-  const paidUpcharges = await getPaidUpcharges(admin, booking.id)
   const upchargeAmount = Math.round(paidUpcharges.reduce((sum, u) => sum + u.amount * 100, 0)) / 100
   const upchargeCharges = paidUpcharges.reduce((sum, u) => sum + u.charge, 0)
   // Tasks the customer added (lib/bookingTaskAdditions) are shown apart from extra charges.
@@ -164,10 +169,6 @@ export default async function CurrentBookingPage({
       ? lateCancelRefund(bookingPrice + upchargeAmount)
       : null
 
-  // Its recurring series, while still active: Cancel then asks this visit or the whole series.
-  const { data: activeSeries } = booking.recurring_booking_id
-    ? await admin.from('recurring_bookings').select('id').eq('id', booking.recurring_booking_id).eq('status', 'active').maybeSingle()
-    : { data: null }
   const activeSeriesId = activeSeries?.id ?? null
   const noShowReportableAtMs = noShowReportableAt(booking.scheduled_date, booking.scheduled_time, booking.time_zone)?.getTime() ?? null
 

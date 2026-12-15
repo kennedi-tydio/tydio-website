@@ -4,6 +4,7 @@ import { AttachPhotoButton, DraftPhotoPreview, MessagePhoto, releasePhoto, useDr
 import { Fragment, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
+import { usePollingRefresh } from '@/app/components/usePolling'
 import type { TidyTask } from '@/app/dashboard/types'
 import { bookedTaskName } from '@/lib/laundry'
 import { cancelBookingRequestAction, cancelTaskAdditionAction, respondToTimeProposalAction, sendMessageAction, startCallAction } from './actions'
@@ -251,10 +252,7 @@ export default function MessageThreadView({
   // Picks up the cleaner's replies without the customer needing to reload —
   // this thread has no realtime subscription yet, so polling is the cheapest
   // way to approximate it.
-  useEffect(() => {
-    const interval = setInterval(() => router.refresh(), 4000)
-    return () => clearInterval(interval)
-  }, [router])
+  usePollingRefresh(4000)
 
   const [calling, setCalling] = useState(false)
   const [callNote, setCallNote] = useState<{ message: string; error: boolean } | null>(null)

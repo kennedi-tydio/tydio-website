@@ -51,11 +51,25 @@ export default async function ProMessageThreadPage({
   if (error) throw new Error(`Failed to load booking: ${error.message}`)
   if (!booking) redirect('/pro/messages')
 
-  if (booking.tidy_pro_unread) {
-    await admin.from('bookings').update({ tidy_pro_unread: false }).eq('id', bookingId)
-  }
+  const location = booking.scheduled_location as ScheduledLocation | null
+  const tasks = (booking.task_list as TidyTask[] | null) ?? []
 
-  const [{ data: customerProfile }, { data: myStats }, { data: chatRows }] = await Promise.all([
+  // Everything below only reads (bar clearing the unread flag), and none of it
+  // depends on the rest, so it all runs at once: this page is reloaded every few
+  // seconds while it's open.
+  const [
+    ,
+    { data: customerProfile },
+    { data: myStats },
+    { data: chatRows },
+    squareFootage,
+    { data: series },
+    pendingAddition,
+    blocked,
+    photoUrls,
+    taskAdditionHistory,
+  ] = await Promise.all([
+    booking.tidy_pro_unread ? admin.from('bookings').update({ tidy_pro_unread: false }).eq('id', bookingId) : null,
     admin.from('profiles').select('first_name, last_name, photo_url').eq('id', booking.user_id).maybeSingle(),
     admin.from('tidypro_profiles').select('latitude, longitude, time_zone').eq('id', session.profileId).maybeSingle(),
     admin
@@ -63,7 +77,18 @@ export default async function ProMessageThreadPage({
       .select('id, sender_role, body, created_at, kind, proposed_date, proposed_time, proposal_status, photo_path')
       .eq('booking_id', bookingId)
       .order('created_at', { ascending: true }),
+    // The home's size, so the Tidy Pro knows how big the place is before accepting.
+    bookedSquareFootage(booking.full_service, booking.pricing_breakdown) ?? resolveLocationSquareFootage(admin, booking.user_id, location),
+    booking.recurring_booking_id
+      ? admin.from('recurring_bookings').select('frequency, tidy_pro_id, status').eq('id', booking.recurring_booking_id).maybeSingle()
+      : { data: null },
+    // The customer asking to add tasks to this booking (see lib/bookingTaskAdditions).
+    booking.status === 'scheduled' ? getPendingTaskAddition(admin, booking.id) : null,
+    isBlockedBetween(admin, booking.user_id, session.profileId),
+    signedTaskPhotoUrls(admin, tasks),
+    listTaskAdditions(admin, booking.id),
   ])
+  const taskAdditionPhotoUrls = pendingAddition ? await signedTaskPhotoUrls(admin, pendingAddition.tasks) : {}
 
   const schedule = scheduleForViewer(booking.scheduled_date, booking.scheduled_time, booking.time_zone, myStats?.time_zone ?? null)
 
@@ -83,7 +108,6 @@ export default async function ProMessageThreadPage({
     }
   })
 
-  const location = booking.scheduled_location as ScheduledLocation | null
   const distanceMiles =
     location?.latitude != null && location?.longitude != null && myStats?.latitude != null && myStats?.longitude != null
       ? haversineDistanceMiles(
@@ -95,18 +119,10 @@ export default async function ProMessageThreadPage({
   const addressLabel =
     location?.type === 'address' ? location.label : location?.type === 'current_location' ? 'Current Location' : null
   const addressLine = location?.type === 'address' ? location.line : null
-  // The home's size, so the Tidy Pro knows how big the place is before accepting.
-  const squareFootage =
-    bookedSquareFootage(booking.full_service, booking.pricing_breakdown) ??
-    (await resolveLocationSquareFootage(admin, booking.user_id, location))
-
   const customerName = [customerProfile?.first_name, customerProfile?.last_name].filter(Boolean).join(' ') || 'the customer'
 
   // A visit of a recurring booking. "mine" while this Tidy Pro still has the series, so
   // they can drop all of it, not just this visit.
-  const { data: series } = booking.recurring_booking_id
-    ? await admin.from('recurring_bookings').select('frequency, tidy_pro_id, status').eq('id', booking.recurring_booking_id).maybeSingle()
-    : { data: null }
   const recurrence =
     series && isRecurrenceFrequency(series.frequency)
       ? {
@@ -115,11 +131,6 @@ export default async function ProMessageThreadPage({
           unpaid: booking.payment_due_at != null,
         }
       : null
-
-  // The customer asking to add tasks to this booking (see lib/bookingTaskAdditions).
-  const pendingAddition = booking.status === 'scheduled' ? await getPendingTaskAddition(admin, booking.id) : null
-
-  const blocked = await isBlockedBetween(admin, booking.user_id, session.profileId)
 
   const responseTimes = booking.status === 'pending' ? requestResponseTimes(booking) : null
   const respondBy = responseTimes ? { deadlineMs: responseTimes.deadline.getTime(), handsBack: responseTimes.expiresAtDeadline } : null
@@ -138,8 +149,8 @@ export default async function ProMessageThreadPage({
             }
           : null
       }
-      taskAdditionPhotoUrls={pendingAddition ? await signedTaskPhotoUrls(admin, pendingAddition.tasks) : {}}
-      taskAdditionHistory={(await listTaskAdditions(admin, booking.id)).map((r) => ({
+      taskAdditionPhotoUrls={taskAdditionPhotoUrls}
+      taskAdditionHistory={taskAdditionHistory.map((r) => ({
         id: r.id,
         tasks: r.tasks,
         status: r.status,
@@ -163,9 +174,9 @@ export default async function ProMessageThreadPage({
       addressLabel={addressLabel}
       addressLine={addressLine}
       homeSize={squareFootageLabel(squareFootage)}
-      tasks={(booking.task_list as TidyTask[] | null) ?? []}
+      tasks={tasks}
       fullService={proFullService(booking.full_service)}
-      photoUrls={await signedTaskPhotoUrls(admin, (booking.task_list as TidyTask[] | null) ?? [])}
+      photoUrls={photoUrls}
       pets={booking.pets}
       notes={booking.notes}
       suppliesProvided={booking.will_provide_supplies ?? false}
