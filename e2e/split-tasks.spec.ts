@@ -75,3 +75,32 @@ test('split-tasks: several specific jobs on one line become separate tasks to re
   await page.getByText('Clean sink', { exact: true }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'e2e/.results/shots/split-tasks-6-all-done.png' })
 })
+
+// Tasks used to go missing from a split: the one after ", and", a fixture
+// after a job, a job starting with another verb. Every one must show up.
+test('split-tasks: every task typed in the box is kept', async ({ page }) => {
+  await resetCustomerDraft()
+  await page.goto('/dashboard')
+  await dismissPopups(page)
+  await page.getByRole('button', { name: '+ Add One Task' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('#task-name').fill('Wipe the counters, scrub the sink and the toilet, & clean the microwave, and mop the floor')
+  await dialog.getByText('Kitchen', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(page.getByText('We found 5 tasks. Check that we got them right.')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Needs review', { exact: true })).toHaveCount(5)
+  for (const task of ['Wipe counters', 'Scrub sink', 'Scrub toilet', 'Clean microwave', 'Mop floor'])
+    await expect(page.getByText(task, { exact: true })).toBeVisible()
+  await page.getByText('We found 5 tasks.', { exact: false }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'e2e/.results/shots/split-tasks-7-all-kept.png' })
+
+  // One part that can't be a task as written: the customer is told which,
+  // rather than it being dropped.
+  await page.getByRole('button', { name: '+ Add One Task' }).click()
+  await dialog.locator('#task-name').fill('Scrub the toilet, clean the kitchen, and mop the floor')
+  await dialog.getByText('Full bathroom', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('We found 3 tasks here, but “Clean kitchen” needs a change.')
+  await page.screenshot({ path: 'e2e/.results/shots/split-tasks-8-needs-change.png' })
+})

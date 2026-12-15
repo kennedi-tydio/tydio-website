@@ -195,7 +195,61 @@ describe('splitCombinedTask', () => {
     expect(splitCombinedTask(name)).toEqual(expected)
   })
 
-  it.each(['Scrub the toilet', 'Wash and dry the dishes', 'Fold and put away clothes', 'Take out trash and recycling', 'Wash pots and pans', 'Dust the shelves and books', 'Clean the sink and faucet area', ''])(
+  // Tasks used to go missing: a piece after ", and", a fixture after a job
+  // ("scrub the sink and the toilet"), a job starting with another verb
+  // ("water the plants"), "& take out trash", lists on separate lines.
+  it.each([
+    ['Wipe counters, scrub sink, and mop floor', ['Wipe counters', 'Scrub sink', 'Mop floor']],
+    ['Scrub toilet, and mop floor', ['Scrub toilet', 'Mop floor']],
+    ['Wipe counters, scrub the sink and the toilet', ['Wipe counters', 'Scrub sink', 'Scrub toilet']],
+    ['Clean the shower and toilet, wipe the mirror', ['Clean shower', 'Clean toilet', 'Wipe mirror']],
+    ['Scrub the toilet, sink, and mop the floor', ['Scrub toilet', 'Scrub sink', 'Mop floor']],
+    ['Vacuum the rug, water the plants and dust the shelves', ['Vacuum rug', 'Water plants', 'Dust shelves']],
+    ['Clean the microwave, wipe counters, & take out trash', ['Clean microwave', 'Wipe counters', 'Take out trash']],
+    ['Clean the microwave + wipe counters + take out trash', ['Clean microwave', 'Wipe counters', 'Take out trash']],
+    ['Wipe counters and then scrub sink and also mop floor', ['Wipe counters', 'Scrub sink', 'Mop floor']],
+    ['Wipe counters, then scrub sink, plus mop floor', ['Wipe counters', 'Scrub sink', 'Mop floor']],
+    ['Mop floor, also vacuum rug', ['Mop floor', 'Vacuum rug']],
+    ['Wipe down counters, clean out fridge, sweep floor', ['Wipe down counters', 'Clean out fridge', 'Sweep floor']],
+    ['Clean the oven, the fridge and the microwave', ['Clean oven', 'Clean fridge', 'Clean microwave']],
+    ['scrub tub; scrub toilet; scrub sink', ['Scrub tub', 'Scrub toilet', 'Scrub sink']],
+    ['Scrub toilet\nwipe mirror\nmop floor', ['Scrub toilet', 'Wipe mirror', 'Mop floor']],
+    ['1. scrub tub 2. wipe mirror 3. mop floor', ['Scrub tub', 'Wipe mirror', 'Mop floor']],
+    ['1) scrub tub 2) wipe mirror', ['Scrub tub', 'Wipe mirror']],
+    ['- scrub tub\n- wipe mirror\n- mop floor', ['Scrub tub', 'Wipe mirror', 'Mop floor']],
+    ['• scrub tub • wipe mirror', ['Scrub tub', 'Wipe mirror']],
+    ['Wash dishes, dry them, put them away, wipe stove', ['Wash, dry and put away dishes', 'Wipe stove']],
+    ['Wipe counters, wash pots and pans', ['Wipe counters', 'Wash pots and pans']],
+    ['Take out trash and recycling and wipe counters', ['Take out trash and recycling', 'Wipe counters']],
+    ['Make the bed, fold towels, vacuum the floor, dust the dresser, empty the trash', ['Make bed', 'Fold towels', 'Vacuum floor', 'Dust dresser', 'Empty trash']],
+    ['Clean the bathroom sink and toilet', ['Clean bathroom sink', 'Clean toilet']],
+    ['Sweep, mop, and vacuum the floor', ['Sweep floor', 'Mop floor', 'Vacuum floor']],
+    ['Scrub the toilet and tub, wipe the mirror and sink, mop the floor', ['Scrub toilet', 'Scrub tub', 'Wipe mirror', 'Wipe sink', 'Mop floor']],
+  ])('keeps every task in "%s"', (name, expected) => {
+    expect(splitCombinedTask(name)).toEqual(expected)
+  })
+
+  // Whatever is typed, every word that names work or a thing ends up in one
+  // of the split tasks.
+  it.each([
+    'Wipe counters, scrub sink, and mop floor',
+    'Vacuum the rug, water the plants, feed the cat and dust the shelves',
+    'Scrub toilet, Bobs toys, mop floor',
+    'Wipe the stove & clean the oven & polish the faucet & scrub the backsplash',
+    'Dust blinds. Wipe baseboards. Clean windows and doors, then sweep',
+    'Clean fridge, freezer, microwave, oven, stovetop and dishwasher',
+    'wash dishes and wipe counters and sweep and mop and take out trash and recycling',
+  ])('drops nothing from "%s"', (name) => {
+    const parts = splitCombinedTask(name)
+    expect(parts).not.toBeNull()
+    const joined = parts!.join(' ').toLowerCase()
+    const ignore = new Set(['and', 'then', 'also', 'plus', 'the', 'my', 'a', 'an', 'all', 'both'])
+    for (const word of name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ')) {
+      if (!ignore.has(word)) expect(joined, `"${word}" missing from ${JSON.stringify(parts)}`).toContain(word)
+    }
+  })
+
+  it.each(['Scrub the toilet', 'Wash and dry the dishes', 'Fold and put away clothes', 'Take out trash and recycling', 'Wash pots and pans', 'Dust the shelves and books', 'Clean the sink and faucet area', 'Wash, dry and put away dishes', 'Wipe and sanitize counters', ''])(
     'leaves "%s" as one task',
     (name) => {
       expect(splitCombinedTask(name)).toBeNull()

@@ -214,15 +214,18 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   // a plain task that passes the first step's checks on its own; dishes,
   // laundry and pet tasks have their own questions, so those still have to be
   // added one at a time.
-  const splitNames = (() => {
-    if (!onSaveSplit || editTask || !selectedRoom || isEntireHome) return null
-    const parts = splitCombinedTask(name)
-    if (!parts) return null
-    const eachOk = parts.every(
-      (p) => !unsupportedTaskMessage(p) && !vagueFloorMessage(p, selectedRoom) && !broadTaskMessage(p, selectedRoom) && !combinedTaskMessage(p)
-    )
-    return eachOk ? parts : null
+  const splitParts = !onSaveSplit || editTask || !selectedRoom || isEntireHome ? null : splitCombinedTask(name)
+  // The first split task that wouldn't pass on its own, with the reason, so
+  // the customer is told which one to change instead of losing it.
+  const splitProblem = (() => {
+    for (const p of splitParts ?? []) {
+      const message =
+        unsupportedTaskMessage(p) ?? vagueFloorMessage(p, selectedRoom) ?? broadTaskMessage(p, selectedRoom) ?? combinedTaskMessage(p)
+      if (message) return { part: p, message }
+    }
+    return null
   })()
+  const splitNames = splitParts && !splitProblem ? splitParts : null
 
   useEffect(() => {
     if (!showEntireHomeToast) return
@@ -338,6 +341,12 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     }
     // "Sweep and mop floor" is two tasks. Entire home accepts sweep and mop together.
     const combined = isEntireHome ? null : combinedTaskMessage(name)
+    // Several jobs in one line, one of which can't be a task as written: say
+    // which, so none of them is quietly left out.
+    if (splitParts && splitProblem) {
+      setRoomError(`We found ${splitParts.length} tasks here, but “${splitProblem.part}” needs a change. ${splitProblem.message}`)
+      return
+    }
     // Several specific jobs in one line are split into separate tasks on Save.
     if (splitNames && onSaveSplit) {
       onSaveSplit(

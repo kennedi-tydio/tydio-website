@@ -255,7 +255,24 @@ const TASK_VERBS = [
 // "Wash and dry the dishes", "Fold and put away clothes", "Wipe and sanitize counters".
 const FINISHING_VERBS = ['rinse', 'dry', 'put away', 'hang up', 'refill', 'sanitize', 'sanitise', 'disinfect']
 
-const JOINERS = /\s(?:and then|and also|and|then|plus|also|as well as)\s/
+const JOINER_WORDS = '(?:and then|and also|and|then|plus|also|as well as)'
+const JOINERS = new RegExp(`\\s${JOINER_WORDS}\\s`, 'i')
+
+// The pieces of one line, split at every separator a customer might use:
+// commas, semicolons, "&", "+", "/", full stops, line breaks, list bullets
+// and numbers ("1. Scrub tub 2. Wipe mirror") and joining words ("and",
+// "then", "plus"). A piece never starts with a joining word, so "sink, and
+// mop floor" gives "sink" and "mop floor": nothing between them is lost.
+function taskSegments(name: string): string[] {
+  return name
+    .replace(/[’']/g, '')
+    .replace(/(^|\s)(?:\d{1,2}[.)]|[-*•·])(?=\s)/g, '$1 ; ')
+    .replace(/[\r\n&+/,;]|\.(?=\s|$)/g, ' ; ')
+    .replace(/[^A-Za-z0-9;]+/g, ' ')
+    .split(new RegExp(`;|${JOINERS.source}`, 'i'))
+    .map((s) => s.trim().replace(new RegExp(`^(?:${JOINER_WORDS}(?:\\s+|$))+`, 'i'), '').trim())
+    .filter(Boolean)
+}
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
@@ -268,21 +285,11 @@ function capitalize(s: string): string {
 // pick their scope from fixed options instead.
 export function combinedTaskMessage(name: string): string | null {
   if (petTaskKindFromName(name)) return null
-  const n = ` ${name
-    .toLowerCase()
-    .replace(/[’']/g, '')
-    .replace(/[&+/,;]|\.(?=\s|$)/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()} `
   const verbStart = new RegExp(`^(${alt(TASK_VERBS)})(?: (.*))?$`)
   const finishing = new Set(FINISHING_VERBS)
 
-  const jobs = n
-    .split(JOINERS)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => s.match(verbStart))
+  const jobs = taskSegments(name)
+    .map((s) => s.toLowerCase().match(verbStart))
     .filter((m): m is RegExpMatchArray => m != null)
     .map((m) => ({ verb: m[1], object: m[2]?.trim() ?? '' }))
 
@@ -299,51 +306,6 @@ export function combinedTaskMessage(name: string): string | null {
   return `That’s more than one task. Add each job as its own task, like ${list}.`
 }
 
-// The separate tasks in one line that names more than one job ("Sweep and
-// mop floor" → "Sweep floor", "Mop floor"), or null when it's one job. Same
-// rules as combinedTaskMessage, which callers skip for Entire home. A step
-// that finishes the job before it stays with that job ("Wash and dry dishes,
-// wipe counters" → "Wash and dry dishes", "Wipe counters"). A job with no
-// object of its own takes the next one named ("Sweep and mop floor").
-export function splitCombinedTask(name: string): string[] | null {
-  if (!combinedTaskMessage(name)) return splitSharedVerbTask(name)
-  const n = ` ${name
-    .replace(/[’']/g, '')
-    .replace(/[&+/,;]|\.(?=\s|$)/g, ' and ')
-    .replace(/[^A-Za-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()} `
-  const verbStart = new RegExp(`^(${alt(TASK_VERBS)})(?: (.*))?$`, 'i')
-  const finishing = new Set(FINISHING_VERBS)
-
-  const groups: { verbs: string[]; object: string }[] = []
-  for (const part of n.split(new RegExp(JOINERS.source, 'i'))) {
-    const m = part.trim().match(verbStart)
-    if (!m) continue
-    const verb = m[1].toLowerCase()
-    // "Scrub the sink" → "Scrub sink", like the shared-verb split below.
-    const object = m[2]?.trim().replace(/^(?:the|my) /i, '') ?? ''
-    const last = groups[groups.length - 1]
-    // "dry" after "wash" finishes the wash: one task, not two.
-    if (finishing.has(verb) && last && !last.object) {
-      last.verbs.push(verb)
-      last.object = object
-    } else if (finishing.has(verb) && last) {
-      // "Wash dishes and dry them": still the same job.
-      if (/^(?:them|it|those|these)$/i.test(object) || !object) last.verbs.push(verb)
-      else groups.push({ verbs: [verb], object })
-    } else {
-      groups.push({ verbs: [verb], object })
-    }
-  }
-  if (groups.length < 2) return null
-
-  return groups.map((g, i) => {
-    const object = g.object || groups.slice(i + 1).find((later) => later.object)?.object || [...groups].reverse().find((o) => o.object)?.object || ''
-    return capitalize([g.verbs.join(' and '), object].filter(Boolean).join(' '))
-  })
-}
-
 // Fixtures and appliances that are each their own job, so one action on
 // several of them ("Clean the shower, sink, and toilet") is several tasks.
 // Things usually done together ("pots and pans", "trash and recycling",
@@ -351,26 +313,94 @@ export function splitCombinedTask(name: string): string[] | null {
 const SEPARATE_ITEM = String.raw`(?:shower(?: doors?| walls?)?|showers|(?:bath)?tubs?|baths?|sinks?|toilets?|mirrors?|vanity|vanities|faucets?|counters?|countertops?|backsplash|stove(?: ?top)?|cooktop|oven|range hood|fridge|refrigerator|freezer|microwave|dishwasher|windows?|window ?sills?|blinds|baseboards?|cabinets?|cabinet fronts|tables?|doors?|door ?knobs?|light switch(?:es)?|ceiling fans?)`
 const SEPARATE_ITEM_PART = new RegExp(String.raw`^(?:(?:the|my|a|an|all|both) )?(?:[a-z]+ ){0,2}?${SEPARATE_ITEM}$`)
 
-// "Clean the shower, sink, and toilet" → "Clean shower", "Clean sink",
-// "Clean toilet": one action named once for several separate fixtures. Null
-// unless every item is one of SEPARATE_ITEM.
-function splitSharedVerbTask(name: string): string[] | null {
+// Verbs, beyond TASK_VERBS, that start a job of their own when a piece of
+// the line begins with one ("Vacuum the rug, water the plants"). That piece
+// becomes its own task as typed rather than being read as more things for
+// the job before it. The task checks then decide whether it's a Tidy Task.
+const OTHER_VERBS = [
+  'water', 'feed', 'put', 'set', 'bring', 'take', 'fluff', 'arrange', 'rearrange', 'restock', 'run', 'start',
+  'mow', 'rake', 'weed', 'walk', 'brush', 'groom', 'hang', 'collect', 'gather', 'throw', 'toss', 'recycle',
+  'remove', 'shake', 'beat', 'air', 'open', 'close', 'turn', 'unpack', 'pack', 'check', 'spray', 'treat',
+  'descale', 'defrost', 'degrease', 'buff', 'bleach', 'soak', 'scrape', 'spot', 'reorganize', 'reorganise',
+  'carry', 'move', 'flip', 'rotate', 'return', 'do', 'lint', 'scoop', 'bag', 'haul', 'cook', 'prep', 'help',
+  'pressure wash', 'power wash', 'shampoo', 'cover', 'swap', 'store', 'label', 'fill',
+  'unclog', 'plunge', 'deep clean', 'detail', 'grout', 'reseal', 'seal', 'paint', 'repair', 'fix',
+]
+const OTHER_VERB_START = new RegExp(`^(?:${alt(OTHER_VERBS)})\\b`, 'i')
+
+// "Wash dishes, dry them, put them away": the step that finishes the job
+// before it, written with a pronoun.
+const PRONOUN_FINISH = /^(put|hang)(?: (?:them|it|those|these|everything))? (away|up)$/i
+
+function joinVerbs(verbs: string[]): string {
+  return verbs.length <= 2 ? verbs.join(' and ') : `${verbs.slice(0, -1).join(', ')} and ${verbs[verbs.length - 1]}`
+}
+
+// The separate tasks in one line that names more than one job ("Sweep and
+// mop floor" → "Sweep floor", "Mop floor"), or null when it's one job.
+// Callers skip this for Entire home. Every piece of the line ends up in one
+// of the tasks, so nothing the customer typed is dropped:
+// - a step that finishes the job before it stays with that job ("Wash and
+//   dry dishes, wipe counters" → "Wash and dry dishes", "Wipe counters");
+// - a job with no object of its own takes the next one named ("Sweep and mop
+//   floor");
+// - another separate fixture after a job is the same action on it ("Scrub
+//   the sink and the toilet" → "Scrub sink", "Scrub toilet");
+// - a piece starting with some other verb is its own task ("water plants");
+// - anything else is more of the thing before it ("Wash pots and pans").
+export function splitCombinedTask(name: string): string[] | null {
   if (petTaskKindFromName(name)) return null
-  const n = name
-    .replace(/[’']/g, '')
-    .replace(/[&+/,;]|\.(?=\s|$)/g, ' and ')
-    .replace(/[^A-Za-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    // "sink, and toilet" → "sink and and toilet": one joiner.
-    .replace(/\b(?:and )+and\b/gi, 'and')
-    .trim()
-  const verb = [...TASK_VERBS].sort((a, b) => b.length - a.length).find((v) => n.toLowerCase().startsWith(`${v} `))
-  if (!verb) return null
-  const items = n
-    .slice(verb.length)
-    .split(new RegExp(JOINERS.source, 'i'))
-    .map((s) => s.trim().replace(/^(?:the|my|a|an|all|both) /i, ''))
-    .filter(Boolean)
-  if (items.length < 2 || !items.every((i) => SEPARATE_ITEM_PART.test(i.toLowerCase()))) return null
-  return items.map((i) => capitalize(`${verb} ${i}`))
+  const verbStart = new RegExp(`^(${alt(TASK_VERBS)})(?: (.*))?$`, 'i')
+  const finishing = new Set(FINISHING_VERBS)
+  const stripArticle = (s: string) => s.replace(/^(?:the|my|a|an|all|both) /i, '')
+  const isSeparateItem = (s: string) => SEPARATE_ITEM_PART.test(s.toLowerCase())
+
+  // A group with no verbs is a piece kept as typed (its own verb, if any, is
+  // part of `object`).
+  const groups: { verbs: string[]; object: string }[] = []
+  for (const piece of taskSegments(name)) {
+    const last = groups[groups.length - 1]
+    const pronounFinish = piece.match(PRONOUN_FINISH)
+    if (pronounFinish && last && last.verbs.length) {
+      last.verbs.push(`${pronounFinish[1].toLowerCase()} ${pronounFinish[2].toLowerCase()}`)
+      continue
+    }
+    const m = piece.match(verbStart)
+    if (m) {
+      const verb = m[1].toLowerCase()
+      // "Scrub the sink" → "Scrub sink".
+      const object = stripArticle(m[2]?.trim() ?? '')
+      // "dry" after "wash" finishes the wash: one task, not two.
+      if (finishing.has(verb) && last && last.verbs.length && !last.object) {
+        last.verbs.push(verb)
+        last.object = object
+      } else if (finishing.has(verb) && last && last.verbs.length && (!object || /^(?:them|it|those|these)$/i.test(object))) {
+        // "Wash dishes and dry them": still the same job.
+        last.verbs.push(verb)
+      } else {
+        groups.push({ verbs: [verb], object })
+      }
+      continue
+    }
+    const item = stripArticle(piece)
+    if (last && last.verbs.length && last.object && isSeparateItem(item) && isSeparateItem(last.object)) {
+      // "Clean the shower, sink, and toilet": the same action on another fixture.
+      groups.push({ verbs: [...last.verbs], object: item })
+    } else if (!last || OTHER_VERB_START.test(piece) || !last.object) {
+      // "water the plants" → "Water plants".
+      const verb = piece.match(OTHER_VERB_START)?.[0]
+      const rest = verb ? piece.slice(verb.length).trim() : ''
+      groups.push({ verbs: [], object: verb ? [verb, stripArticle(rest)].filter(Boolean).join(' ') : piece })
+    } else {
+      // "Wash pots and pans", "Take out trash and recycling": one job.
+      last.object = `${last.object} and ${item}`
+    }
+  }
+  if (groups.length < 2) return null
+
+  return groups.map((g, i) => {
+    if (!g.verbs.length) return capitalize(g.object)
+    const object = g.object || groups.slice(i + 1).find((later) => later.verbs.length && later.object)?.object || [...groups].reverse().find((o) => o.verbs.length && o.object)?.object || ''
+    return capitalize([joinVerbs(g.verbs), object].filter(Boolean).join(' '))
+  })
 }
