@@ -160,6 +160,7 @@ function UnansweredActionBadge({ metadata }: { metadata: Record<string, unknown>
         {threshold ? 'Ban review' : 'Warning'}
       </span>
       {streak != null && <div className="text-[11px] text-slate-400 mt-1">{streak} in a row</div>}
+      {metadata.notified === false && <div className="text-[11px] font-semibold text-slate-500 mt-0.5">Not sent to the Tidy Pro</div>}
     </div>
   )
 }
@@ -170,7 +171,7 @@ function streakOf(metadata: unknown): number {
   return typeof streak === 'number' ? streak : 1
 }
 
-type UnansweredPro = { id: string; profile: Profile | undefined; total: number; pending: number; latest: string; streak: number }
+type UnansweredPro = { id: string; profile: Profile | undefined; total: number; pending: number; latest: string; streak: number; notified: boolean }
 
 // The unanswered request policy, and each Tidy Pro it has been applied to.
 function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: string }) {
@@ -218,7 +219,7 @@ function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: 
                       ) : reachedBan ? (
                         <span className="font-semibold text-red-600">Reached ban threshold</span>
                       ) : (
-                        <span className="font-semibold text-amber-700">Warned</span>
+                        <span className="font-semibold text-amber-700">{p.notified ? 'Warned' : 'Strike recorded, warning not sent'}</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
@@ -400,7 +401,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
     if (r.event_type === UNANSWERED_REQUEST_EVENT && r.user_id) unansweredByPro.set(r.user_id, [...(unansweredByPro.get(r.user_id) ?? []), r])
   }
   const unansweredPros = [...unansweredByPro]
-    .map(([id, theirs]) => ({ id, profile: profileById.get(id), total: theirs.length, pending: theirs.filter((r) => !r.resolved_at).length, latest: theirs[0].created_at, streak: streakOf(theirs[0].metadata) }))
+    .map(([id, theirs]) => ({ id, profile: profileById.get(id), total: theirs.length, pending: theirs.filter((r) => !r.resolved_at).length, latest: theirs[0].created_at, streak: streakOf(theirs[0].metadata), notified: metadataOf(theirs[0].metadata).notified !== false }))
     .filter((p) => !userFilter || p.id === userFilter)
     .sort((a, b) => b.total - a.total || b.latest.localeCompare(a.latest))
   const filterPeople = [
