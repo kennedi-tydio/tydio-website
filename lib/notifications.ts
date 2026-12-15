@@ -16,7 +16,9 @@ function siteUrl(path: string): string {
 // serviceLabel: "Standard Cleaning" / "Deep Cleaning" when the booking includes one.
 // respondWithin: how long they have to answer (lib/requestResponseWindow), e.g. "6 hours".
 export function notifyNewBookingRequest(customerFirstName: string, bookingId: string, serviceLabel?: string | null, respondWithin?: string | null): NotificationPayload {
-  const respond = respondWithin ? ` Accept or decline within ${respondWithin}, or the request expires.` : ''
+  const respond = respondWithin
+    ? ` Respond before the timer runs out: you have ${respondWithin} to accept or decline, or the request expires.`
+    : ''
   return {
     title: serviceLabel ? `New ${serviceLabel} request` : 'New booking request',
     body: (serviceLabel ? `${customerFirstName} just requested a ${serviceLabel}.` : `${customerFirstName} just requested a Tidy Task booking.`) + respond,
@@ -240,8 +242,8 @@ export function notifyRequestResponseReminder(customerFirstName: string, timeLef
   return {
     title: final ? 'Last call: booking request' : 'Booking request waiting',
     body: final
-      ? `${customerFirstName}'s booking request expires in about ${timeLeft}. Accept or decline it now.`
-      : `${customerFirstName}'s booking request is still waiting. You have about ${timeLeft} left to accept or decline it.`,
+      ? `${customerFirstName}'s booking request expires in about ${timeLeft}. Accept or decline it before the timer runs out.`
+      : `${customerFirstName}'s booking request is still waiting. You have about ${timeLeft} left on the timer to accept or decline it.`,
     url: siteUrl(`/pro/messages/${bookingId}`),
   }
 }

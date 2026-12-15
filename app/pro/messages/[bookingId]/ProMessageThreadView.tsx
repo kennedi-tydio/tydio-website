@@ -29,7 +29,7 @@ import TaskAdditionRequestCard, { type TaskAdditionRequest } from './TaskAdditio
 import TaskAdditionRecordCard, { TaskAdditionOutcomeBubble, type TaskAdditionRecordView } from '@/app/components/TaskAdditionRecordCard'
 import { CLEANER_CANCEL_REASONS, type Cancellation } from '@/lib/cancellationReasons'
 import { DECLINE_REASONS, type Decline } from '@/lib/declineReasons'
-import RespondByNote from '@/app/components/RespondByNote'
+import RequestCountdown from '@/app/components/RequestCountdown'
 import FullServiceSummary, { type SummaryLine } from '@/app/components/FullServiceSummary'
 import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService'
 
@@ -767,7 +767,7 @@ export default function ProMessageThreadView({
           {actionError && <p role="alert" className="text-xs text-red-600 mt-3">{actionError}</p>}
 
           {outcome === 'pending' && respondBy && !pendingProposal && (
-            <RespondByNote deadlineMs={respondBy.deadlineMs} handsBack={respondBy.handsBack} viewer="tidy_pro" />
+            <RequestCountdown deadlineMs={respondBy.deadlineMs} />
           )}
           {outcome === 'pending' && (
             <div className="flex gap-3 mt-4">

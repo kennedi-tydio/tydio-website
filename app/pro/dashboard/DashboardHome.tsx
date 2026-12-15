@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import TodayJobRow from './TodayJobRow'
 import OnboardingIncompleteBanner from './OnboardingIncompleteBanner'
+import RequestCountdown from '@/app/components/RequestCountdown'
 import { ACCEPTANCE_RATE_THRESHOLD, formatAcceptanceRate, isAcceptanceRateLow, type AcceptanceStats } from '@/lib/acceptanceRate'
 
 export type TodayJob = {
@@ -30,6 +31,8 @@ export type BookingRequest = {
   payout: number
   // "Deep Cleaning", or "3 tasks" for a task-based booking.
   serviceLabel: string
+  // When the Tidy Pro's time to answer runs out (lib/requestResponseWindow); null without a schedule.
+  respondByMs: number | null
 }
 
 // ── icons ────────────────────────────────────────────────────────────────────
@@ -347,6 +350,7 @@ function BookingRequestsSection({ requests }: { requests: BookingRequest[] }) {
                 {requestWhenLabel(request)}
                 {duration && <> · {duration}</>}
               </p>
+              {request.respondByMs != null && <RequestCountdown deadlineMs={request.respondByMs} compact />}
               <span className="mt-3 w-full rounded-xl bg-brand text-white text-sm font-semibold py-2.5 flex items-center justify-center">
                 Review request
               </span>

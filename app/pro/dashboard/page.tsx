@@ -12,6 +12,7 @@ import { NO_ACCEPTANCE_STATS, getAcceptanceStats } from '@/lib/acceptanceRate'
 import { isJobCompleted, showCompletedJob } from '@/lib/completedJobVisibility'
 import { readSnapshot } from '@/lib/fullServiceBooking'
 import { FULL_SERVICE_LABEL } from '@/lib/fullService'
+import { requestResponseTimes } from '@/lib/requestResponseWindow'
 import DashboardHome, { type BookingRequest, type TodayJob, type UpcomingJob } from './DashboardHome'
 import PendingDashboardHome from './PendingDashboardHome'
 
@@ -128,7 +129,7 @@ export default async function ProDashboardPage() {
   // Ones whose date has already passed can't be accepted, so they're left out.
   const { data: requestRows } = await admin
     .from('bookings')
-    .select('id, user_id, scheduled_date, scheduled_time, estimated_duration_minutes, time_zone, cleaner_pay, full_service, task_list, created_at')
+    .select('id, user_id, scheduled_date, scheduled_time, estimated_duration_minutes, time_zone, cleaner_pay, full_service, task_list, created_at, response_window_started_at')
     .eq('tidy_pro_id', session.profileId)
     .eq('status', 'pending')
     .eq('decision_status', 'pending')
@@ -214,6 +215,7 @@ export default async function ProDashboardPage() {
       serviceLabel: fullService
         ? FULL_SERVICE_LABEL[fullService.selection.type]
         : `${taskCount} task${taskCount === 1 ? '' : 's'}`,
+      respondByMs: requestResponseTimes(b)?.deadline.getTime() ?? null,
     }
   })
 
