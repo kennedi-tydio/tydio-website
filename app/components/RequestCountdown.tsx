@@ -59,7 +59,7 @@ export default function RequestCountdown({ deadlineMs, compact = false }: { dead
         <p className="text-xs mt-1 leading-relaxed opacity-90">
           {compact
             ? 'Respond before the timer runs out, or this request expires.'
-            : 'This booking request expires when the timer runs out. Accept or decline before then so the customer isn’t left waiting.'}
+            : 'This booking request expires when the timer runs out. Accept or decline before then so the customer isn’t left waiting. A request left unanswered gets a warning; two in a row and your account may be banned.'}
         </p>
       )}
     </div>

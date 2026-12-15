@@ -257,6 +257,16 @@ export function notifyRequestResponseExpired(bookingId: string): NotificationPay
   }
 }
 
+// lib/unansweredRequestPolicy: a request a Tidy Pro lets expire is a warning, sent in
+// place of the plain "Request expired" notice. Two in a row go to the admin to decide on a ban.
+export function notifyUnansweredRequestWarning(bookingId: string): NotificationPayload {
+  return {
+    title: 'Warning: unanswered booking request',
+    body: 'A booking request expired because you didn’t accept or decline it in time. This is a warning: if the next request you get also expires without an answer, your Tydio account may be banned.',
+    url: siteUrl(`/pro/messages/${bookingId}`),
+  }
+}
+
 export function notifyRequestExpired(bookingId: string): NotificationPayload {
   return {
     title: 'Request expired',

@@ -20,6 +20,7 @@ import ReviewTabs from '../ReviewTabs'
 import { BanAccountButton } from '../users/AccountActions'
 import SeveritySelect from './SeveritySelect'
 import { DeleteReportButton } from './DeleteReportButton'
+import { BAN_AT_STREAK, UNANSWERED_REQUEST_EVENT } from '@/lib/unansweredRequestPolicy'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -55,6 +56,7 @@ type Profile = {
   email: string | null
   role: string | null
   banned_at: string | null
+  suspended_at: string | null
 }
 
 function fullName(p: Profile | undefined): string {
@@ -81,6 +83,7 @@ function reportSummary(eventType: string, metadata: Record<string, unknown>, des
   }
   // No-show incidents carry no category; their description already says what happened.
   if (eventType === 'cleaner_no_show') return { label: 'Cleaner didn’t show up', details: description }
+  if (eventType === UNANSWERED_REQUEST_EVENT) return { label: 'Didn’t accept or decline a booking request in time', details: description }
   if (eventType === 'cleaner_asked_cancel') return { label: 'The cleaner asked the customer to cancel', details: description }
   const category = typeof metadata.category === 'string' ? metadata.category.replaceAll('_', ' ') : 'Report'
   return {
@@ -138,6 +141,105 @@ const COUNT_TONE: Record<ReportSeverity, string> = {
   low: 'text-slate-700',
   medium: 'text-amber-700',
   high: 'text-red-700',
+}
+
+const UNANSWERED_LABEL = 'Tidy Pro didn’t answer a request'
+
+// Filed automatically when a request expires unanswered (lib/unansweredRequestPolicy):
+// what the policy did about it.
+function UnansweredActionBadge({ metadata }: { metadata: Record<string, unknown> }) {
+  const threshold = metadata.action === 'ban_threshold'
+  const streak = typeof metadata.streak === 'number' ? metadata.streak : null
+  return (
+    <div>
+      <span
+        className={`inline-block text-xs font-semibold border rounded-lg px-2 py-1 ${
+          threshold ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+        }`}
+      >
+        {threshold ? 'Ban review' : 'Warning'}
+      </span>
+      {streak != null && <div className="text-[11px] text-slate-400 mt-1">{streak} in a row</div>}
+    </div>
+  )
+}
+
+// How many unanswered in a row as of that report.
+function streakOf(metadata: unknown): number {
+  const streak = metadataOf(metadata).streak
+  return typeof streak === 'number' ? streak : 1
+}
+
+type UnansweredPro = { id: string; profile: Profile | undefined; total: number; pending: number; latest: string; streak: number }
+
+// The unanswered request policy, and each Tidy Pro it has been applied to.
+function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: string }) {
+  return (
+    <>
+      <h2 className="text-sm font-semibold text-slate-700 mb-1">Unanswered booking requests</h2>
+      <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-3 text-sm text-amber-900">
+        <strong>Policy:</strong> when a Tidy Pro lets a booking request expire without accepting or declining it, a report is filed here automatically. The
+        first one sends them a <strong>warning</strong> by email, text and push. If the next request they get also goes unanswered ({BAN_AT_STREAK} in a
+        row), they reach the <strong>ban threshold</strong>: you&apos;re emailed, and they&apos;re not banned or told anything beyond the usual
+        &ldquo;Request expired&rdquo; notice. Decide here and use Ban if you want to. Answering any request (accept, decline, or suggest another time)
+        starts the count over. Delete a report to take it out of the count (for example, if a notification failed on our side).
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-8">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50 text-left">
+                <th className={TH}>Tidy Pro</th>
+                <th className={TH}>In a row</th>
+                <th className={TH}>Last one</th>
+                <th className={TH}>Status</th>
+                <th className={TH}></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {pros.map((p) => {
+                const reachedBan = p.streak >= BAN_AT_STREAK
+                return (
+                  <tr key={p.id} className={`align-top ${reachedBan && !p.profile?.banned_at ? 'bg-red-50/40' : ''}`}>
+                    <td className="px-4 py-3 text-slate-600">
+                      <PersonCell profile={p.profile} />
+                      <Link href={reportsHref({ tab, user: p.id })} className="text-xs font-semibold text-brand hover:underline">
+                        View {p.total} report{p.total === 1 ? '' : 's'}
+                      </Link>
+                      {p.pending > 0 && <div className="text-xs text-amber-700">{p.pending} awaiting review</div>}
+                    </td>
+                    <td className={`px-4 py-3 tabular-nums ${reachedBan ? 'font-bold text-red-700' : 'text-amber-700'}`}>
+                      {p.streak} <span className="text-xs font-normal text-slate-400">({p.total} in all)</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{formatDateTime(p.latest)}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {p.profile?.banned_at ? (
+                        <span className="font-semibold text-slate-500">Banned</span>
+                      ) : reachedBan ? (
+                        <span className="font-semibold text-red-600">Reached ban threshold</span>
+                      ) : (
+                        <span className="font-semibold text-amber-700">Warned</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {p.profile && !p.profile.banned_at && p.profile.role !== 'ADMIN' && <BanAccountButton profileId={p.id} name={fullName(p.profile)} />}
+                    </td>
+                  </tr>
+                )
+              })}
+              {pros.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
+                    No Tidy Pros have left a request unanswered.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
 }
 
 type ReportedPerson = {
@@ -254,7 +356,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
   const { data, error } = await admin
     .from('risk_events')
     .select('id, event_type, booking_id, user_id, severity, description, metadata, resolved_at, resolution_notes, created_by, created_at')
-    .in('event_type', Object.keys(REPORT_TYPES))
+    .in('event_type', [...Object.keys(REPORT_TYPES), UNANSWERED_REQUEST_EVENT])
     .order('created_at', { ascending: false })
     .limit(1000)
 
@@ -265,15 +367,17 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
 
   const profileIds = [...new Set(reports.flatMap((r) => [r.user_id, r.created_by]).filter((id): id is string => !!id))]
   const { data: profiles } = profileIds.length
-    ? await admin.from('profiles').select('id, first_name, last_name, email, role, banned_at').in('id', profileIds)
+    ? await admin.from('profiles').select('id, first_name, last_name, email, role, banned_at, suspended_at').in('id', profileIds)
     : { data: [] }
   const profileById = new Map<string, Profile>((profiles ?? []).map((p) => [p.id, p as Profile]))
 
   // Everyone who has been reported. A report becomes a strike once it's resolved; open
   // ones are still awaiting review and don't count toward the ban threshold yet.
   // Most serious first.
+  // Unanswered requests follow their own policy (warning, then a ban) and don't
+  // count toward the severity ban thresholds.
   const byReported = new Map<string, typeof reports>()
-  for (const r of reports) if (r.user_id) byReported.set(r.user_id, [...(byReported.get(r.user_id) ?? []), r])
+  for (const r of reports) if (r.user_id && r.event_type !== UNANSWERED_REQUEST_EVENT) byReported.set(r.user_id, [...(byReported.get(r.user_id) ?? []), r])
   const reportedPeople = [...byReported]
     .map(([id, theirs]) => {
       const counts = countBySeverity(theirs.filter((r) => r.resolved_at).map((r) => r.level))
@@ -289,6 +393,22 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
     .sort(
       (a, b) => Number(b.overThreshold) - Number(a.overThreshold) || b.counts.high - a.counts.high || b.counts.medium - a.counts.medium || b.total - a.total
     )
+
+  // Tidy Pros who let a request expire, most first.
+  const unansweredByPro = new Map<string, typeof reports>()
+  for (const r of reports) {
+    if (r.event_type === UNANSWERED_REQUEST_EVENT && r.user_id) unansweredByPro.set(r.user_id, [...(unansweredByPro.get(r.user_id) ?? []), r])
+  }
+  const unansweredPros = [...unansweredByPro]
+    .map(([id, theirs]) => ({ id, profile: profileById.get(id), total: theirs.length, pending: theirs.filter((r) => !r.resolved_at).length, latest: theirs[0].created_at, streak: streakOf(theirs[0].metadata) }))
+    .filter((p) => !userFilter || p.id === userFilter)
+    .sort((a, b) => b.total - a.total || b.latest.localeCompare(a.latest))
+  const filterPeople = [
+    ...reportedPeople.map((p) => ({ id: p.id, profile: p.profile, total: p.total })),
+    ...[...unansweredByPro]
+      .filter(([id]) => !byReported.has(id))
+      .map(([id, theirs]) => ({ id, profile: profileById.get(id), total: theirs.length })),
+  ]
 
   const forUser = userFilter ? reports.filter((r) => r.user_id === userFilter) : reports
   const forLevel = level ? forUser.filter((r) => r.level === level) : forUser
@@ -353,7 +473,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
             className="mt-1 block w-64 text-sm font-normal text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
           >
             <option value="">Everyone</option>
-            {reportedPeople.map((p) => (
+            {filterPeople.map((p) => (
               <option key={p.id} value={p.id}>
                 {fullName(p.profile)}
                 {roleLabel(p.profile) && ` (${roleLabel(p.profile)})`} · {p.total}
@@ -399,6 +519,8 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
         <ReportedPeopleTable title="Customers reported" people={customers} emptyText="No customers have been reported." tab={tab} level={level} showViewLink />
       )}
 
+      <UnansweredRequestsSection pros={unansweredPros} tab={tab} />
+
       <h2 className="text-sm font-semibold text-slate-700 mb-2">Reports</h2>
       <ReviewTabs
         basePath="/admin/reports"
@@ -432,20 +554,28 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
                   <tr key={r.id} className="align-top">
                     <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{formatDateTime(r.created_at)}</td>
                     <td className="px-4 py-3">
+                      {r.event_type === UNANSWERED_REQUEST_EVENT ? (
+                        <UnansweredActionBadge metadata={metadataOf(r.metadata)} />
+                      ) : (
                       <SeveritySelect
                         key={`${r.id}-${r.level}`}
                         action={setReportSeverityAction.bind(null, r.id)}
                         severity={r.level}
                         label={`the report about ${fullName(reported)}`}
                       />
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-600 max-w-72">
-                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-0.5">{REPORT_TYPES[r.event_type]?.label}</div>
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-0.5">{REPORT_TYPES[r.event_type]?.label ?? UNANSWERED_LABEL}</div>
                       <div className="font-medium text-slate-700">{summary.label}</div>
                       {summary.details && <div className="text-slate-500 mt-1 whitespace-pre-wrap">&ldquo;{summary.details}&rdquo;</div>}
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      <PersonCell profile={r.created_by ? profileById.get(r.created_by) : undefined} />
+                      {r.event_type === UNANSWERED_REQUEST_EVENT ? (
+                        <span className="text-xs text-slate-500">Filed automatically</span>
+                      ) : (
+                        <PersonCell profile={r.created_by ? profileById.get(r.created_by) : undefined} />
+                      )}
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       <PersonCell profile={reported} />

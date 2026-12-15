@@ -1004,11 +1004,21 @@ export async function expireGroup(admin: Admin, groupId: string): Promise<void> 
   if (!result.closed) return
 
   await notifyCustomer(admin, result.userId, notifyBookingExpired())
+  // Every request still pending at the cutoff went unanswered (lib/unansweredRequestPolicy).
   await Promise.all(
     result.requests
       .filter((b): b is { id: string; tidy_pro_id: string } => b.tidy_pro_id != null)
-      .map((b) => notifyCleaner(admin, b.tidy_pro_id, notifyRequestExpired(b.id)))
+      .map((b) => expiredUnanswered(admin, b.id, b.tidy_pro_id))
   )
+}
+
+// A request that reached the cutoff with no answer: files it under the unanswered-request
+// policy, whose warning or deactivation notice replaces the plain "Request expired" one.
+async function expiredUnanswered(admin: Admin, bookingId: string, tidyProId: string): Promise<void> {
+  // Imported here: the policy's deactivation path imports modules that import this one.
+  const { handleUnansweredRequest, sentPolicyNotice } = await import('@/lib/unansweredRequestPolicy')
+  const outcome = await handleUnansweredRequest(admin, { bookingId, tidyProId })
+  if (!sentPolicyNotice(outcome)) await notifyCleaner(admin, tidyProId, notifyRequestExpired(bookingId))
 }
 
 // The same, for a booking with no group: a first request nobody answered, or a declined
@@ -1045,7 +1055,8 @@ export async function expireBooking(
   await restoreBookingTasks(admin, booking.user_id, (booking.task_list as TidyTask[] | null) ?? [])
   await notifyCustomer(admin, booking.user_id, payload)
   if (booking.status === 'pending' && booking.tidy_pro_id) {
-    await notifyCleaner(admin, booking.tidy_pro_id, notifyRequestExpired(booking.id))
+    if (reason === NO_RESPONSE_REASON) await expiredUnanswered(admin, booking.id, booking.tidy_pro_id)
+    else await notifyCleaner(admin, booking.tidy_pro_id, notifyRequestExpired(booking.id))
   }
 }
 

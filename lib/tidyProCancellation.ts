@@ -28,6 +28,7 @@ import { offerReplacementsOrCancel } from '@/lib/replacementOffer'
 import { isUnpaidVisit } from '@/lib/recurringPayments'
 import { userFacingError } from '@/lib/userFacingError'
 import { emailAdminOfTidyProCancel } from '@/lib/tidyProCancelAlert'
+import { handleUnansweredRequest, sentPolicyNotice } from '@/lib/unansweredRequestPolicy'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -186,7 +187,11 @@ export async function expireRequestForTidyPro(
   input: { bookingId: string; tidyProId: string }
 ): Promise<{ success: true } | { error: string }> {
   const result = await endPendingRequest(admin, { ...input, why: 'expired' })
-  if ('success' in result) await notifyTidyPro(admin, input.tidyProId, notifyRequestResponseExpired(input.bookingId))
+  if ('success' in result) {
+    // The unanswered-request policy's warning or deactivation notice replaces the plain one.
+    const outcome = await handleUnansweredRequest(admin, input)
+    if (!sentPolicyNotice(outcome)) await notifyTidyPro(admin, input.tidyProId, notifyRequestResponseExpired(input.bookingId))
+  }
   return result
 }
 
