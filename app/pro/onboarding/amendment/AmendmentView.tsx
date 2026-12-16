@@ -9,6 +9,7 @@ const INPUT_CLASS =
 const DOCUMENT_HREF = '/pro/onboarding/amendment/document'
 
 type Props = {
+  number: number
   title: string
   consentText: string
   defaultName: string
@@ -16,7 +17,7 @@ type Props = {
   signedToday: string
 }
 
-export default function AmendmentView({ title, consentText, defaultName, next, signedToday }: Props) {
+export default function AmendmentView({ number, title, consentText, defaultName, next, signedToday }: Props) {
   const [agreed, setAgreed] = useState(false)
   const [legalName, setLegalName] = useState(defaultName)
   const [error, setError] = useState<string | null>(null)
@@ -38,30 +39,7 @@ export default function AmendmentView({ title, consentText, defaultName, next, s
     <main id="main-content" className="min-h-svh bg-white flex flex-col px-6 pt-10 pb-10">
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
         <h1 className="text-[2rem] font-bold text-slate-900 leading-tight mb-4">Agreement update</h1>
-        <p className="text-base text-slate-700 leading-relaxed mb-6">
-          We&apos;ve made two changes to your contractor agreement. Please review and sign them to keep using the app.
-        </p>
-
-        <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 mb-4">
-          <p className="text-sm font-bold text-slate-900 mb-1">What&apos;s changing</p>
-          <p className="text-sm font-semibold text-slate-900 mt-2">No-access wait</p>
-          <p className="text-sm text-slate-700 leading-relaxed">
-            If you can&apos;t get into a customer&apos;s home, you now wait <strong>10 minutes</strong> (instead of 15)
-            after the scheduled start time or your arrival, whichever is later, before you can report &ldquo;Customer
-            unavailable&mdash;no access.&rdquo;
-          </p>
-          <p className="text-sm font-semibold text-slate-900 mt-3">Late customer cancellations</p>
-          <p className="text-sm text-slate-700 leading-relaxed">
-            A cancellation counts as late when the customer cancels less than <strong>2 hours</strong> before the start
-            (instead of 12 hours). When that happens, you&apos;re still paid <strong>50% of what you would have earned</strong>{' '}
-            for the booking, the same as before, and the customer gets 50% of what they paid back. For example, if you
-            would have earned $100, you&apos;re paid $50.
-          </p>
-          <p className="text-sm text-slate-700 leading-relaxed mt-3">
-            These apply to bookings you accept after you sign. Your pay for no-access bookings, your 80% on completed
-            bookings, and everything else in your agreement stay the same.
-          </p>
-        </div>
+        {number === 1 ? <Amendment1Summary /> : <Amendment2Summary />}
 
         <a href={DOCUMENT_HREF} target="_blank" rel="noopener noreferrer" className={`text-sm mb-8 ${LINK_CLASS}`}>
           Read the full amendment (PDF)
@@ -136,5 +114,75 @@ export default function AmendmentView({ title, consentText, defaultName, next, s
         </form>
       </div>
     </main>
+  )
+}
+
+const INTRO_CLASS = 'text-base text-slate-700 leading-relaxed mb-6'
+const BOX_CLASS = 'rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 mb-4'
+
+// Plain-language summaries of each amendment, shown above the link to its PDF. Keep them
+// in step with scripts/build-amendment-1-pdfs.mjs and scripts/build-amendment-2-pdf.mjs.
+function Amendment1Summary() {
+  return (
+    <>
+      <p className={INTRO_CLASS}>
+        We&apos;ve made two changes to your contractor agreement. Please review and sign them to keep using the app.
+      </p>
+      <div className={BOX_CLASS}>
+        <p className="text-sm font-bold text-slate-900 mb-1">What&apos;s changing</p>
+        <p className="text-sm font-semibold text-slate-900 mt-2">No-access wait</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          If you can&apos;t get into a customer&apos;s home, you now wait <strong>10 minutes</strong> (instead of 15)
+          after the scheduled start time or your arrival, whichever is later, before you can report &ldquo;Customer
+          unavailable&mdash;no access.&rdquo;
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Late customer cancellations</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          A cancellation counts as late when the customer cancels less than <strong>2 hours</strong> before the start
+          (instead of 12 hours). When that happens, you&apos;re still paid <strong>50% of what you would have earned</strong>{' '}
+          for the booking, the same as before, and the customer gets 50% of what they paid back. For example, if you
+          would have earned $100, you&apos;re paid $50.
+        </p>
+        <p className="text-sm text-slate-700 leading-relaxed mt-3">
+          These apply to bookings you accept after you sign. Your pay for no-access bookings, your 80% on completed
+          bookings, and everything else in your agreement stay the same.
+        </p>
+      </div>
+    </>
+  )
+}
+
+function Amendment2Summary() {
+  return (
+    <>
+      <p className={INTRO_CLASS}>
+        We&apos;ve added Amendment No. 2 to your contractor agreement. It&apos;s about responding to booking requests.
+        Please review and sign it to keep using the app.
+      </p>
+      <div className={BOX_CLASS}>
+        <p className="text-sm font-bold text-slate-900 mb-1">What&apos;s changing</p>
+        <p className="text-sm font-semibold text-slate-900 mt-2">Responding to booking requests</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          Each booking request shows how long you have to respond. Accept or decline it, or suggest another time,
+          before the timer runs out. <strong>Declining is always fine</strong> and doesn&apos;t count against you.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Unanswered requests</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          If a request expires without an answer, you&apos;ll get a warning. If the next request you get also expires
+          without an answer, we may review your account and may end your agreement. Answering any request starts the
+          count over. A request that expires because of a problem on our side doesn&apos;t count, and you can ask us to
+          review any expiry.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Until you sign</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          You won&apos;t get new booking requests until you sign. Bookings you&apos;ve already accepted aren&apos;t
+          affected.
+        </p>
+        <p className="text-sm text-slate-700 leading-relaxed mt-3">
+          You still choose your availability and which jobs you take, with no minimum number of bookings. Everything
+          else in your agreement stays the same.
+        </p>
+      </div>
+    </>
   )
 }
