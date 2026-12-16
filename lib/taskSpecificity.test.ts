@@ -225,6 +225,21 @@ describe('splitCombinedTask', () => {
     ['Clean the bathroom sink and toilet', ['Clean bathroom sink', 'Clean toilet']],
     ['Sweep, mop, and vacuum the floor', ['Sweep floor', 'Mop floor', 'Vacuum floor']],
     ['Scrub the toilet and tub, wipe the mirror and sink, mop the floor', ['Scrub toilet', 'Scrub tub', 'Wipe mirror', 'Wipe sink', 'Mop floor']],
+    // No commas: a new job starts at each task verb.
+    ['Scrub toilet wipe mirror mop floor', ['Scrub toilet', 'Wipe mirror', 'Mop floor']],
+    ['wipe counters scrub sink mop floor', ['Wipe counters', 'Scrub sink', 'Mop floor']],
+    ['Make bed change sheets vacuum rug', ['Make bed', 'Change sheets', 'Vacuum rug']],
+    ['Empty trash load dishwasher wipe counters', ['Empty trash', 'Load dishwasher', 'Wipe counters']],
+    ['Sweep mop floor', ['Sweep floor', 'Mop floor']],
+    ['Sweep mop kitchen floor', ['Sweep kitchen floor', 'Mop kitchen floor']],
+    ['Wash dry fold laundry', ['Wash and dry laundry', 'Fold laundry']],
+    ['Dust polish table', ['Dust table', 'Polish table']],
+    ['Vacuum couch cushions dust blinds', ['Vacuum couch cushions', 'Dust blinds']],
+    ['Take out trash wipe down stove', ['Take out trash', 'Wipe down stove']],
+    ['Clean the shower wipe the mirror scrub the toilet', ['Clean shower', 'Wipe mirror', 'Scrub toilet']],
+    ['Scrub tub wipe mirror, mop floor and empty trash', ['Scrub tub', 'Wipe mirror', 'Mop floor', 'Empty trash']],
+    ['Organize shoes sort mail', ['Organize shoes', 'Sort mail']],
+    ['Clean microwave clean oven', ['Clean microwave', 'Clean oven']],
   ])('keeps every task in "%s"', (name, expected) => {
     expect(splitCombinedTask(name)).toEqual(expected)
   })
@@ -247,6 +262,20 @@ describe('splitCombinedTask', () => {
     for (const word of name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ')) {
       if (!ignore.has(word)) expect(joined, `"${word}" missing from ${JSON.stringify(parts)}`).toContain(word)
     }
+  })
+
+  // A task verb used as a thing or a describing word isn't a new job.
+  it.each([
+    'Clean vacuum filter', 'Fold clean towels', 'Scrub toilet with scrub brush', 'Rinse mop bucket', 'Wipe dust off shelves',
+    'Clean the steam mop head', 'Dust iron railing', 'Fold dry towels', 'Wipe counters dry', 'Change air filter',
+    'Wash makeup brushes', 'Clean dust filter', 'Empty vacuum canister', 'Wash mop heads', 'Wipe down counters',
+    'Put away clean dishes', 'Clean dryer lint trap', 'Scrub the tub with the scrub brush', 'Clean the iron',
+    'Change the bed sheets', 'Vacuum the dust bunnies', 'Wash windows clean', 'Dry clean suit', 'Wipe the dust from the fan',
+    'Scrub grout clean', 'Sweep up dust', 'Clean the mop', 'Clean out the fridge', 'Wipe fingerprints off fridge',
+    'Hand wash delicates', 'Steam clean the couch', 'Polish wood table', 'Wash dishes dry them',
+  ])('does not split "%s" without commas', (name) => {
+    expect(splitCombinedTask(name)).toBeNull()
+    expect(combinedTaskMessage(name)).toBeNull()
   })
 
   it.each(['Scrub the toilet', 'Wash and dry the dishes', 'Fold and put away clothes', 'Take out trash and recycling', 'Wash pots and pans', 'Dust the shelves and books', 'Clean the sink and faucet area', 'Wash, dry and put away dishes', 'Wipe and sanitize counters', ''])(

@@ -104,3 +104,22 @@ test('split-tasks: every task typed in the box is kept', async ({ page }) => {
   await expect(dialog.getByRole('alert')).toContainText('We found 3 tasks here, but “Clean kitchen” needs a change.')
   await page.screenshot({ path: 'e2e/.results/shots/split-tasks-8-needs-change.png' })
 })
+
+// No commas between the jobs: each task verb starts a new task.
+test('split-tasks: jobs typed without commas are split too', async ({ page }) => {
+  await resetCustomerDraft()
+  await page.goto('/dashboard')
+  await dismissPopups(page)
+  await page.getByRole('button', { name: '+ Add One Task' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.locator('#task-name').fill('Scrub toilet wipe mirror sweep mop floor')
+  await dialog.getByText('Full bathroom', { exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+
+  await expect(page.getByText('We found 4 tasks. Check that we got them right.')).toBeVisible({ timeout: 90_000 })
+  await expect(page.getByText('Needs review', { exact: true })).toHaveCount(4)
+  for (const task of ['Scrub toilet', 'Wipe mirror', 'Sweep floor', 'Mop floor'])
+    await expect(page.getByText(task, { exact: true })).toBeVisible()
+  await page.getByText('We found 4 tasks.', { exact: false }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'e2e/.results/shots/split-tasks-9-no-commas.png' })
+})

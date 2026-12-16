@@ -272,6 +272,94 @@ function taskSegments(name: string): string[] {
     .split(new RegExp(`;|${JOINERS.source}`, 'i'))
     .map((s) => s.trim().replace(new RegExp(`^(?:${JOINER_WORDS}(?:\\s+|$))+`, 'i'), '').trim())
     .filter(Boolean)
+    .flatMap(splitAtVerbs)
+}
+
+// Words after which a task verb is part of the same job, not a new one:
+// "Scrub toilet with scrub brush", "Wipe off the dust", "Clean my iron".
+const NO_SPLIT_AFTER = new Set([
+  'with', 'using', 'use', 'the', 'a', 'an', 'my', 'our', 'your', 'his', 'her', 'their', 'its', 'of', 'off', 'on',
+  'in', 'into', 'onto', 'for', 'from', 'under', 'behind', 'around', 'near', 'by', 'to', 'at', 'out', 'up', 'down',
+  'any', 'some', 'all', 'both', 'each', 'every', 'extra', 'no', 'not', 'dont', 'is', 'are', 'be', 'get', 'it',
+])
+// Words that make a task verb a thing: "mop bucket", "vacuum filter",
+// "dust pan", "scrub brush", "iron board", "dry cleaning".
+const TOOL_AFTER_VERB = new Set([
+  'head', 'heads', 'bucket', 'buckets', 'bunnies', 'pan', 'cleaner', 'cleaners', 'filter', 'filters', 'bag', 'bags',
+  'brush', 'brushes', 'board', 'boards', 'cloth', 'cloths', 'pad', 'pads', 'sponge', 'sponges', 'stick', 'attachment',
+  'attachments', 'tank', 'cord', 'basket', 'baskets', 'machine', 'rack', 'racks', 'cleaning', 'cleaned', 'clean',
+  'erase', 'eraser', 'spray', 'soap', 'water', 'dryer', 'cycle', 'setting', 'mode', 'room', 'roller', 'canister',
+])
+// Verbs that can follow one another with the object named once: "Sweep mop
+// floor", "Dust polish table", "Wash dry fold laundry". Not "clean", "make"
+// or "change", which come before a thing in "Clean vacuum filter".
+const CHAINABLE_VERBS = new Set(['sweep', 'mop', 'vacuum', 'dust', 'polish', 'wipe', 'wipe down', 'scrub', 'wash', 'dry', 'rinse', 'fold', 'sanitize', 'sanitise', 'disinfect'])
+
+// A piece with no separators that names several jobs one after another:
+// "Scrub toilet wipe mirror mop floor" → "Scrub toilet", "Wipe mirror", "Mop
+// floor". A new job starts at a task verb only when the job before has its
+// own verb and a thing to work on, the verb has something after it, and it
+// isn't used as a thing ("Clean vacuum filter", "Rinse mop bucket", "Scrub
+// toilet with scrub brush", "Fold clean towels" all stay one job).
+function splitAtVerbs(piece: string): string[] {
+  const words = piece.split(' ')
+  const verbs = [...TASK_VERBS].sort((a, b) => b.split(' ').length - a.split(' ').length)
+  const verbAt = (i: number): string | null =>
+    verbs.find((v) => {
+      const vw = v.split(' ')
+      return vw.every((w, k) => words[i + k]?.toLowerCase() === w)
+    }) ?? null
+  const startsWithVerb = (ws: string[]) => {
+    const s = ws.join(' ').toLowerCase()
+    return verbs.some((v) => s === v || s.startsWith(`${v} `)) || OTHER_VERB_START.test(s)
+  }
+
+  const pieces: string[][] = []
+  let current: string[] = []
+  let currentVerb: string | null = null
+  let objectWords = 0
+  for (let i = 0; i < words.length; i++) {
+    const verb = i > 0 ? verbAt(i) : null
+    const len = verb ? verb.split(' ').length : 1
+    const next = words[i + len]?.toLowerCase()
+    const prev = words[i - 1]?.toLowerCase() ?? ''
+    const canStart =
+      verb != null &&
+      next != null &&
+      !TOOL_AFTER_VERB.has(next) &&
+      !NO_SPLIT_AFTER.has(prev) &&
+      startsWithVerb(current) &&
+      // "Scrub toilet wipe mirror", or "Sweep mop floor" for verbs that chain.
+      (objectWords > 0 ||
+        (currentVerb != null &&
+          CHAINABLE_VERBS.has(currentVerb) &&
+          CHAINABLE_VERBS.has(verb) &&
+          // "Wipe dust off shelves": dust is the thing wiped.
+          !NO_SPLIT_AFTER.has(next) &&
+          // "Fold dry towels": dry describes the towels.
+          (verb !== 'dry' || ['wash', 'rinse', 'wipe', 'wipe down'].includes(currentVerb))))
+    if (canStart) {
+      pieces.push(current)
+      current = words.slice(i, i + len)
+      currentVerb = verb
+      objectWords = 0
+      i += len - 1
+      continue
+    }
+    if (current.length === 0) {
+      const first = verbAt(0)
+      if (first) {
+        current = words.slice(0, first.split(' ').length)
+        currentVerb = first
+        i += first.split(' ').length - 1
+        continue
+      }
+    }
+    current.push(words[i])
+    if (!NO_SPLIT_AFTER.has(words[i].toLowerCase())) objectWords++
+  }
+  if (current.length) pieces.push(current)
+  return pieces.map((p) => p.join(' '))
 }
 
 function capitalize(s: string): string {
