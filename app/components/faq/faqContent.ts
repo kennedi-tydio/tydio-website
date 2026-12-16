@@ -738,7 +738,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           {
             type: 'p',
-            text: 'The booking fees shown at checkout aren’t refundable, except where noted below. Here’s what you get back:',
+            text: 'The booking fees shown at checkout (the card processing fee and the $1.99 Trust & Support fee) aren’t refundable, except where noted below. Here’s what you get back:',
           },
           {
             type: 'list',
@@ -750,7 +750,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
               'Your Tidy Pro cancels an hour or less before the start: everything, including the booking fees.',
               'Your Tidy Pro doesn’t show up: report it from 10 minutes after the start. Our team reviews it, may contact you and your Tidy Pro, and refunds all, half, or none of it. A full refund includes the booking fees.',
               'Your Tidy Pro can’t get into your home: our team reviews it and refunds all, half, or none of it. A full refund includes the booking fees.',
-              'You’re charged in error, or charged but your booking wasn’t created: everything, including the booking fees.',
+              'You’re charged twice or in error, or a technical problem on our side means your payment went through but your booking was never set up: everything, including the booking fees. This doesn’t cover a request that no Tidy Pro accepts, which is refunded without the booking fees as above.',
             ],
           },
           {

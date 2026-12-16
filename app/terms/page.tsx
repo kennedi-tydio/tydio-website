@@ -810,7 +810,7 @@ export default function TermsPage() {
                     'Bookings → the visit or the recurring booking.',
                   ],
                   [
-                    'A duplicate charge, a charge made in error, or a payment that went through but the booking wasn’t created',
+                    'A duplicate charge, a charge made in error, or a technical error on Tydio’s side where a payment went through but the booking was never set up (not a request that no Tidy Pro accepted)',
                     'Everything.',
                     'Yes',
                     <>If the booking couldn&rsquo;t be created, it is refunded automatically. Otherwise use Report Tidy Pro →
