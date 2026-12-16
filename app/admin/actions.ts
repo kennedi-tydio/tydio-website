@@ -12,8 +12,9 @@ import { sendEmail, emailShell, escapeHtml, TYDIO_ADMIN_EMAIL } from '@/lib/emai
 import { researchAreaMarketPrice, researchStateMedianPrice } from '@/lib/marketPricing'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { textOffWaitlist } from '@/lib/waitlistText'
-import { sendPush, sendPushForPayload } from '@/lib/push'
-import { listPushRecipients, parseAdminPushForm, pickRecipients } from '@/lib/adminPush'
+import { sendPushForPayload } from '@/lib/push'
+import { parseAdminPushForm } from '@/lib/adminPush'
+import { parsePushSendAt, sendAdminPush } from '@/lib/adminPushSend'
 import { notifyInsuranceDenied } from '@/lib/notifications'
 import { stripe } from '@/lib/stripe'
 import { hasPaidFee, isFeeRefundReason } from '@/lib/backgroundCheckFee'
@@ -1398,10 +1399,11 @@ export async function denyBackgroundCheckAppealAction(
 
 // ─── Push Notifications ──────────────────────────────────────────────────────
 
-export type AdminPushState = { error?: string; message?: string }
+export type AdminPushState = { error?: string; message?: string; scheduled?: boolean }
 
 // Sends an admin-written push to everyone, all customers, all Tidy Pros, or the
 // people ticked on /admin/push-notifications. Only subscribed devices get it.
+// With "Schedule for later" it's saved instead and sent by /api/cron/push-sends.
 export async function sendAdminPushAction(_prev: AdminPushState, formData: FormData): Promise<AdminPushState> {
   if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
 
@@ -1409,29 +1411,51 @@ export async function sendAdminPushAction(_prev: AdminPushState, formData: FormD
   if ('error' in input) return input
 
   const admin = createAdminClient()
-  const recipients = pickRecipients(await listPushRecipients(admin), input.audience, input.selectedIds)
-  if (recipients.length === 0) return { error: 'Nobody in that group has push notifications turned on.' }
 
-  let people = 0
-  let devices = 0
-  // Small batches so a big audience doesn't open hundreds of connections at once.
-  for (let i = 0; i < recipients.length; i += 20) {
-    const counts = await Promise.all(
-      recipients.slice(i, i + 20).map((r) => sendPush(r.id, input.title, input.body, input.url).catch(() => 0))
-    )
-    for (const n of counts) {
-      if (n > 0) people++
-      devices += n
-    }
+  if (formData.get('when') === 'later') {
+    const when = parsePushSendAt(String(formData.get('send_date') ?? ''), String(formData.get('send_time') ?? ''))
+    if ('error' in when) return when
+
+    const { error } = await admin.from('admin_push_scheduled_sends').insert({
+      audience: input.audience,
+      profile_ids: input.audience === 'selected' ? [...new Set(input.selectedIds)] : [],
+      title: input.title,
+      body: input.body,
+      url: input.url,
+      send_at: when.sendAt.toISOString(),
+    })
+    if (error) return { error: error.message }
+
+    revalidatePath('/admin/push-notifications')
+    const label = when.sendAt.toLocaleString('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York',
+    })
+    return { message: `Scheduled for ${label} ET.`, scheduled: true }
   }
 
+  const result = await sendAdminPush(admin, input)
   revalidatePath('/admin/push-notifications')
-  const missed = recipients.length - people
+  if ('error' in result) return result
   return {
     message:
-      `Sent to ${people} ${people === 1 ? 'person' : 'people'} (${plural(devices, 'device')}).` +
-      (missed > 0 ? ` ${missed} could not be reached; their devices may have unsubscribed.` : ''),
+      `Sent to ${result.people} ${result.people === 1 ? 'person' : 'people'} (${plural(result.devices, 'device')}).` +
+      (result.missed > 0 ? ` ${result.missed} could not be reached; their devices may have unsubscribed.` : ''),
   }
+}
+
+// Only a push that hasn't started going out can be canceled.
+export async function cancelScheduledPushAction(id: string): Promise<{ error?: string }> {
+  if (!(await isAdminAuthed())) return { error: 'Unauthorized' }
+  const { data, error } = await createAdminClient()
+    .from('admin_push_scheduled_sends')
+    .update({ status: 'canceled' })
+    .eq('id', id)
+    .eq('status', 'scheduled')
+    .select('id')
+  if (error) return { error: error.message }
+  revalidatePath('/admin/push-notifications')
+  if (!data?.length) return { error: 'That push has already gone out or was canceled.' }
+  return {}
 }
 
 // Shared by the Resolved checkbox and notes on /admin/cancellations and /admin/reports.

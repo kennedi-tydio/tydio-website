@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from 'react'
 import { useFormStatus } from 'react-dom'
-import { sendAdminPushAction } from '../../actions'
+import { sendAdminPushAction, type AdminPushState } from '../../actions'
 import { PUSH_BODY_MAX, PUSH_TITLE_MAX, type PushAudience, type PushRecipient } from '@/lib/adminPush'
 
 const AUDIENCE_OPTIONS: { value: PushAudience; label: string }[] = [
@@ -20,21 +20,35 @@ function displayName(r: PushRecipient): string {
   return name || r.email
 }
 
-function SubmitButton({ count }: { count: number }) {
+// Today's date in Eastern time, as YYYY-MM-DD, for the schedule picker's minimum.
+function todayEastern(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+}
+
+function SubmitButton({ count, later, disabled }: { count: number; later: boolean; disabled: boolean }) {
   const { pending } = useFormStatus()
+  const people = `${count} ${count === 1 ? 'person' : 'people'}`
   return (
     <button
       type="submit"
-      disabled={pending || count === 0}
+      disabled={pending || disabled}
       className="px-4 py-2 rounded-lg text-white text-sm font-semibold disabled:opacity-60 transition-opacity bg-brand"
     >
-      {pending ? 'Sending…' : `Send to ${count} ${count === 1 ? 'person' : 'people'}`}
+      {pending ? (later ? 'Scheduling…' : 'Sending…') : later ? 'Schedule push' : `Send to ${people}`}
     </button>
   )
 }
 
 export default function PushNotificationForm({ recipients }: { recipients: PushRecipient[] }) {
-  const [state, action] = useActionState(sendAdminPushAction, {})
+  const [when, setWhen] = useState<'now' | 'later'>('now')
+  const [sendDate, setSendDate] = useState(todayEastern)
+  const [sendTime, setSendTime] = useState('')
+  const [state, action] = useActionState(async (prev: AdminPushState, formData: FormData) => {
+    const result = await sendAdminPushAction(prev, formData)
+    // Clear the time once scheduled, so the same push isn't scheduled twice by accident.
+    if (result.scheduled) setSendTime('')
+    return result
+  }, {})
   const [audience, setAudience] = useState<PushAudience>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
@@ -64,7 +78,13 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
   }
 
   function confirmSend(e: React.FormEvent<HTMLFormElement>) {
-    if (!window.confirm(`Send "${title}" to ${count} ${count === 1 ? 'person' : 'people'}? This can't be undone.`)) {
+    const question =
+      when === 'later'
+        ? audience === 'selected'
+          ? `Schedule "${title}" for ${sendDate} at ${sendTime} ET, to ${count} ${count === 1 ? 'person' : 'people'}?`
+          : `Schedule "${title}" for ${sendDate} at ${sendTime} ET? It goes to everyone in the group who has push notifications on at that time.`
+        : `Send "${title}" to ${count} ${count === 1 ? 'person' : 'people'}? This can't be undone.`
+    if (!window.confirm(question)) {
       e.preventDefault()
     }
   }
@@ -173,8 +193,56 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
         <p className="text-xs text-slate-400 mt-1">The page that opens when they tap it, like /pro or /dashboard.</p>
       </div>
 
+      <fieldset>
+        <legend className="block text-sm font-semibold text-slate-900 mb-1">When</legend>
+        <div className="flex rounded-lg border border-slate-200 overflow-hidden w-fit" role="radiogroup">
+          {(['now', 'later'] as const).map((w) => (
+            <label
+              key={w}
+              className={`cursor-pointer px-3 py-2 text-sm font-medium ${when === w ? 'bg-slate-100 text-slate-900' : 'text-slate-500'}`}
+            >
+              <input type="radio" name="when" value={w} checked={when === w} onChange={() => setWhen(w)} className="sr-only" />
+              {w === 'now' ? 'Send now' : 'Schedule for later'}
+            </label>
+          ))}
+        </div>
+        {when === 'later' && (
+          <div className="mt-2">
+            <div className="flex gap-2 flex-wrap">
+              <input
+                name="send_date"
+                type="date"
+                aria-label="Send date"
+                required
+                min={todayEastern()}
+                value={sendDate}
+                onChange={(e) => setSendDate(e.target.value)}
+                className={`${inputClass} w-auto`}
+              />
+              <input
+                name="send_time"
+                type="time"
+                aria-label="Send time"
+                required
+                value={sendTime}
+                onChange={(e) => setSendTime(e.target.value)}
+                className={`${inputClass} w-auto`}
+              />
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Eastern time. Goes out within a minute of then.
+              {audience !== 'selected' && ' Anyone in the group who turns on push notifications before then gets it too.'}
+            </p>
+          </div>
+        )}
+      </fieldset>
+
       <div className="flex items-center gap-4 flex-wrap">
-        <SubmitButton count={count} />
+        <SubmitButton
+          count={count}
+          later={when === 'later'}
+          disabled={(audience === 'selected' ? count === 0 : when === 'now' && count === 0) || (when === 'later' && (!sendDate || !sendTime))}
+        />
         {state?.error && (
           <p role="alert" className="text-red-500 text-xs">
             {state.error}

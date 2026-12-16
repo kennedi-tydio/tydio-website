@@ -1,12 +1,38 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { listPushRecipients } from '@/lib/adminPush'
 import PushNotificationForm from './PushNotificationForm'
+import ScheduledPushes, { type ScheduledPush } from './ScheduledPushes'
 import SubscriberList from './SubscriberList'
 
 export default async function PushNotificationsPage() {
-  const recipients = (await listPushRecipients(createAdminClient())).filter((r) => r.role !== 'ADMIN')
+  const admin = createAdminClient()
+  const [allRecipients, { data: scheduledRows }] = await Promise.all([
+    listPushRecipients(admin),
+    // Upcoming pushes, plus recent ones that went out or failed.
+    admin
+      .from('admin_push_scheduled_sends')
+      .select('id, audience, profile_ids, title, body, send_at, status, sent_count, device_count, missed_count, error')
+      .neq('status', 'canceled')
+      .order('send_at', { ascending: false })
+      .limit(50),
+  ])
+  const recipients = allRecipients.filter((r) => r.role !== 'ADMIN')
   const customers = recipients.filter((r) => r.role === 'USER').length
   const pros = recipients.filter((r) => r.role === 'TIDYPRO').length
+
+  const scheduled: ScheduledPush[] = (scheduledRows ?? []).map((r) => ({
+    id: r.id,
+    audience: r.audience,
+    recipients: r.profile_ids.length,
+    title: r.title,
+    body: r.body,
+    sendAt: r.send_at,
+    status: r.status,
+    sentCount: r.sent_count,
+    deviceCount: r.device_count,
+    missedCount: r.missed_count,
+    error: r.error,
+  }))
 
   return (
     <div>
@@ -22,6 +48,8 @@ export default async function PushNotificationsPage() {
         </div>
         <SubscriberList recipients={recipients} />
       </div>
+
+      <ScheduledPushes pushes={scheduled} />
     </div>
   )
 }

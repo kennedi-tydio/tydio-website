@@ -1423,6 +1423,44 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['promo_code_scheduled_sends']['Insert']>
         Relationships: []
       }
+      admin_push_scheduled_sends: {
+        Row: {
+          id: string
+          audience: 'all' | 'customers' | 'pros' | 'selected'
+          profile_ids: string[]
+          title: string
+          body: string
+          url: string
+          send_at: string
+          status: 'scheduled' | 'sending' | 'sent' | 'failed' | 'canceled'
+          sent_count: number
+          device_count: number
+          missed_count: number
+          error: string | null
+          claimed_at: string | null
+          created_at: string
+          sent_at: string | null
+        }
+        Insert: {
+          id?: string
+          audience: 'all' | 'customers' | 'pros' | 'selected'
+          profile_ids?: string[]
+          title: string
+          body: string
+          url?: string
+          send_at: string
+          status?: 'scheduled' | 'sending' | 'sent' | 'failed' | 'canceled'
+          sent_count?: number
+          device_count?: number
+          missed_count?: number
+          error?: string | null
+          claimed_at?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Update: Partial<Database['public']['Tables']['admin_push_scheduled_sends']['Insert']>
+        Relationships: []
+      }
       job_notifications: {
         Row: {
           id: string
