@@ -53,4 +53,5 @@ scripts/task-vagueness-matrix/.results.json
 
 # Playwright browser tests output
 /e2e/.results/
+/e2e/.device-check/
 /playwright-report/
