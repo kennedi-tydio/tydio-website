@@ -54,7 +54,7 @@ export default function ProRecurringCard({ series }: { series: ProRecurringRow }
           reasons={CLEANER_CANCEL_REASONS}
           copy={{
             series: `You'll stop getting ${firstName}'s visits, and every visit already on your schedule is canceled. ${firstName} will be refunded and asked to choose another Tidy Pro.`,
-            bookedVisit: `For a booked visit, ${firstName} is refunded in full and can choose another Tidy Pro for that day.`,
+            bookedVisit: `For a booked visit, ${firstName} is refunded, minus the booking fees, and can choose another Tidy Pro for that day.`,
             laterVisit: `Visits not booked yet won't be booked, so ${firstName} isn't charged for them.`,
             rest: 'Their other visits stay with you.',
           }}

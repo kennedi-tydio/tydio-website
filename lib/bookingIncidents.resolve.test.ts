@@ -76,12 +76,13 @@ describe('resolveBookingIncident', () => {
     expect(sendEmail).toHaveBeenCalledTimes(2)
   })
 
-  it('refunds in full, pays nothing, and pauses the cleaner when asked', async () => {
+  it('refunds a full refund minus the booking fees, pays nothing, and pauses the cleaner when asked', async () => {
+    vi.mocked(refundBookingTotal).mockResolvedValueOnce({ refundId: 're_net', refunded: 96.8 })
     const { admin } = fakeAdmin()
     const result = await resolveBookingIncident(admin, 'b1', 'full', null, true)
 
-    expect(result).toMatchObject({ refund: 100, cleanerPay: 0 })
-    expect(refundBookingTotal).toHaveBeenCalledWith(admin, expect.objectContaining({ stripe_payment_intent_id: 'pi_1' }), 'full')
+    expect(result).toMatchObject({ refund: 96.8, cleanerPay: 0 })
+    expect(refundBookingTotal).toHaveBeenCalledWith(admin, expect.objectContaining({ stripe_payment_intent_id: 'pi_1' }), 'minus_fee')
     expect(completeBookingPayout).not.toHaveBeenCalled()
     expect(pauseCleaner).toHaveBeenCalledWith(admin, 'p1', expect.stringContaining('no-show'), expect.any(Date))
   })

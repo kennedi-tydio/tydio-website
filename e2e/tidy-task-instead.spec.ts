@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   // The test account agrees to the current Terms / Privacy Policy if asked.
   if (new URL(page.url()).pathname === '/legal/accept' || (await page.waitForURL(/\/legal\/accept/, { timeout: 8000 }).then(() => true).catch(() => false))) {
     await page.getByRole('checkbox').check()
-    await page.getByRole('button', { name: 'Agree and continue' }).click()
+    await page.getByRole('button', { name: 'Accept', exact: true }).click()
     await page.waitForURL((u) => u.pathname !== '/legal/accept', { timeout: 60_000 })
   }
 })

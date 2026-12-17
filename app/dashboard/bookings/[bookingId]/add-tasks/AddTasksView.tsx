@@ -148,7 +148,7 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
         </Link>
         <h1 className="text-xl font-bold text-slate-900 mb-1">Add tasks</h1>
         <p className="text-sm text-slate-500 mb-5">
-          Pick tasks from your dashboard. You&apos;ll pay for them now, and {cleanerFirstName} can accept or decline. If they decline, you&apos;re refunded in full and the
+          Pick tasks from your dashboard. You&apos;ll pay for them now, and {cleanerFirstName} can accept or decline. If they decline, you&apos;re refunded, minus the card processing fee, and the
           tasks go back on your dashboard.
         </p>
 

@@ -630,11 +630,11 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           },
           {
             type: 'p',
-            text: 'Don’t want to wait? While your request is still waiting, tap Ask another Tidy Pro to send it to one more available Tidy Pro too. Whoever accepts first gets the booking, and the other request is withdrawn. If their price is higher, you pay the difference when you send it, and it’s refunded in full if they don’t take the booking. If their price is lower and they accept, the difference is refunded to you.',
+            text: 'Don’t want to wait? While your request is still waiting, tap Ask another Tidy Pro to send it to one more available Tidy Pro too. Whoever accepts first gets the booking, and the other request is withdrawn. If their price is higher, you pay the difference when you send it, and it’s refunded, minus its card processing fee, if they don’t take the booking. If their price is lower and they accept, the difference is refunded to you.',
           },
           {
             type: 'p',
-            text: 'If no other Tidy Pro is available when your request is declined, expires or is canceled, we won’t ask you to choose. Your booking is canceled and you’re refunded everything except the booking fees. If nobody accepts by one hour before the start time, the booking is canceled the same way. If a Tidy Pro cancels an hour or less before the start, you get a full refund, including the booking fees.',
+            text: 'If no other Tidy Pro is available when your request is declined, expires or is canceled, we won’t ask you to choose. Your booking is canceled and you’re refunded everything except the booking fees. If nobody accepts by one hour before the start time, the booking is canceled the same way. If a Tidy Pro cancels an hour or less before the start, you’re refunded everything except the booking fees.',
           },
         ],
       },
@@ -738,7 +738,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           {
             type: 'p',
-            text: 'The booking fees shown at checkout (the card processing fee and the $1.99 Trust & Support fee) aren’t refundable, except where noted below. Here’s what you get back:',
+            text: 'The booking fees shown at checkout (the card processing fee and the $1.99 Trust & Support fee) are never refunded, whatever the reason, unless you were charged twice for the same thing. Here’s what you get back:',
           },
           {
             type: 'list',
@@ -747,10 +747,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
               'You cancel 2 hours or less before the start: 50% of what you paid, not counting the booking fees. Of the rest, 80% goes to your Tidy Pro, who reserved that time for you, and 20% to Tydio.',
               'No Tidy Pro accepts in time (at least an hour before the start): we cancel it and refund everything except the booking fees.',
               'Your Tidy Pro declines or cancels and you don’t choose a replacement: everything except the booking fees.',
-              'Your Tidy Pro cancels an hour or less before the start: everything, including the booking fees.',
-              'Your Tidy Pro doesn’t show up: report it from 10 minutes after the start. Our team reviews it, may contact you and your Tidy Pro, and refunds all, half, or none of it. A full refund includes the booking fees.',
-              'Your Tidy Pro can’t get into your home: our team reviews it and refunds all, half, or none of it. A full refund includes the booking fees.',
-              'You’re charged twice or in error, or a technical problem on our side means your payment went through but your booking was never set up: everything, including the booking fees. This doesn’t cover a request that no Tidy Pro accepts, which is refunded without the booking fees as above.',
+              'Your Tidy Pro cancels an hour or less before the start: everything except the booking fees.',
+              'Your Tidy Pro doesn’t show up: report it from 10 minutes after the start. Our team reviews it, may contact you and your Tidy Pro, and refunds everything except the booking fees, half of that, or nothing.',
+              'Your Tidy Pro can’t get into your home: our team reviews it and refunds everything except the booking fees, half of that, or nothing.',
+              'Tasks you add to a booking that your Tidy Pro declines or doesn’t answer, or that you cancel: what you paid for them, except the card processing fee.',
+              'A technical problem on our side means your payment went through but your booking was never set up: everything except the booking fees.',
+              'You’re charged twice for the same thing: the extra charge is refunded in full, booking fees included. This is the only time booking fees are refunded.',
             ],
           },
           {

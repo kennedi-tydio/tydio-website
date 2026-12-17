@@ -157,7 +157,7 @@ export function notifyCleanerCancelled(cleanerFirstName: string, bookingId: stri
 export function notifyCleanerCancelledRefunded(cleanerFirstName: string): NotificationPayload {
   return {
     title: 'Your Tidy Pro canceled',
-    body: `${cleanerFirstName} canceled your booking less than an hour before it starts, so your payment has been refunded in full. Your tasks are back on your list.`,
+    body: `${cleanerFirstName} canceled your booking less than an hour before it starts, so your payment has been refunded, minus the nonrefundable booking fees. Your tasks are back on your list.`,
     url: siteUrl('/dashboard'),
   }
 }
@@ -166,7 +166,7 @@ export function notifyCleanerCancelledRefunded(cleanerFirstName: string): Notifi
 export function notifyAdminCancelledBooking(refund: 'full' | 'minus_fee' | 'half' | 'custom' | 'none', refunded: number | null): NotificationPayload {
   const amount = refunded != null ? `$${refunded.toFixed(2)}` : 'your payment'
   const outcome = {
-    full: `${amount} has been refunded in full`,
+    full: `${amount} has been refunded in full, including the booking fees, because you were charged twice`,
     minus_fee: `${amount} has been refunded, minus the nonrefundable booking fees`,
     half: `${amount} has been refunded, half of what you paid not counting the nonrefundable booking fees`,
     custom: `${amount} has been refunded`,

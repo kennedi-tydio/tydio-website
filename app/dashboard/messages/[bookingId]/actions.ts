@@ -374,7 +374,7 @@ export async function startCallAction(bookingId: string): Promise<{ success: tru
 }
 
 // The customer canceling their added tasks request from the chat while it's still waiting
-// on the Tidy Pro: refunded in full, tasks back on the dashboard (lib/bookingTaskAdditions).
+// on the Tidy Pro: refunded minus the card fee, tasks back on the dashboard (lib/bookingTaskAdditions).
 export async function cancelTaskAdditionAction(additionId: string): Promise<{ success: true } | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'USER') return { error: 'Not authorized' }

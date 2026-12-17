@@ -94,7 +94,7 @@ describe('manageAccountsAction', () => {
     const result = await manageAccountsAction({}, request('suspend', ['p1']))
     expect(cancelBookingsForAccounts).toHaveBeenCalledWith(expect.anything(), ['p1'], 'suspend')
     expect(result.message).toBe(
-      "Suspended 1 account and emailed them. Took the Tidy Pro off 2 upcoming bookings or requests, as if they'd canceled: customers can choose someone else, or are refunded in full if it's too late. 1 job already under way was left for you to settle."
+      "Suspended 1 account and emailed them. Took the Tidy Pro off 2 upcoming bookings or requests, as if they'd canceled: customers can choose someone else, or are refunded minus the booking fees if it's too late. 1 job already under way was left for you to settle."
     )
   })
 
@@ -134,7 +134,7 @@ describe('manageAccountsAction', () => {
     expect(banAccount).toHaveBeenCalledWith(expect.anything(), 'p1', 'Fraud')
     expect(banAccount).toHaveBeenCalledTimes(2)
     expect(result.message).toMatch(/^Banned 2 accounts\./)
-    expect(result.message).toContain('Canceled 2 upcoming bookings or requests, each with a full refund.')
+    expect(result.message).toContain('Canceled 2 upcoming bookings or requests, each refunded minus the booking fees.')
     expect(result.message).toContain('Skipped 1 admin account.')
   })
 

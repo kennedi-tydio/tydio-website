@@ -32,7 +32,7 @@ function PriceDifference({ price }: { price: ReplacementOption['price'] }) {
     return (
       <p className="mt-1">
         <span className="text-sm font-semibold text-slate-900">+{money(price.extraCharge)}</span>
-        <span className="block text-[11px] text-slate-500">Charged when you send. Refunded if they don’t take it</span>
+        <span className="block text-[11px] text-slate-500">Charged when you send. Refunded, minus the card fee, if they don’t take it</span>
       </p>
     )
   }
@@ -129,7 +129,7 @@ export default function AskAnotherPickerView({
             {chosen.price.extraCharge > 0 ? (
               <p>
                 Their price is higher, so your card will be charged {money(chosen.price.extraCharge)} more (including the card processing fee) when you send
-                it. If {waitingOn} accepts first, or {chosen.name.split(' ')[0]} doesn&apos;t take your booking, that charge is refunded in full.
+                it. If {waitingOn} accepts first, or {chosen.name.split(' ')[0]} doesn&apos;t take your booking, that charge is refunded, minus the card processing fee.
               </p>
             ) : chosen.price.refund > 0 ? (
               <p>

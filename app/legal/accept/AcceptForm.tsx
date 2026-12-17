@@ -32,16 +32,16 @@ export default function AcceptForm({ next }: { next: string }) {
           disabled={!agreed || pending}
           className="w-full py-4 rounded-2xl font-semibold text-base text-white bg-brand disabled:opacity-50"
         >
-          {pending ? 'Saving…' : 'Agree and continue'}
+          {pending ? 'Saving…' : 'Accept'}
         </button>
       </form>
       <form action={declineAndLogOutAction} className="mt-3">
         <button type="submit" className="w-full py-3 rounded-2xl text-sm font-semibold text-slate-500 bg-slate-100">
-          Log out
+          Decline
         </button>
       </form>
       <p className="text-xs text-slate-500 leading-relaxed mt-4">
-        If you don&apos;t agree, you can log out. To close your account, contact us at kennedicoats@tydioapp.com.
+        If you decline, you&apos;ll be logged out. To close your account, contact us at kennedicoats@tydioapp.com.
       </p>
     </>
   )

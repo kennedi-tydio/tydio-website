@@ -8,8 +8,8 @@ const BUTTON =
   'text-xs font-semibold px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
 
 const REFUNDS = [
-  { value: 'full', label: 'Full refund, Stripe fee included' },
-  { value: 'minus_fee', label: 'Refund minus the Stripe fee' },
+  { value: 'minus_fee', label: 'Full refund minus booking fees' },
+  { value: 'full', label: 'Charged twice: everything, booking fees included' },
   { value: 'none', label: 'No refund' },
 ] as const
 
@@ -29,7 +29,7 @@ function Submit({ label, confirmMessage }: { label: string; confirmMessage: () =
 export default function CancelSeriesButton({ seriesId, bookedVisits, paidVisits }: { seriesId: string; bookedVisits: number; paidVisits: number }) {
   const [state, formAction] = useActionState<CancelBookingState, FormData>(cancelRecurringSeriesAction.bind(null, seriesId), {})
   const [open, setOpen] = useState(false)
-  const [refund, setRefund] = useState<(typeof REFUNDS)[number]['value']>('full')
+  const [refund, setRefund] = useState<(typeof REFUNDS)[number]['value']>('minus_fee')
 
   if (state.message) return <span role="status" className="text-xs text-green-700 max-w-56 text-right block">{state.message}</span>
 

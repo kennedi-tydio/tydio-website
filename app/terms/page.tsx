@@ -620,7 +620,7 @@ export default function TermsPage() {
                 We may decline or cancel a booking request, for example when it asks for a service we don&rsquo;t offer,
                 when an account is paused, suspended, or under review, or when we suspect fraud or a risk to someone&rsquo;s
                 safety. If we cancel a booking you paid for, the refund depends on the circumstances and is decided case by
-                case, so it may be a full refund, a partial refund, or none. We will email you the outcome.
+                case, so it may be everything except the booking fees, part of that, or nothing. We will email you the outcome.
               </p>
             </Sub>
           </Section>
@@ -714,7 +714,7 @@ export default function TermsPage() {
               <p>
                 Your payment for a booking includes <strong>booking fees</strong>: Stripe&rsquo;s card processing fee and
                 Tydio&rsquo;s $1.99 Trust &amp; Support fee (see <SectionRef id="purchases" />). Booking fees are{' '}
-                <strong>nonrefundable</strong>, except where the table below says they are refunded. When a refund is
+                <strong>never refunded</strong>, whatever the reason, unless you were charged twice for the same thing. When a refund is
                 &ldquo;everything except the booking fees&rdquo;, you get back what you paid for the booking, including any
                 extra charges and added tasks, minus the booking fees, including the card processing fee on each of those
                 payments. Times are the booking&rsquo;s scheduled start time, in the time zone of the booking.
@@ -744,8 +744,8 @@ export default function TermsPage() {
                   ],
                   [
                     'You cancel and say your Tidy Pro asked you to',
-                    'The booking is canceled and the refund is held while our team checks with both of you. We email you the outcome: a full refund, half, or none.',
-                    'Only with a full refund',
+                    'The booking is canceled and the refund is held while our team checks with both of you. We email you the outcome: everything except the booking fees, half (not counting the booking fees), or none.',
+                    'No',
                     'Choose that reason when you cancel.',
                   ],
                   [
@@ -762,14 +762,14 @@ export default function TermsPage() {
                   ],
                   [
                     'Your Tidy Pro cancels an accepted booking more than 1 hour before the start',
-                    'You can choose replacements (below) using the same payment, and any extra charge you paid for that Tidy Pro’s visit is refunded in full. If you cancel instead, or no replacement accepts by 1 hour before the start: everything except the booking fees.',
+                    'You can choose replacements (below) using the same payment, and any extra charge you paid for that Tidy Pro’s visit is refunded, except its card processing fee. If you cancel instead, or no replacement accepts by 1 hour before the start: everything except the booking fees.',
                     'No',
                     'Use the link in our notification, or Messages → the booking.',
                   ],
                   [
                     'Your Tidy Pro cancels 1 hour or less before the start (including exactly 1 hour before)',
-                    'Everything.',
-                    'Yes',
+                    'Everything except the booking fees.',
+                    'No',
                     'Automatic.',
                   ],
                   [
@@ -784,37 +784,44 @@ export default function TermsPage() {
                   ],
                   [
                     'Your Tidy Pro doesn’t show up',
-                    'The booking is canceled. Our team reviews each report, which may include contacting you and the Tidy Pro, and decides on a full refund, half of what you paid (not counting the booking fees), or none. We email you the outcome and may suspend the Tidy Pro.',
-                    'Only with a full refund',
+                    'The booking is canceled. Our team reviews each report, which may include contacting you and the Tidy Pro, and decides on everything except the booking fees, half of what you paid (not counting the booking fees), or none. We email you the outcome and may suspend the Tidy Pro.',
+                    'No',
                     <>From 10 minutes after the start, on the booking: <strong>My Tidy Pro didn&rsquo;t show up</strong>. If
                     the Tidy Pro has marked themselves arrived but isn&rsquo;t there: Report Tidy Pro → Cleaner didn&rsquo;t
                     show up.</>,
                   ],
                   [
                     'Your Tidy Pro can’t get in',
-                    'Your Tidy Pro waits 10 minutes after the start or after they arrive, whichever is later, and may then report “Customer unavailable—no access”. The booking is canceled. Our team reviews the report and decides on a full refund, half (not counting the booking fees), or none, and emails you the outcome.',
-                    'Only with a full refund',
+                    'Your Tidy Pro waits 10 minutes after the start or after they arrive, whichever is later, and may then report “Customer unavailable—no access”. The booking is canceled. Our team reviews the report and decides on everything except the booking fees, half (not counting the booking fees), or none, and emails you the outcome.',
+                    'No',
                     <>Reported by the Tidy Pro. To add your side, email <EmailLink />.</>,
                   ],
                   [
                     'Unfinished work, poor quality, damage, missing items, or another dispute about a booking in progress or completed',
-                    'Our team reviews the report and may issue a full or partial refund. For a Standard or Deep Cleaning, each room and add-on has its own share of the price, which may be refunded if that part wasn’t done.',
-                    'Only with a full refund',
+                    'Our team reviews the report and may issue a full or partial refund. For a Standard or Deep Cleaning, each room and add-on has its own share of the price, which may be refunded if that part wasn’t done. Booking fees are not refunded.',
+                    'No',
                     <>Report Tidy Pro on the booking, or email <EmailLink />. Please report promptly. A booking can&rsquo;t be
                     canceled once your Tidy Pro has arrived.</>,
                   ],
                   [
                     'A recurring visit that hasn’t been charged yet is canceled (by you, your Tidy Pro, or because it was never paid)',
-                    'Nothing was charged for the visit, so there is nothing to refund. Tasks you added to it and paid for are refunded.',
+                    'Nothing was charged for the visit, so there is nothing to refund. Tasks you added to it and paid for are refunded, except their card processing fee.',
                     'No booking fees were charged',
                     'Bookings → the visit or the recurring booking.',
                   ],
                   [
-                    'A duplicate charge, a charge made in error, or a technical error on Tydio’s side where a payment went through but the booking was never set up (not a request that no Tidy Pro accepted)',
-                    'Everything.',
-                    'Yes',
+                    'A charge made in error, or a technical error on Tydio’s side where a payment went through but the booking was never set up',
+                    'Everything except the booking fees.',
+                    'No',
                     <>If the booking couldn&rsquo;t be created, it is refunded automatically. Otherwise use Report Tidy Pro →
                     Payment or refund, or email <EmailLink />.</>,
+                  ],
+                  [
+                    'You were charged twice for the same thing (a duplicate charge)',
+                    'The duplicate charge, in full.',
+                    'Yes. This is the only case where booking fees are refunded.',
+                    <>Most are refunded automatically. Otherwise use Report Tidy Pro → Payment or refund, or email{' '}
+                    <EmailLink />.</>,
                   ],
                 ]}
               />

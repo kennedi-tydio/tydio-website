@@ -40,7 +40,7 @@ describe('AskAnotherPickerView', () => {
     expect(html).toContain('Whoever accepts first gets it')
     expect(html).toContain('You&#x27;ve paid <!-- -->$180.45<!-- --> so far')
     expect(html).toContain('+<!-- -->$20.92')
-    expect(html).toContain('Charged when you send. Refunded if they don’t take it')
+    expect(html).toContain('Charged when you send. Refunded, minus the card fee, if they don’t take it')
     expect(html).toContain('−<!-- -->$20.00')
     expect(html).toContain('Refunded if they accept')
     expect(html).toContain('Same price')

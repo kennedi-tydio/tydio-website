@@ -60,7 +60,7 @@ type BanExtras = { fee_amount_cents?: number | null; stripe_payment_intent_id?: 
 // Writes the banned_users row (listed under Background Checks → Banned), which blocks
 // signing in or up with the same email or phone. Then marks the profile banned, which
 // ends their sessions, and suspends it, which pauses a Tidy Pro and blocks booking.
-// Their upcoming bookings and requests are canceled with a full refund to the customer.
+// Their upcoming bookings and requests are canceled and refunded to the customer, minus the booking fees.
 async function recordBan(
   admin: Admin,
   profileId: string,

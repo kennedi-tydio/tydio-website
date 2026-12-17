@@ -10,8 +10,8 @@ type Admin = ReturnType<typeof createAdminClient>
 //
 // Version 1.0 is the first final version. Acceptances logged before it record only a
 // date ("November 23, 2026"), so they don't count as accepting 1.0.
-export const TERMS_VERSION = '1.0'
-export const TERMS_LAST_UPDATED = 'November 30, 2026'
+export const TERMS_VERSION = '1.1'
+export const TERMS_LAST_UPDATED = 'December 17, 2026'
 export const PRIVACY_VERSION = '1.0'
 export const PRIVACY_EFFECTIVE_DATE = 'November 30, 2026'
 
@@ -24,7 +24,7 @@ export const PRIVACY_URL = 'https://www.tydioapp.com/privacy'
 // Must match the label next to the signup checkbox (app/(auth)/signup/SignupForm.tsx).
 export const SIGNUP_CONSENT_TEXT = 'I agree to the Terms & Conditions and Privacy Policy'
 // Must match the checkbox on the re-accept page (app/legal/accept/AcceptForm.tsx).
-export const REACCEPT_CONSENT_TEXT = 'I have read and agree to the updated Terms & Conditions and Privacy Policy'
+export const REACCEPT_CONSENT_TEXT = 'I have read and agree to the updated Terms & Conditions and the Privacy Policy'
 
 // signup / google_signup: the signup checkbox. reaccept: an existing account accepting a
 // new version (/legal/accept). pro_onboarding: a Tidy Pro's Agreements & Disclosures

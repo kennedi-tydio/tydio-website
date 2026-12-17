@@ -159,7 +159,7 @@ describe('notes', () => {
     expect(customerCancelledNote(ALL_DECLINED_REASON)).toContain('declined')
     expect(customerCancelledNote(NO_RESPONSE_REASON)).toContain('refunded')
     expect(customerCancelledNote(null)).toBeNull()
-    expect(customerCancelledNote(CLEANER_CANCELLED_REASON)).toContain('refunded in full')
+    expect(customerCancelledNote(CLEANER_CANCELLED_REASON)).toContain('minus the nonrefundable booking fees')
     expect(cleanerCancelledNote(LATE_CANCEL_REASON)).toContain('paid')
   })
 })
@@ -265,15 +265,21 @@ describe('cancelOtherRequests settling prices (asking another Tidy Pro)', () => 
   const group = { original_booking_id: null, primary_booking_id: 'b1', chain: false, stripe_payment_intent_id: 'pi_1', user_id: 'c1' }
   const losingDifference = { id: 'u1', stripe_payment_intent_id: 'pi_up', amount: 10, customer_charge: 10.62, cleaner_pay: 0, replacement_difference: true }
 
-  it('refunds in full a price difference charged for a Tidy Pro who didn’t get the booking', async () => {
+  it('refunds a price difference charged for a Tidy Pro who didn’t get the booking, minus its card fee', async () => {
     refundCreate.mockResolvedValue({ id: 're_up' } as any)
+    // $10.62 charged, of which Stripe took 61¢: the fee is never refunded.
+    vi.mocked(stripe.paymentIntents.retrieve).mockResolvedValueOnce({
+      amount_received: 1062,
+      metadata: {},
+      latest_charge: { amount_refunded: 0, balance_transaction: { fee: 61 } },
+    } as any)
     const { admin, updates } = fakeAdmin(
       { bookings: [{ data: [{ id: 'b2', tidy_pro_id: 'p2' }] }], booking_upcharges: [{ data: [losingDifference] }] },
       { booking_request_groups: group }
     )
     await cancelOtherRequests(admin, 'g1', 'b1')
     expect(refundCreate).toHaveBeenCalledTimes(1)
-    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_up' }, { idempotencyKey: 'refund-losing-difference-u1' })
+    expect(refundCreate).toHaveBeenCalledWith({ payment_intent: 'pi_up', amount: 1001 }, { idempotencyKey: 'refund-losing-difference-u1' })
     expect(updates).toContainEqual({ table: 'booking_upcharges', values: expect.objectContaining({ status: 'refunded', stripe_refund_id: 're_up' }) })
   })
 

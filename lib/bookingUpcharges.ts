@@ -3,6 +3,7 @@ import { stripe } from '@/lib/stripe'
 import { getOrCreateStripeCustomerId } from '@/lib/stripe/customer'
 import { stripePercentageForPaymentMethod } from '@/lib/stripe/cardFees'
 import { cardFailureMessage } from '@/lib/stripe/paymentFailure'
+import { refundMinusFees } from '@/lib/stripe/refundMinusFees'
 import { cleanerPayoutForServicePrice, grossUpForStripeFee } from '@/lib/pricingRules'
 import { notifyCustomer } from '@/lib/customerNotifications'
 import {
@@ -320,14 +321,14 @@ export async function getPaidUpcharges(admin: Admin, bookingId: string): Promise
 }
 
 // A recurring visit canceled before it was ever charged costs nothing, but tasks added
-// to it were paid for up front. Those come back in full.
+// to it were paid for up front. Those come back, minus their card processing fee, which
+// is never refunded.
 export async function refundUpchargesOfUnpaidVisit(admin: Admin, bookingId: string): Promise<void> {
   const upcharges = await getPaidUpcharges(admin, bookingId)
   const refunds: { upchargeId: string; refundId: string | null }[] = []
   for (const u of upcharges) {
     try {
-      const refund = await stripe.refunds.create({ payment_intent: u.paymentIntentId }, { idempotencyKey: `refund-booking-full-${u.paymentIntentId}` })
-      refunds.push({ upchargeId: u.id, refundId: refund.id })
+      refunds.push({ upchargeId: u.id, refundId: await refundMinusFees(u.paymentIntentId, `refund-unpaid-visit-upcharge-${u.paymentIntentId}`) })
     } catch (err) {
       console.error('Could not refund upcharge of canceled unpaid visit', u.id, err)
     }

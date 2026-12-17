@@ -11,6 +11,7 @@ import { bookingChargeTotal, cleanerPayoutForServicePrice, servicePriceForCleane
 import { stripePercentageForPaymentMethod } from '@/lib/stripe/cardFees'
 import { stripePercentageForCardCountry } from '@/lib/pricingRules'
 import { cardFailureMessage } from '@/lib/stripe/paymentFailure'
+import { refundMinusFees } from '@/lib/stripe/refundMinusFees'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { sendPushForPayload } from '@/lib/push'
 import { notifyNewBookingRequest, notifyRecurringVisitScheduled } from '@/lib/notifications'
@@ -336,7 +337,8 @@ export async function placeBooking(
       .select('id')
       .single()
     if (groupError || !group) {
-      await stripe.refunds.create({ payment_intent: paymentIntent.id }).catch(() => {})
+      // Booking fees are never refunded, even for a booking that couldn't be set up.
+      await refundMinusFees(paymentIntent.id, `refund-unsaved-booking-${paymentIntent.id}`).catch((err) => console.error('Refund of unsaved booking failed', paymentIntent.id, err))
       return { error: userFacingError(groupError, 'Failed to create booking.') }
     }
     groupId = group.id
@@ -388,9 +390,9 @@ export async function placeBooking(
 
   const booking = requests?.find((r) => r.tidy_pro_id === input.tidyProId)
   if (error || !requests || !booking) {
-    // The charge succeeded but the booking couldn't be created — refund
-    // rather than leave the customer charged for nothing.
-    await stripe.refunds.create({ payment_intent: paymentIntent.id }).catch(() => {})
+    // The charge succeeded but the booking couldn't be created: refunded, minus the
+    // booking fees, which are never refunded unless the customer was charged twice.
+    await refundMinusFees(paymentIntent.id, `refund-unsaved-booking-${paymentIntent.id}`).catch((err) => console.error('Refund of unsaved booking failed', paymentIntent.id, err))
     if (groupId) await admin.from('booking_request_groups').delete().eq('id', groupId)
     return { error: userFacingError(error, 'Failed to create booking.') }
   }

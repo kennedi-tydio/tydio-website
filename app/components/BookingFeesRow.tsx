@@ -90,7 +90,7 @@ export default function BookingFeesRow({
             <span className="tabular-nums shrink-0">{dollars(TRUST_SUPPORT_FEE)}</span>
           </li>
         </ul>
-        <p className="mt-1.5">Booking fees are nonrefundable, except where our refund policy says otherwise.</p>
+        <p className="mt-1.5">Booking fees are nonrefundable, unless you were charged twice.</p>
       </Panel>
     </div>
   )

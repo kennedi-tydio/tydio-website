@@ -36,7 +36,8 @@ type Admin = ReturnType<typeof createAdminClient>
 // hour or more to go, the booking goes back to the customer like a decline: their payment
 // stays held, and they can choose up to 3 other cleaners, whoever accepts being paid from
 // it when they finish. Any later and there's no time for anyone else to accept, so the
-// customer is refunded in full. decision_status stays 'accepted', which keeps a canceled
+// customer is refunded, minus the booking fees (never refunded unless they were charged
+// twice). decision_status stays 'accepted', which keeps a canceled
 // replacement visible to the customer (see isHiddenGroupRequest).
 //
 // A recurring visit that isn't paid yet (lib/recurringPayments) has no payment to hold or
@@ -125,7 +126,7 @@ async function cancelForTidyPro(
     let refundId: string | null = null
     if (booking.stripe_payment_intent_id) {
       try {
-        refundId = (await refundBookingTotal(admin, { id: input.bookingId, stripe_payment_intent_id: booking.stripe_payment_intent_id }, 'full')).refundId
+        refundId = (await refundBookingTotal(admin, { id: input.bookingId, stripe_payment_intent_id: booking.stripe_payment_intent_id }, 'minus_fee')).refundId
       } catch (err) {
         return { error: userFacingError(err, 'Failed to refund this booking.') }
       }

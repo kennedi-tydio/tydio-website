@@ -36,7 +36,7 @@ export const INCIDENT_LABELS: Record<IncidentType, string> = {
 }
 
 export const REFUND_LEVEL_LABELS: Record<SettledRefundLevel, string> = {
-  full: 'Full refund (100%)',
+  full: 'Full refund (minus booking fees)',
   half: 'Half refund (50%)',
   minus_fee: 'Refund less processing fee (automatic no-show)',
   none: 'No refund',
@@ -48,9 +48,9 @@ export function isRefundLevel(value: string): value is RefundLevel {
 
 // trustSupportFee: what the booking was charged for it (kept with Stripe's fee).
 export function incidentRefundAmount(level: SettledRefundLevel, totalCharge: number, trustSupportFee = 0): number {
-  if (level === 'full') return totalCharge
+  // Booking fees are never refunded, so a full refund is everything but them.
   // An estimate at a US card's rate; the real amount is what Stripe refunds.
-  if (level === 'minus_fee') return Math.max(0, Math.round((netOfStripeFee(totalCharge) - trustSupportFee) * 100) / 100)
+  if (level === 'full' || level === 'minus_fee') return Math.max(0, Math.round((netOfStripeFee(totalCharge) - trustSupportFee) * 100) / 100)
   // Half of what's left after the nonrefundable booking fees (same US-rate estimate).
   if (level === 'half') return halfRefund(Math.max(0, Math.round((netOfStripeFee(totalCharge) - trustSupportFee) * 100) / 100))
   return 0
@@ -293,10 +293,10 @@ export async function resolveBookingIncident(
   if (level !== 'none' && booking.stripe_payment_intent_id) {
     try {
       // On the booking's whole total, including any upcharges the customer paid.
-      const { refundId, refunded } = await refundBookingTotal(admin, booking, level)
+      const { refundId, refunded } = await refundBookingTotal(admin, booking, level === 'full' ? 'minus_fee' : level)
       await admin.from('bookings').update({ stripe_refund_id: refundId }).eq('id', bookingId)
       // Less the fee Stripe actually took, which the estimate can't know.
-      if ((level === 'minus_fee' || level === 'half') && refunded != null) refund = refunded
+      if (refunded != null) refund = refunded
     } catch (err) {
       await admin
         .from('bookings')

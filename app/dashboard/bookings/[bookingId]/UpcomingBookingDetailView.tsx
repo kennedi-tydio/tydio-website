@@ -155,7 +155,7 @@ export default function UpcomingBookingDetailView({
             }}
           />
           <p className="text-xs text-slate-500 mt-2">
-            If {cleanerName.split(' ')[0]} declines, or doesn&apos;t answer before the booking starts, you&apos;re refunded in full and the tasks go back on
+            If {cleanerName.split(' ')[0]} declines, or doesn&apos;t answer before the booking starts, you&apos;re refunded, minus the card processing fee, and the tasks go back on
             your dashboard.
           </p>
         </div>

@@ -4,7 +4,8 @@ import { requiredServicesForTasks } from '@/lib/tidyProServices'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { findAvailableCleaners, type CleanerMatch } from '@/lib/cleanerMatching'
 import { hasAcceptanceWindowClosed } from '@/lib/bookingTime'
-import { halfRefund, lateCancelRefund, stripePercentageForCardCountry, stripeProcessingFee } from '@/lib/pricingRules'
+import { halfRefund, lateCancelRefund } from '@/lib/pricingRules'
+import { nonrefundableFeeCents, refundMinusFees } from '@/lib/stripe/refundMinusFees'
 import { withdrawPendingProposals } from '@/lib/bookingTimeProposals'
 import {
   notifyAdminCancelledBooking,
@@ -51,7 +52,7 @@ type Admin = ReturnType<typeof createAdminClient>
 // group: it has no original booking, every request is a member, and primary_booking_id
 // is the request to their first choice. If they all decline, the group hands the
 // payment back to that request, which then works like any declined booking: the
-// customer can choose replacements or cancel. Any later and the customer is refunded in full. A customer canceling an
+// customer can choose replacements or cancel. Any later and the customer is refunded, minus the booking fees. A customer canceling an
 // accepted booking within 2 hours of the start gets 50% back, and the cleaner is paid
 // 80% of the rest.
 
@@ -97,7 +98,7 @@ export function customerCancelledNote(reason: string | null): string | null {
   if (reason === NO_RESPONSE_REASON) return 'No Tidy Pro accepted by an hour before the booking time, so it was canceled and your payment refunded, minus the nonrefundable booking fees.'
   if (reason === NO_REPLACEMENT_REASON) return 'No other Tidy Pro was available, so your booking was canceled and your payment refunded, minus the nonrefundable booking fees.'
   if (reason === ALL_DECLINED_REASON) return 'The Tidy Pros you asked declined, so your booking was canceled and your payment refunded, minus the nonrefundable booking fees.'
-  if (reason === CLEANER_CANCELLED_REASON) return 'Your Tidy Pro canceled less than an hour before the booking, so your payment has been refunded in full.'
+  if (reason === CLEANER_CANCELLED_REASON) return 'Your Tidy Pro canceled less than an hour before the booking, so your payment has been refunded, minus the nonrefundable booking fees.'
   if (reason === NO_ACCESS_REASON) return 'Your Tidy Pro couldn’t get into your home, so the booking was canceled. Our team will review it and email you about any refund.'
   if (reason === CLEANER_NO_SHOW_REASON) return 'You reported that your Tidy Pro didn’t arrive, so the booking was canceled. Our team will review it and email you about your refund.'
   if (reason === CLEANER_ASKED_CANCEL_REASON) return 'You canceled because your Tidy Pro asked you to. Our team will check with them and email you about your refund.'
@@ -343,19 +344,6 @@ async function refundAfterDifferences(
   return refund.id
 }
 
-// The nonrefundable part of a payment: the fee Stripe actually took on it, plus the Trust
-// & Support fee when the payment carried one. Needs the intent retrieved with
-// latest_charge.balance_transaction expanded; until Stripe's record appears, its fee is
-// worked out from the card's country.
-function nonrefundableFeeCents(intent: Stripe.PaymentIntent): number {
-  const charge = typeof intent.latest_charge === 'object' ? intent.latest_charge : null
-  const balance = charge && typeof charge.balance_transaction === 'object' ? charge.balance_transaction : null
-  const percentage = stripePercentageForCardCountry(charge?.payment_method_details?.card?.country)
-  const stripeFeeCents = balance?.fee ?? Math.round(stripeProcessingFee(intent.amount_received / 100, percentage) * 100)
-  const trustSupportFee = Number(intent.metadata?.trust_support_fee)
-  return stripeFeeCents + (Number.isFinite(trustSupportFee) && trustSupportFee > 0 ? Math.round(trustSupportFee * 100) : 0)
-}
-
 // Refunds what the customer paid minus the fee Stripe actually took on this charge, and
 // minus the Trust & Support fee when the payment carried one (its metadata says so;
 // payments made before it existed don't). Stripe's record can take a moment to appear
@@ -376,8 +364,8 @@ export async function refundBookingPayment(paymentIntentId: string): Promise<str
   return refund.id
 }
 
-// For a cleaner canceling at the last minute: everything comes back, Stripe's fee too,
-// which Tydio absorbs.
+// Everything back, booking fees included. Only for a customer charged twice (the admin's
+// "Charged twice" refund); every other refund keeps the booking fees (refundBookingPayment).
 export async function refundBookingInFull(paymentIntentId: string): Promise<string> {
   const intent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
   const plan = await afterDifferenceRefunds(intent, 'full')
@@ -538,16 +526,15 @@ async function closeAndRefundGroup(
 // Refunds the paid upcharges on these bookings with the same refund as the booking's own
 // payment. The payment itself is already refunded by now, so a failure here is logged for
 // the admin rather than undoing that.
-// A price difference charged for a Tidy Pro who didn't end up with the booking: refunded
-// in full, Stripe's fee included, since nothing was bought with it.
+// A price difference charged for a Tidy Pro who didn't end up with the booking: refunded,
+// minus its card processing fee, since booking fees are never refunded.
 export async function refundLosingDifferences(admin: Admin, requestIds: string[]): Promise<void> {
   for (const requestId of requestIds) {
     const differences = (await getPaidUpcharges(admin, requestId)).filter((u) => u.replacementDifference)
     const refunds: { upchargeId: string; refundId: string | null }[] = []
     for (const u of differences) {
       try {
-        const refund = await stripe.refunds.create({ payment_intent: u.paymentIntentId }, { idempotencyKey: `refund-losing-difference-${u.id}` })
-        refunds.push({ upchargeId: u.id, refundId: refund.id })
+        refunds.push({ upchargeId: u.id, refundId: await refundMinusFees(u.paymentIntentId, `refund-losing-difference-${u.id}`) })
       } catch (err) {
         console.error('Could not refund a losing price difference', u.id, err)
       }
@@ -685,8 +672,8 @@ export async function cancelGroupForCustomer(admin: Admin, groupId: string): Pro
 export type AdminRefund = 'full' | 'minus_fee' | 'half' | 'custom' | 'none'
 
 export const ADMIN_REFUND_LABELS: Record<AdminRefund, string> = {
-  full: 'Full refund, Stripe fee included',
   minus_fee: 'Full refund minus booking fees',
+  full: 'Charged twice: everything, booking fees included',
   half: 'Half refund (50%)',
   custom: 'Custom amount',
   none: 'No refund',
@@ -771,14 +758,14 @@ export async function refundBookingTotal(
 
 // A cleaner backing out early: the booking goes back to the customer to choose someone
 // else, paid from its original charge. Any upcharge was for this cleaner's visit, so it
-// comes back in full and leaves the booking's totals.
+// comes back, minus its card processing fee, and leaves the booking's totals.
 // A replacement's price difference is part of the booking's price, not extra for this
 // visit, so it stays held for the next replacement.
 export async function refundUpchargesForReplacement(admin: Admin, bookingId: string): Promise<void> {
   const upcharges = (await getPaidUpcharges(admin, bookingId)).filter((u) => !u.replacementDifference)
   if (upcharges.length === 0) return
   const refundIds: { upchargeId: string; refundId: string | null }[] = []
-  for (const u of upcharges) refundIds.push({ upchargeId: u.id, refundId: await refundBookingInFull(u.paymentIntentId) })
+  for (const u of upcharges) refundIds.push({ upchargeId: u.id, refundId: await refundMinusFees(u.paymentIntentId, `refund-replaced-upcharge-${u.paymentIntentId}`) })
   await markUpchargesRefunded(admin, refundIds)
 
   const { data: booking } = await admin.from('bookings').select('id, total_customer_charge, customer_subtotal, cleaner_pay').eq('id', bookingId).maybeSingle()
@@ -835,7 +822,7 @@ async function emailAdminCancellation(
 
   const amount = refunded != null ? `: $${refunded.toFixed(2)}` : ''
   const outcome = {
-    full: `Full refund${amount}, including the Stripe processing fee.`,
+    full: `Full refund${amount}, including the booking fees, because you were charged twice.`,
     minus_fee: `Refund${amount}. Booking fees aren’t refundable, so they were kept back.`,
     half: `Partial refund (50%)${amount}. Booking fees aren’t refundable, so they were kept back.`,
     custom: `Partial refund${amount}.`,

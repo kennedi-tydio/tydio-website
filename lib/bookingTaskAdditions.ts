@@ -2,6 +2,7 @@ import type { createAdminClient } from '@/lib/supabase/admin'
 import { stripe } from '@/lib/stripe'
 import { getOrCreateStripeCustomerId } from '@/lib/stripe/customer'
 import { stripePercentageForPaymentMethod } from '@/lib/stripe/cardFees'
+import { refundMinusFees } from '@/lib/stripe/refundMinusFees'
 import { cardFailureMessage } from '@/lib/stripe/paymentFailure'
 import { bookingChargeTotal, cleanerPayoutForServicePrice, grossUpForStripeFee, stripePercentageForCardCountry } from '@/lib/pricingRules'
 import { DEFAULT_BOOKING_TIME_ZONE, LATE_CANCEL_WINDOW_HOURS, hasBookingStarted, isValidTimeZone } from '@/lib/bookingTime'
@@ -48,7 +49,8 @@ type Admin = ReturnType<typeof createAdminClient>
 //   - Accepted: the tasks join the booking (its task list, checklist and length), and
 //     the payment is recorded as a paid upcharge (booking_upcharges.task_addition_id),
 //     so refunds and the payout work on the booking's whole total.
-//   - Declined, or not answered before the booking starts: refunded in full, and the
+//   - Declined, or not answered before the booking starts: refunded minus the card
+//     processing fee (booking fees are never refunded), and the
 //     tasks go back on the dashboard.
 //   - The booking canceled while it's out: the same.
 //
@@ -361,16 +363,18 @@ export async function requestTaskAddition(
     // The same tap sent twice: Stripe handed back the same payment, already recorded.
     const { data: same } = await admin.from('booking_task_additions').select('id').eq('stripe_payment_intent_id', paymentIntentId).maybeSingle()
     if (same) return { success: true, charged: charge }
-    // Another request went in at the same moment (one pending per booking), or the
-    // row couldn't be saved: nothing was sent, so nothing should be charged.
-    await stripe.refunds
-      .create({ payment_intent: paymentIntentId }, { idempotencyKey: `refund-task-addition-race-${paymentIntentId}` })
+    // Another request went in at the same moment (one pending per booking): they were
+    // charged twice, the one case where the fee comes back too. Otherwise the row couldn't
+    // be saved, and the payment is refunded minus its card processing fee, which is never
+    // refunded.
+    const chargedTwice = insertError.code === '23505'
+    const key = `refund-task-addition-race-${paymentIntentId}`
+    await (chargedTwice ? stripe.refunds.create({ payment_intent: paymentIntentId }, { idempotencyKey: key }) : refundMinusFees(paymentIntentId, key))
       .catch((err) => console.error('Could not refund task addition payment', paymentIntentId, err))
     return {
-      error:
-        insertError.code === '23505'
-          ? 'You already have added tasks waiting on your Tidy Pro for this booking, so your card has been refunded.'
-          : userFacingError(insertError, 'Your tasks couldn’t be sent, so your card has been refunded. Please try again.'),
+      error: chargedTwice
+        ? 'You already have added tasks waiting on your Tidy Pro for this booking, so your card has been refunded.'
+        : userFacingError(insertError, 'Your tasks couldn’t be sent, so your card has been refunded, minus the card processing fee. Please try again.'),
     }
   }
 
@@ -465,7 +469,7 @@ async function cleanerFirstName(admin: Admin, tidyProId: string | null): Promise
   return data?.first_name ?? 'Your Tidy Pro'
 }
 
-// Ends a pending request with a full refund, and puts its tasks back on the dashboard.
+// Ends a pending request with a refund (minus its card processing fee), and puts its tasks back on the dashboard.
 // Claimed first, so it can't also be accepted. If the refund fails it's put back to
 // pending, so the money is never left stranded and the scheduled job tries again.
 async function settleWithRefund(
@@ -481,11 +485,10 @@ async function settleWithRefund(
     .select('id')
   if (!claimed?.length) return { error: 'This request has already been answered. Please refresh the page.' }
 
-  let refundId: string
+  let refundId: string | null
   try {
-    refundId = (
-      await stripe.refunds.create({ payment_intent: addition.stripe_payment_intent_id }, { idempotencyKey: `refund-task-addition-${addition.id}` })
-    ).id
+    // Minus its card processing fee: booking fees are never refunded.
+    refundId = await refundMinusFees(addition.stripe_payment_intent_id, `refund-task-addition-${addition.id}`)
   } catch (err) {
     await admin.from('booking_task_additions').update({ status: 'pending', responded_at: null }).eq('id', addition.id).eq('status', status)
     return { error: userFacingError(err, 'The refund didn’t go through. Please try again.') }
@@ -511,7 +514,7 @@ async function loadPendingForTidyPro(admin: Admin, additionId: string, tidyProId
   return data
 }
 
-// The customer taking back their request before the Tidy Pro answers: refunded in full,
+// The customer taking back their request before the Tidy Pro answers: refunded minus the card fee,
 // the tasks go back on their dashboard, and the Tidy Pro is told (the customer isn't
 // texted about their own cancel).
 export async function withdrawTaskAddition(admin: Admin, input: { additionId: string; customerId: string }): Promise<{ success: true; bookingId: string } | { error: string }> {
@@ -696,7 +699,7 @@ async function addTasksToSeries(
   }
 }
 
-// The booking was canceled (by anyone) while a request was out: refunded in full, and
+// The booking was canceled (by anyone) while a request was out: refunded minus the card fee, and
 // the tasks go back on the dashboard. Called from dropPendingUpcharges, which every
 // cancellation runs.
 export async function endPendingTaskAdditions(admin: Admin, bookingId: string): Promise<void> {

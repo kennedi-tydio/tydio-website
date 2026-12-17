@@ -5,8 +5,10 @@ vi.mock('@/lib/stripe', () => ({ stripe: {} }))
 import { incidentCleanerPay, incidentRefundAmount, isRefundLevel } from './bookingIncidents'
 
 describe('incident settlement', () => {
-  it('refunds the customer in full and pays the cleaner nothing', () => {
-    expect(incidentRefundAmount('full', 100)).toBe(100)
+  it('refunds everything but the nonrefundable booking fees and pays the cleaner nothing', () => {
+    // $100 less Stripe's estimated fee, and less the $1.99 Trust & Support fee.
+    expect(incidentRefundAmount('full', 100)).toBe(96.8)
+    expect(incidentRefundAmount('full', 100, 1.99)).toBe(94.81)
     expect(incidentCleanerPay('full', 80)).toBe(0)
   })
 

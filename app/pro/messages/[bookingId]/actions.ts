@@ -605,7 +605,7 @@ export async function acceptTaskAdditionAction(additionId: string): Promise<{ su
   return { success: true }
 }
 
-// Declining one: the customer is refunded in full and the tasks go back on their dashboard.
+// Declining one: the customer is refunded (minus the card fee) and the tasks go back on their dashboard.
 export async function declineTaskAdditionAction(additionId: string): Promise<{ success: true } | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') return { error: 'Not authorized' }

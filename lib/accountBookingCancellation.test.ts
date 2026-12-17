@@ -81,7 +81,7 @@ describe('cancelBookingsForAccounts', () => {
 
     expect(result).toEqual({ cancelled: 4, released: 0, inProgress: 1, failed: 0 })
     const calls = vi.mocked(cancelBookingAsAdmin).mock.calls
-    expect(calls.map(c => [c[1], c[2]])).toEqual([['b1', 'full'], ['b2', 'full'], ['b3', 'none'], ['b6', 'full']])
+    expect(calls.map(c => [c[1], c[2]])).toEqual([['b1', 'minus_fee'], ['b2', 'minus_fee'], ['b3', 'none'], ['b6', 'minus_fee']])
     expect(calls[0][3]).toMatch(/suspended/)
     expect(updates).toContainEqual(expect.objectContaining({
       table: 'recurring_bookings',

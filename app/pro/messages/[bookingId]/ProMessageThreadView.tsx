@@ -473,7 +473,7 @@ export default function ProMessageThreadView({
       recurrence?.unpaid
         ? `${firstName} won't be charged for this visit, and their other recurring visits stay on.`
         : withinHour
-          ? `It's less than an hour until this booking, so ${firstName} will be refunded in full.`
+          ? `It's less than an hour until this booking, so ${firstName} will be refunded, minus the booking fees.`
           : `${firstName} will be asked to choose another Tidy Pro.`
     )
   }

@@ -170,7 +170,7 @@ export default function UpdatedBookingRequestCard({
         <p className="text-xs text-slate-500 mt-2">
           {isPro
             ? `${otherFirstName} has already paid for ${plural ? 'these' : 'this'}. If you decline, they're refunded and the booking stays as it was.`
-            : `You've paid the ${money(request.extraAmount)}. If ${otherFirstName} declines or doesn't answer before the booking starts, you're refunded in full.`}
+            : `You've paid the ${money(request.extraAmount)}. If ${otherFirstName} declines or doesn't answer before the booking starts, you're refunded, minus the card processing fee.`}
         </p>
 
         {error && (
@@ -201,7 +201,7 @@ export default function UpdatedBookingRequestCard({
         ) : confirmingCancel ? (
           <div className="mt-3">
             <p className="text-xs text-slate-600 mb-2">
-              Cancel {plural ? 'these tasks' : 'this task'}? You&apos;ll be refunded in full, and {plural ? 'they go' : 'it goes'} back on your dashboard.
+              Cancel {plural ? 'these tasks' : 'this task'}? You&apos;ll be refunded, minus the card processing fee, and {plural ? 'they go' : 'it goes'} back on your dashboard.
             </p>
             <div className="flex gap-2">
               <button

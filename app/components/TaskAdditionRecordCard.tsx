@@ -55,12 +55,12 @@ export default function TaskAdditionRecordCard({
       : record.status === 'accepted'
         ? { text: viewer === 'customer' ? `${otherFirstName} accepted. Your booking is updated.` : 'You accepted. The booking is updated.', className: 'text-green-700' }
         : record.status === 'declined'
-          ? { text: viewer === 'customer' ? `${otherFirstName} declined. You were refunded in full.` : 'You declined. The customer was refunded.', className: 'text-red-600' }
+          ? { text: viewer === 'customer' ? `${otherFirstName} declined. You were refunded, minus the card processing fee.` : 'You declined. The customer was refunded.', className: 'text-red-600' }
           : record.status === 'removed'
             ? { text: 'Removed from the booking.', className: 'text-slate-500' }
             : record.status === 'cancelled'
-              ? { text: viewer === 'customer' ? 'Canceled. You were refunded in full.' : 'Canceled. The customer was refunded.', className: 'text-slate-500' }
-            : { text: viewer === 'customer' ? 'Not answered in time. You were refunded in full.' : 'Not answered in time. The customer was refunded.', className: 'text-slate-500' }
+              ? { text: viewer === 'customer' ? 'Canceled. You were refunded, minus the card processing fee.' : 'Canceled. The customer was refunded.', className: 'text-slate-500' }
+            : { text: viewer === 'customer' ? 'Not answered in time. You were refunded, minus the card processing fee.' : 'Not answered in time. The customer was refunded.', className: 'text-slate-500' }
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 mt-4">
@@ -91,7 +91,7 @@ export default function TaskAdditionRecordCard({
           {confirming ? (
             <>
               <p className="text-xs text-slate-600 mb-2">
-                Cancel {plural ? 'these tasks' : 'this task'}? You&apos;ll be refunded in full, and {plural ? 'they go' : 'it goes'} back on your dashboard.
+                Cancel {plural ? 'these tasks' : 'this task'}? You&apos;ll be refunded, minus the card processing fee, and {plural ? 'they go' : 'it goes'} back on your dashboard.
               </p>
               {error && (
                 <p role="alert" className="text-xs text-red-600 mb-2">
@@ -152,12 +152,12 @@ export function TaskAdditionOutcomeBubble({
     ? status === 'accepted'
       ? `${otherFirstName} accepted the booking modification`
       : status === 'declined'
-        ? `${otherFirstName} declined the booking modification. You were refunded in full.`
+        ? `${otherFirstName} declined the booking modification. You were refunded, minus the card processing fee.`
         : status === 'expired'
-          ? `${otherFirstName} didn't answer the booking modification before the booking started. You were refunded in full.`
+          ? `${otherFirstName} didn't answer the booking modification before the booking started. You were refunded, minus the card processing fee.`
           : status === 'removed'
             ? 'The booking modification was removed, and you were refunded.'
-            : 'You canceled the booking modification. You were refunded in full.'
+            : 'You canceled the booking modification. You were refunded, minus the card processing fee.'
     : status === 'accepted'
       ? 'You accepted the booking modification'
       : status === 'declined'

@@ -31,7 +31,7 @@ type Admin = ReturnType<typeof createAdminClient>
 //  - Costs more: the difference is charged before the request goes out, as a
 //    price-difference upcharge on the new request. If that Tidy Pro doesn't end up with
 //    the booking (declines, runs out of time, someone else accepts, or it's canceled),
-//    it's refunded in full (refundLosingDifferences).
+//    it's refunded, minus its card fee (refundLosingDifferences).
 //  - Costs less: nothing moves until they accept. Then the difference in the price of the
 //    service is refunded; the booking fees aren't part of it (settleLowerPrice).
 // Task bookings carry over at the price paid, as with replacements.

@@ -6,7 +6,7 @@ import { cancelBookingForTidyPro, declineRequestForTidyPro } from '@/lib/tidyPro
 type Admin = ReturnType<typeof createAdminClient>
 
 export type AccountCancellationResult = {
-  // A customer's bookings and requests canceled, each with a full refund.
+  // A customer's bookings and requests canceled, each refunded minus the booking fees.
   cancelled: number
   // A Tidy Pro's bookings and requests, handled as if they had canceled or declined.
   released: number
@@ -31,7 +31,7 @@ function notStarted(b: { progress_status: string | null }): boolean {
 // When someone is suspended or banned, everything still ahead of them ends.
 //
 // A customer's bookings and requests are canceled. The usual customer cancellation rules
-// (late cancel) don't apply: they always get a full refund, Stripe fee included, through
+// (late cancel) don't apply: they're refunded minus the booking fees, which are never refunded, through
 // cancelBookingAsAdmin, which also emails them and tells the Tidy Pro. Their recurring
 // series are canceled.
 //
@@ -39,7 +39,7 @@ function notStarted(b: { progress_status: string | null }): boolean {
 // answered is declined and each accepted booking is canceled under the usual Tidy Pro
 // rules (lib/tidyProCancellation). So the customer can choose someone else, other Tidy
 // Pros asked alongside them can still accept, and if it's too late for that the customer
-// is refunded in full. They're also dropped from their recurring series. Suspension has
+// is refunded minus the booking fees. They're also dropped from their recurring series. Suspension has
 // already paused them, so no new requests reach them.
 //
 // Jobs already started are left alone and counted, for an admin to settle.
@@ -105,7 +105,7 @@ async function cancelForCustomer(admin: Admin, customerId: string, cause: Cause)
 
   return endAll(admin, oncePerGroup, 'cancelled', (booking) =>
     // An unpaid recurring visit has nothing to refund.
-    cancelBookingAsAdmin(admin, booking.id, booking.stripe_payment_intent_id ? 'full' : 'none', CUSTOMER_REASON[cause])
+    cancelBookingAsAdmin(admin, booking.id, booking.stripe_payment_intent_id ? 'minus_fee' : 'none', CUSTOMER_REASON[cause])
   )
 }
 
@@ -166,11 +166,11 @@ function plural(count: number, word: string): string {
 export function describeAccountCancellations(result: AccountCancellationResult): string {
   const parts: string[] = []
   if (result.cancelled > 0) {
-    parts.push(`Canceled ${plural(result.cancelled, 'upcoming booking')} or requests, each with a full refund.`)
+    parts.push(`Canceled ${plural(result.cancelled, 'upcoming booking')} or requests, each refunded minus the booking fees.`)
   }
   if (result.released > 0) {
     parts.push(
-      `Took the Tidy Pro off ${plural(result.released, 'upcoming booking')} or requests, as if they'd canceled: customers can choose someone else, or are refunded in full if it's too late.`
+      `Took the Tidy Pro off ${plural(result.released, 'upcoming booking')} or requests, as if they'd canceled: customers can choose someone else, or are refunded minus the booking fees if it's too late.`
     )
   }
   if (result.inProgress > 0) {

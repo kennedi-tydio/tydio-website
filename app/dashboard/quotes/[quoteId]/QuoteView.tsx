@@ -359,7 +359,7 @@ export default function QuoteView(props: Props) {
                 <p className="text-[11px] text-slate-500 leading-snug text-center">
                   By tapping Approve &amp; Pay, you agree to our{' '}
                   <Link href="/terms" target="_blank" className="underline underline-offset-2">Terms and Conditions</Link>, including the{' '}
-                  <Link href="/terms#refunds" target="_blank" className="underline underline-offset-2">refund policy</Link>. Booking fees are nonrefundable except as that policy says.
+                  <Link href="/terms#refunds" target="_blank" className="underline underline-offset-2">refund policy</Link>. Booking fees are nonrefundable unless you’re charged twice.
                 </p>
                 {paymentFailed || !selectedCard ? (
                   <Link
