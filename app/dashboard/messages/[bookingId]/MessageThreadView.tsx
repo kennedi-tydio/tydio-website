@@ -143,7 +143,7 @@ function BookingDetails({
 }) {
   return (
     <>
-      {fullService && <FullServiceSummary selection={fullService.selection} lines={fullService.lines} className="mt-2 bg-white" />}
+      {fullService && <FullServiceSummary selection={fullService.selection} lines={fullService.lines} showPrices={false} className="mt-2 bg-white" />}
       {tasks.length > 0 && <p className="text-sm font-bold text-slate-900 mt-2">{fullService ? 'Tidy Tasks' : 'Tasks'}</p>}
       {tasks.map((task) => (
         <p key={task.id} className="text-sm text-slate-600">
