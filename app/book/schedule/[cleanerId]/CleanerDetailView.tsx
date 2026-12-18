@@ -254,12 +254,12 @@ export default function CleanerDetailView({
                 <VerifiedCheck size={15} /> Verified Tidy Pro
               </div>
             )}
-            <ResponseStatsLines stats={responseStats} firstName={name.split(' ')[0] || 'This Tidy Pro'} />
             {isInsured && (
               <div className="flex items-center gap-1.5 text-sm text-slate-600">
                 <IconInsuredBadge /> Insured Cleaner
               </div>
             )}
+            <ResponseStatsLines stats={responseStats} firstName={name.split(' ')[0] || 'This Tidy Pro'} />
             {location && (
               <div className="flex items-center gap-1.5 text-sm text-slate-600">
                 <IconPin /> {location}
