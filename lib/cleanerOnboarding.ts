@@ -24,6 +24,10 @@ export function hasAvailability(availability: unknown): boolean {
   return Object.values(availability).some((ranges) => Array.isArray(ranges) && ranges.length > 0)
 }
 
+// The most steps missingOnboardingSteps can list, for the dashboard's progress bar.
+// Keep in step with the function below.
+export const PROFILE_STEP_COUNT = 7 + (NOTIFICATIONS_REQUIRED ? 1 : 0)
+
 export function missingOnboardingSteps(cleaner: OnboardingFields): { label: string; href: string }[] {
   const steps: { label: string; href: string }[] = []
   if (!cleaner.stripe_onboarding_completed) steps.push({ label: 'Set up your payout method', href: '/pro/profile/payouts' })

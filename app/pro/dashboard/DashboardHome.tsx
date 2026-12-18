@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import TodayJobRow from './TodayJobRow'
-import OnboardingIncompleteBanner from './OnboardingIncompleteBanner'
+import OnboardingProgressCard from './OnboardingProgressCard'
+import type { OnboardingStepper } from '@/lib/onboardingStepper'
 import RequestCountdown from '@/app/components/RequestCountdown'
 import { ACCEPTANCE_RATE_THRESHOLD, formatAcceptanceRate, isAcceptanceRateLow, type AcceptanceStats } from '@/lib/acceptanceRate'
 
@@ -156,7 +157,7 @@ export default function DashboardHome({
   upcomingJobs,
   bookingRequests = [],
   unreadMessageCount,
-  onboardingSteps,
+  onboarding,
 }: {
   firstName: string
   jobsToday: number
@@ -168,35 +169,16 @@ export default function DashboardHome({
   upcomingJobs: UpcomingJob[]
   bookingRequests?: BookingRequest[]
   unreadMessageCount: number
-  onboardingSteps: { label: string; href: string; fullServiceOnly?: boolean }[]
+  // null once onboarding is finished.
+  onboarding: OnboardingStepper | null
 }) {
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-28 max-w-sm mx-auto w-full safe-area-inset-bottom">
 
-        {onboardingSteps.length > 0 && (
-          <OnboardingIncompleteBanner fullServiceOnly={onboardingSteps.every((s) => s.fullServiceOnly)} />
-        )}
+        <p className="text-sm text-slate-500 mb-3">Welcome {firstName}</p>
 
-        <p className="text-sm text-slate-500 mb-1">Welcome {firstName}</p>
-
-        {onboardingSteps.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold text-slate-900 mb-3">Requested Actions</h2>
-            <div className="flex flex-col gap-3">
-              {onboardingSteps.map((step) => (
-                <Link
-                  key={step.label}
-                  href={step.href}
-                  className="w-full bg-white rounded-2xl px-5 py-4 shadow-sm flex items-center justify-between hover:bg-slate-50 transition-colors"
-                >
-                  <span className="font-semibold text-slate-800 text-sm">{step.label}</span>
-                  <IconChevronRight />
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
+        {onboarding && <OnboardingProgressCard stepper={onboarding} />}
 
         <h1 className="text-3xl font-bold text-slate-900 mb-6">Dashboard</h1>
 

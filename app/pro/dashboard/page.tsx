@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRatingVisibleToTidyPro, getUnreadMessageCountForTidyPro } from '@/lib/bookings'
-import { isBackgroundCheckStepDone, shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
-import { fullServicePricingSteps, missingOnboardingSteps } from '@/lib/cleanerOnboarding'
+import { backgroundCheckStage, isBackgroundCheckStepDone, shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
+import { PROFILE_STEP_COUNT, fullServicePricingSteps, missingOnboardingSteps } from '@/lib/cleanerOnboarding'
+import { onboardingStepper } from '@/lib/onboardingStepper'
 import { loadRatesForDisplay, unpricedFullServices } from '@/lib/fullServiceRates'
 import { notificationStatus } from '@/lib/pushRequirement'
 import { DEFAULT_BOOKING_TIME_ZONE, START_BOOKING_WINDOW_MINUTES, bookingStartInstant, scheduleForViewer, shiftDateISO, todayInZone } from '@/lib/bookingTime'
@@ -56,15 +57,25 @@ export default async function ProDashboardPage() {
 
   // The background check counts as done once they're approved (an admin can approve
   // without one). A failed check isn't something they can finish, so it isn't listed.
+  const profileSteps = missingOnboardingSteps({ ...tidyPro, ...(await notificationStatus(admin, session.profileId)) })
+  // Not a bookability step: until it's done they're only left out of Standard /
+  // Deep Cleaning requests, so it's listed even once everything else is finished.
+  const pricingSteps = fullServicePricingSteps(unpricedFullServices(tidyPro.services_provided, await loadRatesForDisplay(admin, session.profileId)))
   const onboardingSteps = [
     ...(tidyPro.cleaner_status === 'approved' || backgroundCheck?.status === 'failed'
       ? []
       : [{ label: 'Complete background check', href: '/pro/onboarding/almost-there' }]),
-    ...missingOnboardingSteps({ ...tidyPro, ...(await notificationStatus(admin, session.profileId)) }),
-    // Not a bookability step: until it's done they're only left out of Standard /
-    // Deep Cleaning requests, so it's listed even once everything else is finished.
-    ...fullServicePricingSteps(unpricedFullServices(tidyPro.services_provided, await loadRatesForDisplay(admin, session.profileId))),
+    ...profileSteps,
+    ...pricingSteps,
   ]
+  // The dashboard shows these one at a time under a progress bar.
+  const stepper = onboardingStepper({
+    approved: tidyPro.cleaner_status === 'approved',
+    checkStage: backgroundCheckStage(backgroundCheck),
+    profileSteps,
+    profileStepTotal: PROFILE_STEP_COUNT,
+    pricingSteps,
+  })
 
   // A cleaner still waiting on their check gets the regular dashboard, with the
   // check listed as a requested action. Only a failed check gets its own screen.
@@ -235,7 +246,7 @@ export default async function ProDashboardPage() {
       upcomingJobs={upcomingJobs}
       bookingRequests={bookingRequests}
       unreadMessageCount={unreadMessageCount}
-      onboardingSteps={onboardingSteps}
+      onboarding={onboardingSteps.length > 0 ? stepper : null}
     />
   )
 }
