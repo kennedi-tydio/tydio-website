@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth/session";
 import Navbar from "./components/Navbar";
 import Hero from "./components/Hero";
+import Services from "./components/Services";
 import HowItWorks from "./components/HowItWorks";
 import WhyTydio from "./components/WhyTydio";
 import Pricing from "./components/Pricing";
@@ -23,6 +24,7 @@ export default async function Home() {
       <Navbar />
       <main id="main-content">
         <Hero />
+        <Services />
         <HowItWorks />
         <WhyTydio />
         <Pricing />

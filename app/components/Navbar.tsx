@@ -3,8 +3,10 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { FULL_SERVICE_CUSTOMER_ENABLED } from "@/lib/fullService";
 
 const links = [
+  ...(FULL_SERVICE_CUSTOMER_ENABLED ? [{ label: "Services", href: "#services" }] : []),
   { label: "How It Works", href: "#how-it-works" },
   { label: "Why Tydio", href: "#why-tydio" },
   { label: "Pricing", href: "#pricing" },
@@ -17,6 +19,10 @@ export default function Navbar() {
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
+    // The page can open already scrolled (a #section link, a refresh partway
+    // down, going back), and no scroll event fires then: without this check
+    // the bar stays see-through and the logo sits on top of the content.
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);

@@ -1,15 +1,25 @@
+import { FULL_SERVICE_CUSTOMER_ENABLED } from "@/lib/fullService";
+
 const steps = [
-  {
-    number: "01",
-    title: "Create your task list",
-    description:
-      "Tell us exactly what needs doing — you write the tasks, so your cleaner knows precisely what to tackle.",
-  },
+  FULL_SERVICE_CUSTOMER_ENABLED
+    ? {
+        number: "01",
+        title: "Choose a cleaning or your tasks",
+        description:
+          "Book a Standard or Deep Cleaning for your entire home or just the rooms you pick, or list only the tasks you need done.",
+      }
+    : {
+        number: "01",
+        title: "Create your task list",
+        description:
+          "Tell us exactly what needs doing — you write the tasks, so your cleaner knows precisely what to tackle.",
+      },
   {
     number: "02",
     title: "Pick your cleaner",
-    description:
-      "Browse available local cleaning pros in your area and choose the one that works best for you.",
+    description: FULL_SERVICE_CUSTOMER_ENABLED
+      ? "Browse available local cleaning pros in your area, see each one's price upfront, and choose the one that works best for you."
+      : "Browse available local cleaning pros in your area and choose the one that works best for you.",
   },
   {
     number: "03",

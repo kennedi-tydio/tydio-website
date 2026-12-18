@@ -5,6 +5,7 @@ import { FULL_SERVICE_CUSTOMER_ENABLED } from '@/lib/fullService'
 // Several answers restate rules that live in code. Update them together:
 // - refunds and cancellations: app/terms/page.tsx (Refund policy), lib/bookingRequestGroups.ts
 // - pricing and travel fees: lib/pricingRules.ts (DISTANCE_SURCHARGE_BANDS, TOP_TIDY_PRO_SURCHARGE), app/components/Pricing.tsx
+// - Standard / Deep Cleaning (what's included, "from" prices): app/components/Services.tsx
 // - unsupported tasks: lib/unsupportedTasks.ts
 // - recurring visits: lib/recurrence.ts
 // - home screen steps: installGuide.ts (getInstallGuide)
