@@ -28,6 +28,7 @@ export default async function AmendmentPage({ searchParams }: { searchParams: Pr
   return (
     <AmendmentView
       number={amendment.number}
+      covers={amendment.covers?.map((a) => a.number)}
       title={amendment.title}
       consentText={amendment.consentText}
       defaultName={signer?.legalName ?? ''}

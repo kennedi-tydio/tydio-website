@@ -10,6 +10,8 @@ const DOCUMENT_HREF = '/pro/onboarding/amendment/document'
 
 type Props = {
   number: number
+  // The amendments a combined document covers, signed with one signature.
+  covers?: number[]
   title: string
   consentText: string
   defaultName: string
@@ -17,7 +19,8 @@ type Props = {
   signedToday: string
 }
 
-export default function AmendmentView({ number, title, consentText, defaultName, next, signedToday }: Props) {
+export default function AmendmentView({ number, covers, title, consentText, defaultName, next, signedToday }: Props) {
+  const combined = !!covers && covers.length > 1
   const [agreed, setAgreed] = useState(false)
   const [legalName, setLegalName] = useState(defaultName)
   const [error, setError] = useState<string | null>(null)
@@ -39,7 +42,15 @@ export default function AmendmentView({ number, title, consentText, defaultName,
     <main id="main-content" className="min-h-svh bg-white flex flex-col px-6 pt-10 pb-10">
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
         <h1 className="text-[2rem] font-bold text-slate-900 leading-tight mb-4">Agreement update</h1>
-        {number === 1 ? <Amendment1Summary /> : number === 2 ? <Amendment2Summary /> : <Amendment3Summary />}
+        {combined ? (
+          <Amendments2And3Summary />
+        ) : number === 1 ? (
+          <Amendment1Summary />
+        ) : number === 2 ? (
+          <Amendment2Summary />
+        ) : (
+          <Amendment3Summary />
+        )}
 
         <a href={DOCUMENT_HREF} target="_blank" rel="noopener noreferrer" className={`text-sm mb-8 ${LINK_CLASS}`}>
           Read the full amendment (PDF)
@@ -215,6 +226,43 @@ function Amendment3Summary() {
         <p className="text-sm text-slate-700 leading-relaxed mt-3">
           This applies to bookings you accept after you sign. Your 80% on completed bookings, your pay for no-access
           bookings, and everything else in your agreement stay the same.
+        </p>
+      </div>
+    </>
+  )
+}
+
+function Amendments2And3Summary() {
+  return (
+    <>
+      <p className={INTRO_CLASS}>
+        We&apos;ve made two updates to your contractor agreement, Amendments No. 2 and No. 3. They&apos;re in one
+        document, so you only sign once. Please review and sign it to keep using the app.
+      </p>
+      <div className={BOX_CLASS}>
+        <p className="text-sm font-bold text-slate-900 mb-1">What&apos;s changing</p>
+        <p className="text-sm font-semibold text-slate-900 mt-2">Responding to booking requests</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          Each booking request shows how long you have to respond. Accept or decline it, or suggest another time,
+          before the timer runs out. <strong>Declining is always fine</strong> and doesn&apos;t count against you. If a
+          request expires without an answer, you&apos;ll get a warning. If the next request you get also expires without
+          an answer, we may review your account and may end your agreement. Answering any request starts the count
+          over, and a request that expires because of a problem on our side doesn&apos;t count.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Late customer cancellations</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          A cancellation counts as late when the customer cancels less than <strong>2 hours</strong> before the start
+          (instead of 12 hours). When that happens, you&apos;re still paid <strong>50% of what you would have earned</strong>{' '}
+          for the booking. If a customer cancels 2 hours or more before the start, you&apos;re not paid for that booking.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Until you sign</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          You won&apos;t get new booking requests until you sign. Bookings you&apos;ve already accepted aren&apos;t
+          affected.
+        </p>
+        <p className="text-sm text-slate-700 leading-relaxed mt-3">
+          You still choose your availability and which jobs you take, with no minimum number of bookings. Your 80% on
+          completed bookings and everything else in your agreement stay the same.
         </p>
       </div>
     </>
