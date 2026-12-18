@@ -30,6 +30,7 @@ describe('amendment requirements', () => {
       const r = AMENDMENT_REQUIREMENTS.find((x) => x.version === a.version)!
       expect([...(r.signerIds ?? [])].sort()).toEqual(Object.keys(a.signers ?? {}).sort())
       expect(r.agreementVersion).toEqual(a.everyone?.agreementVersion)
+      expect(r.agreementSignedBefore).toEqual(a.everyone?.signedBefore)
     }
   })
 
@@ -67,6 +68,16 @@ describe('amendment requirements', () => {
       [NAMED]
     )
     expect(done.size).toBe(0)
+  })
+
+  it('holds back someone who signed the agreement before Amendment No. 2 came out', async () => {
+    const pending = await proIdsWithPendingAmendment(fakeAdmin([{ pro_id: 'p4', agreement_version: ICA, signed_at: '2026-12-12T01:30:20Z' }]), ['p4'])
+    expect([...pending]).toEqual(['p4'])
+  })
+
+  it('doesn’t apply to someone who signed the agreement after Amendment No. 2 came out', async () => {
+    const pending = await proIdsWithPendingAmendment(fakeAdmin([{ pro_id: 'p3', agreement_version: ICA, signed_at: '2026-12-18T01:27:58Z' }]), ['p3'])
+    expect(pending.size).toBe(0)
   })
 
   it('doesn’t apply to someone who hasn’t signed the agreement', async () => {
