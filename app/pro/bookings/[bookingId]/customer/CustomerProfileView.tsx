@@ -20,7 +20,7 @@ function IconChevronRight() {
   )
 }
 
-// What a Tidy Pro sees about a customer who has booked them. Laid out like a Tidy
+// What a Tidy Pro sees about a customer who has booked or messaged them. Laid out like a Tidy
 // Pro's profile (CleanerDetailView), with the customer's own sections.
 export default function CustomerProfileView({
   name,

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { listReviewsOfCustomer } from '@/lib/cleanerReviews'
+import { loadCustomerReviewsForPro } from '@/lib/proCustomerProfile'
 import CleanerReviewsView from '@/app/book/schedule/[cleanerId]/reviews/CleanerReviewsView'
 
 export const metadata: Metadata = { title: 'Customer Reviews — Tydio' }
@@ -30,20 +30,7 @@ export default async function ProCustomerReviewsPage({
   if (error) throw new Error(`Failed to load booking: ${error.message}`)
   if (!booking) redirect('/pro/bookings')
 
-  const [{ data: customer }, reviews] = await Promise.all([
-    admin.from('profiles').select('first_name, last_name').eq('id', booking.user_id).maybeSingle(),
-    listReviewsOfCustomer(admin, booking.user_id),
-  ])
+  const data = await loadCustomerReviewsForPro(admin, booking.user_id)
 
-  const rating = reviews.length > 0 ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length : 0
-
-  return (
-    <CleanerReviewsView
-      name={[customer?.first_name, customer?.last_name].filter(Boolean).join(' ') || 'Customer'}
-      rating={rating}
-      reviewCount={reviews.length}
-      reviews={reviews}
-      backHref={`/pro/bookings/${bookingId}/customer`}
-    />
-  )
+  return <CleanerReviewsView {...data} backHref={`/pro/bookings/${bookingId}/customer`} />
 }

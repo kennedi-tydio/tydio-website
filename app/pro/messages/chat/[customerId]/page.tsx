@@ -36,6 +36,7 @@ export default async function ProDirectChatPage({ params }: { params: Promise<{ 
       otherPhotoUrl={customer?.photoUrl ?? null}
       messages={messages}
       backHref="/pro/messages"
+      profileHref={blocked ? null : `/pro/messages/chat/${customerId}/profile`}
       blocked={blocked}
     />
   )

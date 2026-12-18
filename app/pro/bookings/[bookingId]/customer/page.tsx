@@ -2,13 +2,14 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { loadCustomerPetsWithPhotos } from '@/lib/customerPetsData'
+import { loadCustomerProfileForPro } from '@/lib/proCustomerProfile'
 import CustomerProfileView from './CustomerProfileView'
 
 export const metadata: Metadata = { title: 'Customer Profile — Tydio' }
 
 // Reached through a booking rather than a customer id, so a Tidy Pro can only
-// open the profile of someone who has actually booked them.
+// open the profile of someone who has actually booked them. Customers who messaged
+// them without a booking have their own route (/pro/messages/chat/[customerId]/profile).
 export default async function ProCustomerProfilePage({
   params,
 }: {
@@ -31,27 +32,7 @@ export default async function ProCustomerProfilePage({
   if (error) throw new Error(`Failed to load booking: ${error.message}`)
   if (!booking) redirect('/pro/bookings')
 
-  const [{ data: customer }, { data: reviews }, pets] = await Promise.all([
-    admin.from('profiles').select('first_name, last_name, photo_url, has_no_pets, created_at, bio, cleaning_preferences').eq('id', booking.user_id).maybeSingle(),
-    admin.from('cleaner_reviews_of_customers').select('customer_rating').eq('customer_id', booking.user_id).not('customer_rating', 'is', null),
-    loadCustomerPetsWithPhotos(admin, booking.user_id),
-  ])
+  const profile = await loadCustomerProfileForPro(admin, booking.user_id)
 
-  const ratings = (reviews ?? []).flatMap((r) => (r.customer_rating != null ? [r.customer_rating] : []))
-  const rating = ratings.length > 0 ? ratings.reduce((sum, r) => sum + r, 0) / ratings.length : 0
-
-  return (
-    <CustomerProfileView
-      name={[customer?.first_name, customer?.last_name].filter(Boolean).join(' ') || 'Customer'}
-      photoUrl={customer?.photo_url ?? null}
-      bio={customer?.bio?.trim() || null}
-      preferences={customer?.cleaning_preferences?.trim() || null}
-      reviewsHref={`/pro/bookings/${bookingId}/customer/reviews`}
-      pets={pets}
-      hasNoPets={customer?.has_no_pets === true}
-      memberSince={customer?.created_at ?? null}
-      rating={rating}
-      reviewCount={ratings.length}
-    />
-  )
+  return <CustomerProfileView {...profile} reviewsHref={`/pro/bookings/${bookingId}/customer/reviews`} />
 }
