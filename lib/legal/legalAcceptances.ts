@@ -12,8 +12,8 @@ type Admin = ReturnType<typeof createAdminClient>
 // date ("November 23, 2026"), so they don't count as accepting 1.0.
 export const TERMS_VERSION = '1.2'
 export const TERMS_LAST_UPDATED = 'December 17, 2026'
-export const PRIVACY_VERSION = '1.0'
-export const PRIVACY_EFFECTIVE_DATE = 'November 30, 2026'
+export const PRIVACY_VERSION = '1.1'
+export const PRIVACY_EFFECTIVE_DATE = 'December 17, 2026'
 
 export const TERMS_DOCUMENT_VERSION = `${TERMS_VERSION} (${TERMS_LAST_UPDATED})`
 export const PRIVACY_DOCUMENT_VERSION = `${PRIVACY_VERSION} (${PRIVACY_EFFECTIVE_DATE})`

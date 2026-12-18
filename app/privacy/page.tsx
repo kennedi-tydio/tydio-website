@@ -92,7 +92,7 @@ const providers: { name: string; purpose: string; data: string; href: string }[]
   {
     name: 'OpenAI',
     purpose: 'Validating cleaning tasks, checking that photos for pet enclosure and litter box tasks are clear and show what needs cleaning, estimating how long tasks will take, and estimating how long a Standard or Deep Cleaning visit will take so it can be scheduled',
-    data: 'The task details you enter (task name, room, mess level, additional issues, and task notes) and, for pet enclosure and litter box tasks, the photos you add, the pet type, and the option you choose. Anything visible in those photos is sent too. We do not intentionally include your account name, contact details, saved service address, or designated entry instructions in this task-validation request. However, any personal or sensitive information you type into task names, descriptions, or notes can be included in the text sent to OpenAI. For a Standard or Deep Cleaning, we send the service, your home size, the rooms and how many of each, the add-ons, and the cleaning priorities you choose; your notes for the Tidy Pro are not sent. That estimate is used only to schedule the visit and does not affect its price',
+    data: 'The task details you enter (task name, room, mess level, additional issues, and task notes) and, for pet enclosure and litter box tasks, the photos you add, the pet type, and the option you choose. Anything visible in those photos is sent too. We do not intentionally include your account name, contact details, saved service address, or home access instructions in this task-validation request. However, any personal or sensitive information you type into task names, descriptions, or notes can be included in the text sent to OpenAI. For a Standard or Deep Cleaning, we send the service, your home size, the rooms and how many of each, the add-ons, and the cleaning priorities you choose; your notes for the Tidy Pro are not sent. That estimate is used only to schedule the visit and does not affect its price',
     href: 'https://openai.com/policies/privacy-policy',
   },
   {
@@ -150,7 +150,7 @@ function AiNotice() {
           payment details, government identifiers, health information, or other sensitive information in task names, mess
           descriptions, task notes, or AI support chat.
         </strong>{' '}
-        Use the designated booking address and entry-instruction fields for information needed by your Tidy Pro. Information
+        Use the designated booking address and Home Access Instructions fields for information needed by your Tidy Pro. Information
         entered into free-text fields may be processed by the AI service even if it was included accidentally. This warning
         does not remove Tydio&rsquo;s privacy or security responsibilities.
       </p>
@@ -225,10 +225,10 @@ export default function PrivacyPolicyPage() {
 
             <Sub title="Information you give us: customers">
               <List items={[
-                <><strong>Service addresses:</strong> the street address, city, state, and ZIP code of homes where you book cleanings, and any <strong>directions and entry instructions</strong> you choose to save on a saved address so they fill in on future bookings there.</>,
+                <><strong>Service addresses:</strong> the street address, city, state, and ZIP code of homes where you book cleanings, and any <strong>home access instructions</strong> you choose to save on a saved address (the ways in you pick and their details, such as a lockbox or door code or where a key is kept) so they fill in on future bookings there.</>,
                 <><strong>Pets:</strong> the pets in your home that you add in your profile (each pet&apos;s type, and optionally its name, notes, and a photo), or that you don&apos;t have any. Customers answer this before booking so their Tidy Pro knows what to expect.</>,
                 <><strong>Bio and cleaning preferences:</strong> a short bio and how you like your home cleaned, if you add them to your profile. Both are optional.</>,
-                <><strong>Booking details:</strong> the cleaning tasks you request (task name, room, mess level, notes, and any unusual conditions), photos you add to pet enclosure and litter box tasks (with the pet type, chosen option, and cleaning instructions), preferred dates and times, whether you provide supplies, notes for your Tidy Pro, and <strong>directions and entry instructions</strong> (such as where to park, gate codes, or where a key is kept).</>,
+                <><strong>Booking details:</strong> the cleaning tasks you request (task name, room, mess level, notes, and any unusual conditions), photos you add to pet enclosure and litter box tasks (with the pet type, chosen option, and cleaning instructions), preferred dates and times, whether you provide supplies, notes for your Tidy Pro, and <strong>home access instructions</strong>: the ways your Tidy Pro can get in (such as ringing the doorbell, a message or call when they arrive, a lockbox, a door keypad, a spare key, or the front desk), the details for them (such as a lockbox or door code, where a key is kept, or what to tell the front desk), any additional instructions (such as where to park), and whether someone will be home during the cleaning.</>,
                 <><strong>Payment information:</strong> card details are entered directly into Stripe&apos;s secure form and are never stored on our servers. We keep only the card brand, expiration month and year, and Stripe reference IDs.</>,
                 <><strong>Promo codes</strong> you enter.</>,
               ]} />
@@ -297,7 +297,7 @@ export default function PrivacyPolicyPage() {
                 We may feature reviews and ratings that customers leave of Tidy Pros, shown with the reviewer&apos;s first
                 name, and Tidy Pro profile details (name, profile photo, bio, rating, and badges), on our website, on social
                 media, and in other marketing for Tydio. We never use booking messages or the photos in them, task photos,
-                notes, addresses, directions and entry instructions, pet details, reports, or dispute information in
+                notes, addresses, home access instructions, pet details, reports, or dispute information in
                 marketing, and we never use the reviews Tidy Pros leave of customers. To ask that a review you wrote, or your
                 Tidy Pro profile, not be used in our marketing, contact us at {CONTACT_EMAIL}.
               </p>
@@ -308,7 +308,8 @@ export default function PrivacyPolicyPage() {
                 <><strong>What customers see about Tidy Pros:</strong> full name, profile photo, bio, city and state, any allergies or sensitivities the Tidy Pro lists, rating, review count, approximate distance, availability, verification and insurance badges, and any work photos the Tidy Pro adds to their profile.</>,
                 <><strong>Work photos taken in your home:</strong> if you are a customer, your Tidy Pro may add before and after photos of your tasks to their profile, where any customer viewing that profile can see them. Only the photos and the task name are shown, never your name, address, or the photo&apos;s location. Contact us to ask for a photo of your home to be removed. Please put away anything private, like mail or photos of people, in the areas being cleaned.</>,
                 <><strong>If your Tidy Pro can&apos;t get in:</strong> before canceling a booking because they couldn&apos;t get into your home, your Tidy Pro must take a photo of the outside of your home, including the house or apartment number. Only Tydio sees this photo; we use it to review the no-access report, and it is deleted with the booking&apos;s other photos (see Task photos below).</>,
-                <><strong>What Tidy Pros see about customers:</strong> when a booking request is sent to or accepted by a Tidy Pro, they see the customer&apos;s full name, how long they&apos;ve been a member, the service address, the requested tasks and notes (including any photos added to pet enclosure and litter box tasks), the customer&apos;s pets (including any pet photos), the bio and cleaning preferences on the customer&apos;s profile, directions and entry instructions, and the ratings and written reviews other Tidy Pros have left of the customer (with each reviewer&apos;s first name). Customers don&apos;t see the reviews Tidy Pros leave of them. Please share only what your Tidy Pro needs to do the job.</>,
+                <><strong>What Tidy Pros see about customers:</strong> when a booking request is sent to or accepted by a Tidy Pro, they see the customer&apos;s full name, how long they&apos;ve been a member, the service address, the requested tasks and notes (including any photos added to pet enclosure and litter box tasks), the customer&apos;s pets (including any pet photos), the bio and cleaning preferences on the customer&apos;s profile, the ways in the customer picked and whether someone will be home, and the ratings and written reviews other Tidy Pros have left of the customer (with each reviewer&apos;s first name). Customers don&apos;t see the reviews Tidy Pros leave of them. Please share only what your Tidy Pro needs to do the job.</>,
+                <><strong>Codes and key locations:</strong> the details of your home access instructions (such as lockbox and door codes, where a key is kept, and your additional instructions) are shown only to the Tidy Pro who has accepted your booking, starting 2 hours before it begins (or once they&apos;re on the way). They stop being shown when the booking is canceled, given to another Tidy Pro, or finished, and while it&apos;s on hold for an unpaid charge. Tidy Pros who are only reviewing a request never see them. Tydio staff can see them to support your booking.</>,
                 <><strong>Messages</strong> you send about a booking, and any photos you attach, are visible to the other party on that booking.</>,
               ]} />
             </Sub>
@@ -480,7 +481,7 @@ export default function PrivacyPolicyPage() {
               <List items={[
                 'Your account and profile, including your name, email, phone, password, photo, and notification and consent settings.',
                 'Your saved addresses, pets and pet photos, booking drafts, saved card records, and push notification subscriptions. We also delete your customer record at Stripe, which removes your saved cards there.',
-                'For customers: your booking history, including the tasks, notes, entry instructions, messages and the photos sent in them, call records, task photos and their recorded locations, payment records, and reviews tied to those bookings, plus any work photos from your bookings that Tidy Pros added to their profiles.',
+                'For customers: your booking history, including the tasks, notes, home access instructions, messages and the photos sent in them, call records, task photos and their recorded locations, payment records, and reviews tied to those bookings, plus any work photos from your bookings that Tidy Pros added to their profiles.',
                 'For Tidy Pros: your professional profile, availability, service areas, uploaded profile photo, work photos, and insurance documents, and your identity verification and background check status records.',
               ]} />
             </Sub>
