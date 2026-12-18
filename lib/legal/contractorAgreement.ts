@@ -24,19 +24,19 @@ export const ICA_CONSENT_TEXT =
   'Continue, I intend to sign this Agreement electronically.'
 
 // The signature blocks in the agreement PDF: Tydio's date line (the PDF already
-// carries Tydio's handwritten signature) and the Provider block, both on page 9
-// (0-based page index 8). Each spot sits just past the printed label, on its
+// carries Tydio's handwritten signature) and the Provider block, both on page 10
+// (0-based page index 9; page 9 was added by scripts/build-ica-response-terms.mjs). Each spot sits just past the printed label, on its
 // underscore line, as measured from the PDF's text positions. Re-measure if the
 // PDF changes.
 export const ICA_SIGNATURE_LAYOUT: SignatureLayout = {
-  tydioDate: { page: 8, x: 88, y: 418 },
-  providerLegalName: { page: 8, x: 118, y: 365 },
-  providerBusinessEntity: { page: 8, x: 190, y: 338 },
-  providerAuthorizedRepresentative: { page: 8, x: 241, y: 311 },
-  providerAddress: { page: 8, x: 103, y: 284 },
-  providerEmail: { page: 8, x: 92, y: 257 },
-  providerSignature: { page: 8, x: 110, y: 230 },
-  providerDate: { page: 8, x: 88, y: 203 },
+  tydioDate: { page: 9, x: 88, y: 418 },
+  providerLegalName: { page: 9, x: 118, y: 365 },
+  providerBusinessEntity: { page: 9, x: 190, y: 338 },
+  providerAuthorizedRepresentative: { page: 9, x: 241, y: 311 },
+  providerAddress: { page: 9, x: 103, y: 284 },
+  providerEmail: { page: 9, x: 92, y: 257 },
+  providerSignature: { page: 9, x: 110, y: 230 },
+  providerDate: { page: 9, x: 88, y: 203 },
 }
 
 export async function readAgreementPdf(): Promise<Uint8Array> {

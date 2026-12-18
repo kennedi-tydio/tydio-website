@@ -5,6 +5,7 @@ import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { sendPush } from '@/lib/push'
 import { AMENDMENT_2 } from '@/lib/legal/agreementAmendments'
 import { isTestAccount } from '@/lib/testAccounts'
+import { signedCopyHasTerms } from '@/lib/legal/amendmentRequirements'
 
 // One-off: asks every Tidy Pro who signed agreement version 2026-11-04.2 but not
 // Amendment No. 2 to sign it, by email, text (with consent) and push. Until they sign,
@@ -12,6 +13,10 @@ import { isTestAccount } from '@/lib/testAccounts'
 // test accounts, the Stripe test harness's Tidy Pros and banned accounts.
 //   npx vitest run --config scripts/notification-preview/vitest.config.ts scripts/notification-preview/notifyAmendment2.preview.ts            # dry run
 //   SEND=1 npx vitest run --config scripts/notification-preview/vitest.config.ts scripts/notification-preview/notifyAmendment2.preview.ts     # send
+//
+// SINCE=<ISO time> limits it to Tidy Pros who signed the agreement after then, to reach
+// those who joined after an earlier send (the first went out 2026-12-15, so SINCE=2026-12-15T22:17:00Z).
+// Tidy Pros whose signed agreement already contains the terms never get it.
 
 const SITE = 'https://tydioapp.com'
 const SIGN_URL = `${SITE}/pro/onboarding/amendment`
@@ -49,11 +54,15 @@ it('asks Tidy Pros to sign Amendment No. 2', async () => {
   const admin = createAdminClient()
   const version = AMENDMENT_2.everyone!.agreementVersion
   const [{ data: agreements }, { data: signed }] = await Promise.all([
-    admin.from('agreement_signatures').select('pro_id').eq('agreement_version', version),
+    admin.from('agreement_signatures').select('pro_id, signed_at, document_sha256').eq('agreement_version', version),
     admin.from('agreement_signatures').select('pro_id').eq('agreement_version', AMENDMENT_2.version),
   ])
   const done = new Set((signed ?? []).map((s) => s.pro_id))
-  const ids = [...new Set((agreements ?? []).map((a) => a.pro_id).filter((id): id is string => !!id && !done.has(id) && !isTestAccount(id)))]
+  const since = process.env.SINCE ? new Date(process.env.SINCE).getTime() : null
+  const owing = (agreements ?? []).filter(
+    (a) => !signedCopyHasTerms(a.document_sha256, AMENDMENT_2.everyone!.exceptDocuments) && (since === null || new Date(a.signed_at).getTime() > since)
+  )
+  const ids = [...new Set(owing.map((a) => a.pro_id).filter((id): id is string => !!id && !done.has(id) && !isTestAccount(id)))]
   const [{ data: profiles }, { data: pros }] = await Promise.all([
     admin.from('profiles').select('id, first_name, last_name, email, role, banned_at').in('id', ids),
     admin.from('tidypro_profiles').select('id, phone, sms_consent').in('id', ids),

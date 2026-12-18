@@ -46,9 +46,9 @@ describe('buildSignedAgreement', () => {
 
   it('fills the signature blocks of an agreement-length document', async () => {
     const signed = await PDFDocument.load(
-      await buildSignedAgreement(await blankPdf(9), { ...details, businessEntity: 'Rivera Cleaning LLC' }, ICA_SIGNATURE_LAYOUT)
+      await buildSignedAgreement(await blankPdf(10), { ...details, businessEntity: 'Rivera Cleaning LLC' }, ICA_SIGNATURE_LAYOUT)
     )
-    expect(signed.getPageCount()).toBe(10)
+    expect(signed.getPageCount()).toBe(11)
   })
 
   it("doesn't fail on a name the standard fonts can't draw", async () => {
