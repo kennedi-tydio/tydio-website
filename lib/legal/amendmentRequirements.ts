@@ -3,8 +3,7 @@ import type { createAdminClient } from '@/lib/supabase/admin'
 type Admin = ReturnType<typeof createAdminClient>
 
 // Which Tidy Pros each agreement amendment applies to, without the documents themselves,
-// so customer search (lib/cleanerMatching, also imported by client components) can check
-// it. Keep in step with AMENDMENTS in lib/legal/agreementAmendments.ts: its test checks.
+// so code that can't load them (lib/unansweredRequestPolicy) can check it. Keep in step with AMENDMENTS in lib/legal/agreementAmendments.ts: its test checks.
 // An amendment applies to the named Tidy Pros, or to everyone who signed an agreement
 // version, except those whose signed copy already contains its terms (exceptDocuments:
 // the SHA-256 of those agreement files, as agreement_signatures.document_sha256 records)
@@ -37,11 +36,11 @@ export const AMENDMENT_REQUIREMENTS: {
   },
 ]
 
-export const AMENDMENT_PENDING_BOOKING_MESSAGE = 'This Tidy Pro isn’t taking new booking requests right now. Please choose another Tidy Pro.'
-
-// Of these Tidy Pros, the ones with an amendment still to sign. They get no new booking
-// requests until they sign: left out of search (lib/cleanerMatching), and refused when a
-// request names them (lib/placeBooking, lib/quoteRequests).
+// Of these Tidy Pros, the ones with an amendment still to sign. Since 2026-12-17 they
+// still get booking and quote requests, but can't accept, decline or quote until they
+// sign (pendingAmendment in ./agreementAmendments, checked by the Pro actions), and a
+// request that expires while they owe one doesn't count as unanswered
+// (lib/unansweredRequestPolicy).
 export async function proIdsWithPendingAmendment(admin: Admin, proIds: (string | null | undefined)[]): Promise<Set<string>> {
   const pending = new Set<string>()
   const ids = [...new Set(proIds.filter((id): id is string => !!id))]
@@ -77,10 +76,4 @@ export async function proIdsWithPendingAmendment(admin: Admin, proIds: (string |
 // amendment's terms, so they don't sign the amendment separately.
 export function signedCopyHasTerms(documentSha256: string | null, exceptDocuments: readonly string[] | undefined): boolean {
   return !!documentSha256 && !!exceptDocuments?.includes(documentSha256)
-}
-
-// The error to show when a customer tries to send a request to a Tidy Pro who hasn't
-// signed an amendment yet, or null.
-export async function bookingBlockedByPendingAmendment(admin: Admin, tidyProIds: (string | null | undefined)[]): Promise<string | null> {
-  return (await proIdsWithPendingAmendment(admin, tidyProIds)).size > 0 ? AMENDMENT_PENDING_BOOKING_MESSAGE : null
 }

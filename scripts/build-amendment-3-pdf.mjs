@@ -71,8 +71,8 @@ const html = `<!doctype html>
 <h2>4 Effect of this change</h2>
 <p>Only the cutoff between a late and an early customer cancellation changes. A customer who cancels an accepted booking at least 2 hours but less than 12 hours before the scheduled start is treated as an early cancellation, and Provider receives no cancellation compensation for it. For a late cancellation, the compensation is unchanged: Provider receives 40% of the Service Price (50% of the service earnings Provider would have received for the booking) and Tydio receives 10% of the Service Price. Provider’s 80% service earnings on completed bookings, the compensation following a valid no-access report, and the treatment of payment-processing fees are not changed.</p>
 
-<h2>5 New booking requests until acceptance</h2>
-<p>Tydio will not send Provider new booking requests until Provider has accepted this Amendment. Bookings Provider has already accepted are not affected.</p>
+<h2>5 Booking requests before acceptance</h2>
+<p>Tydio may continue to send Provider booking requests before Provider has accepted this Amendment, but Provider cannot accept or decline a booking request through the platform until Provider has accepted it. A booking request that expires before Provider has accepted this Amendment is not counted as a request that expired without a response. Bookings Provider has already accepted are not affected.</p>
 
 <h2>6 No other changes and effective date</h2>
 <p>Except as stated in this Amendment, the Agreement is unchanged and remains in full force and effect. If this Amendment conflicts with the Agreement, this Amendment controls. This Amendment takes effect on the date Provider signs or electronically accepts it, and applies prospectively to bookings Provider accepts on or after that date. It does not reduce earnings on bookings accepted before that date or alter any existing dispute.</p>

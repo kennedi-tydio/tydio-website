@@ -160,7 +160,8 @@ const UNANSWERED_LABEL = 'Tidy Pro didn’t answer a request'
 function UnansweredActionBadge({ metadata }: { metadata: Record<string, unknown> }) {
   const threshold = metadata.action === 'ban_threshold'
   const streak = typeof metadata.streak === 'number' ? metadata.streak : null
-  // Filed before the Tidy Pro agreed to the policy (Amendment No. 2, or an agreement containing it): nothing sent, not counted.
+  // Filed before the Tidy Pro agreed to the policy (Amendment No. 2, or an agreement containing it), or while they
+  // had an agreement amendment to sign and couldn't answer: nothing sent, not counted.
   if (metadata.notified === false) {
     return (
       <div>
@@ -308,7 +309,8 @@ function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: 
         row), they reach the <strong>ban threshold</strong>: you&apos;re emailed, and they&apos;re not banned or told anything beyond the usual
         &ldquo;Request expired&rdquo; notice. Decide here and use Ban if you want to. Answering any request (accept, decline, or suggest another time)
         starts the count over. Delete a report to take it out of the count (for example, if a notification failed on our side). The policy is
-        Amendment No. 2 to the contractor agreement, and part of the agreement itself for Tidy Pros who signed it from Dec 17: a request that expires before a Tidy Pro agreed to it is recorded here but not sent or counted.
+        Amendment No. 2 to the contractor agreement, and part of the agreement itself for Tidy Pros who signed it from Dec 17: a request that expires before a Tidy Pro agreed to it is recorded here but not sent or counted. So is one they got while
+        they still had an amendment to sign: requests still reach them then, but they can&apos;t accept or decline until they sign.
       </div>
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-8">
         <div className="overflow-x-auto">

@@ -220,8 +220,9 @@ function Amendment3Summary() {
         </p>
         <p className="text-sm font-semibold text-slate-900 mt-3">Until you sign</p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          You won&apos;t get new booking requests until you sign. Bookings you&apos;ve already accepted aren&apos;t
-          affected.
+          You&apos;ll still get booking requests, but you can&apos;t accept or decline them until you sign. A request
+          that expires before you sign doesn&apos;t count as unanswered. Bookings you&apos;ve already accepted
+          aren&apos;t affected.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed mt-3">
           This applies to bookings you accept after you sign. Your 80% on completed bookings, your pay for no-access
@@ -257,8 +258,9 @@ function Amendments2And3Summary() {
         </p>
         <p className="text-sm font-semibold text-slate-900 mt-3">Until you sign</p>
         <p className="text-sm text-slate-700 leading-relaxed">
-          You won&apos;t get new booking requests until you sign. Bookings you&apos;ve already accepted aren&apos;t
-          affected.
+          You&apos;ll still get booking requests, but you can&apos;t accept or decline them until you sign. A request
+          that expires before you sign doesn&apos;t count as unanswered. Bookings you&apos;ve already accepted
+          aren&apos;t affected.
         </p>
         <p className="text-sm text-slate-700 leading-relaxed mt-3">
           You still choose your availability and which jobs you take, with no minimum number of bookings. Your 80% on

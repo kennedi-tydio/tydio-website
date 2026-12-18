@@ -3,7 +3,7 @@ import { TYDIO_ADMIN_EMAIL, emailShell, escapeHtml, sendEmail } from '@/lib/emai
 import { type NotificationPayload, notifyUnansweredRequestWarning } from '@/lib/notifications'
 import { sendPushForPayload } from '@/lib/push'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
-import { AMENDMENT_REQUIREMENTS, signedCopyHasTerms } from '@/lib/legal/amendmentRequirements'
+import { AMENDMENT_REQUIREMENTS, proIdsWithPendingAmendment, signedCopyHasTerms } from '@/lib/legal/amendmentRequirements'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -43,6 +43,21 @@ export async function policyAgreedAt(admin: Admin, tidyProId: string): Promise<s
   return times[0] ?? null
 }
 
+// Whether this Tidy Pro had an agreement amendment to sign while the request was open: one
+// they still owe, or one they signed after the request reached them. Either way they
+// couldn't answer it for at least part of its window (the Pro actions refuse until they
+// sign), so it isn't held against them.
+export async function hadAmendmentToSign(admin: Admin, tidyProId: string, sentAtIso: string): Promise<boolean> {
+  if ((await proIdsWithPendingAmendment(admin, [tidyProId])).size > 0) return true
+  const { data } = await admin
+    .from('agreement_signatures')
+    .select('agreement_version, signed_at')
+    .eq('pro_id', tidyProId)
+    .in('agreement_version', AMENDMENT_REQUIREMENTS.map((r) => r.version))
+  const sent = new Date(sentAtIso).getTime()
+  return (data ?? []).some((s) => new Date(s.signed_at as string).getTime() > sent)
+}
+
 export type UnansweredAction = 'warning' | 'ban_threshold'
 
 export function unansweredAction(streak: number): UnansweredAction {
@@ -51,8 +66,8 @@ export function unansweredAction(streak: number): UnansweredAction {
 
 export type UnansweredOutcome =
   | { recorded: false; reason: 'answered' | 'not_tidy_pro' | 'already_recorded' | 'error' }
-  // Filed on /admin/reports, but before the Tidy Pro agreed to the policy: no warning, and
-  // it doesn't count toward two in a row.
+  // Filed on /admin/reports, but before the Tidy Pro agreed to the policy, or while they
+  // had an agreement amendment to sign: no warning, and it doesn't count toward two in a row.
   | { recorded: false; reason: 'not_agreed' }
   | { recorded: true; streak: number; action: UnansweredAction }
 
@@ -141,14 +156,19 @@ export async function handleUnansweredRequest(
     // The policy covers only requests they got on or after agreeing to it (Amendment No. 2,
     // or an agreement that contains it). An earlier one is still filed, so the admin sees
     // it, but quietly: nothing is sent and it doesn't count.
+    // Likewise a request they got while they still had an agreement amendment to sign:
+    // it reached them, but they couldn't accept or decline it until they signed.
     const agreedAt = await policyAgreedAt(admin, input.tidyProId)
-    if (!agreedAt || new Date(agreedAt).getTime() > new Date(sentAt).getTime()) {
+    const beforePolicy = !agreedAt || new Date(agreedAt).getTime() > new Date(sentAt).getTime()
+    if (beforePolicy || (await hadAmendmentToSign(admin, input.tidyProId, sentAt))) {
       const { error: quietError } = await admin.from('risk_events').insert({
         event_type: UNANSWERED_REQUEST_EVENT,
         booking_id: input.bookingId,
         user_id: input.tidyProId,
         severity: 'low',
-        description: 'Unanswered request from before they agreed to the policy (Amendment No. 2). Not sent to them and not counted.',
+        description: beforePolicy
+          ? 'Unanswered request from before they agreed to the policy (Amendment No. 2). Not sent to them and not counted.'
+          : 'Unanswered request they got before signing an update to their agreement, when they couldn’t answer it. Not sent to them and not counted.',
         metadata: { streak: 0, action: 'warning', notified: false, request_sent_at: sentAt, expired_at: now.toISOString() },
         created_by: null,
       })

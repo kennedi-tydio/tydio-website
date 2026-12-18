@@ -110,8 +110,8 @@ const AMENDMENT_2_LAYOUT: PartialSignatureLayout = {
 
 // Responding to booking requests (lib/unansweredRequestPolicy), 2026-12-15: accept or
 // decline each request in time; one unanswered is a warning, two in a row may end the
-// agreement. Until a Tidy Pro signs it they get no new booking requests (see
-// ./amendmentRequirements). It applies to everyone who signed agreement version
+// agreement. Until a Tidy Pro signs it they can't answer booking requests, though they
+// still get them (see ./amendmentRequirements). It applies to everyone who signed agreement version
 // 2026-11-04.2. On 2026-12-17 its terms were added to that agreement's Schedule A
 // (scripts/build-ica-response-terms.mjs), so Tidy Pros who sign that file (or the later
 // one with the 2-hour cutoff) don't sign it.
@@ -142,7 +142,8 @@ const AMENDMENT_3_LAYOUT: PartialSignatureLayout = { ...AMENDMENT_2_LAYOUT }
 // this one too (2026-12-17), so only the test account is left out. On
 // the same day the agreement's Schedule A was changed to 2 hours
 // (scripts/build-ica-two-hour-cancel.mjs), so Tidy Pros who sign that file don't either.
-// Until a Tidy Pro signs it they get no new booking requests (./amendmentRequirements).
+// Until a Tidy Pro signs it they can't answer booking requests, though they still get them
+// (./amendmentRequirements).
 export const AMENDMENT_3: AgreementAmendment = {
   version: '2026-11-04.2+amendment-3',
   number: 3,
@@ -238,8 +239,7 @@ export async function amendmentSigner(
   return { legalName: data.signed_name, file: amendment.everyone.file, layout: amendment.everyone.layout, test: isTestAccount(profileId) }
 }
 
-// The booking-request gate lives in ./amendmentRequirements so customer search can use it.
-export { AMENDMENT_PENDING_BOOKING_MESSAGE, bookingBlockedByPendingAmendment, proIdsWithPendingAmendment } from './amendmentRequirements'
+export { proIdsWithPendingAmendment } from './amendmentRequirements'
 export const AMENDMENT_PATH = '/pro/onboarding/amendment'
 
 // This Tidy Pro's own copy, or null if the amendment doesn't apply to them.

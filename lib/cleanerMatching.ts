@@ -7,7 +7,6 @@ import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
 import { isDateInTimeOff, overlapsTimeOff, parseTimeOff } from '@/lib/timeOff'
 import { datesInRange, hasStartInWindowOnSomeWeekday, openStartTimes, startTimesOnEveryWeekday, type Busy, type StartWindow } from '@/lib/bookingSlots'
 import { isRecurrenceFrequency, recurrenceWeekdays } from '@/lib/recurrence'
-import { proIdsWithPendingAmendment } from '@/lib/legal/amendmentRequirements'
 import { NO_RESPONSE_STATS, getResponseStats, rankingPenalty, type ResponseStats } from '@/lib/responseStats'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -228,9 +227,9 @@ export async function findAvailableCleaners(
   if (!candidates || candidates.length === 0) return []
 
   const blocked = params.customerId ? await blockedIdsFor(admin, params.customerId) : null
-  // Tidy Pros with an agreement amendment still to sign get no new requests until they sign.
-  const unsigned = await proIdsWithPendingAmendment(admin, candidates.map((c) => c.id))
-  const unblocked = candidates.filter((c) => !blocked?.has(c.id) && !unsigned.has(c.id) && !isHiddenFromCustomer(c.id, params.customerId))
+  // Tidy Pros with an agreement amendment still to sign stay in search: they get the
+  // request and can answer it once they've signed (lib/legal/amendmentRequirements).
+  const unblocked = candidates.filter((c) => !blocked?.has(c.id) && !isHiddenFromCustomer(c.id, params.customerId))
   if (unblocked.length === 0) return []
 
   const nearby = (await withPushStatus(admin, unblocked))

@@ -187,6 +187,41 @@ describe('unanswered request policy', () => {
     expect(outcome).toMatchObject({ recorded: true, streak: 1, action: 'warning' })
   })
 
+  describe('while they have an agreement amendment to sign', () => {
+    // An agreement copy with the policy but the old 12-hour cutoff, so Amendment No. 3 is due.
+    const withPolicy = {
+      pro_id: 'pro-1',
+      agreement_version: '2026-11-04.2',
+      signed_at: '2026-12-01T00:00:00Z',
+      document_sha256: 'a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539',
+    }
+    const signedThree = (at: string) => ({ pro_id: 'pro-1', agreement_version: '2026-11-04.2+amendment-3', signed_at: at })
+
+    it('files a request they still couldn’t answer quietly: no warning, not counted', async () => {
+      tables.agreement_signatures = [withPolicy]
+      const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+      expect(outcome).toEqual({ recorded: false, reason: 'not_agreed' })
+      expect(tables.risk_events[0]).toMatchObject({
+        description: expect.stringContaining('before signing an update to their agreement'),
+        metadata: expect.objectContaining({ notified: false, streak: 0 }),
+      })
+      expect(sent.sms).toEqual([])
+      expect(sent.email).toEqual([])
+    })
+
+    it('doesn’t count one they got before signing it', async () => {
+      tables.agreement_signatures = [withPolicy, signedThree('2026-12-15T12:00:00Z')]
+      const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+      expect(outcome).toEqual({ recorded: false, reason: 'not_agreed' })
+    })
+
+    it('counts one they got after signing it', async () => {
+      tables.agreement_signatures = [withPolicy, signedThree('2026-12-14T12:00:00Z')]
+      const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+      expect(outcome).toEqual({ recorded: true, streak: 1, action: 'warning' })
+    })
+  })
+
   it('escapes the name in the email', () => {
     expect(unansweredWarningEmail('<b>').html).toContain('Hi &lt;b&gt;')
   })
