@@ -3,6 +3,7 @@ import { messagePreviewText } from '@/lib/messagePhotos'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildThreads, filterThreads, type ThreadMessage, type ThreadPerson } from '@/lib/adminMessageThreads'
 import BookingMessages from '../bookings/BookingMessages'
+import DirectMessagesSection from './DirectMessagesSection'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -192,6 +193,8 @@ export default async function AdminMessagesPage({ searchParams }: { searchParams
           {query ? 'No conversations match that search.' : 'No messages yet.'}
         </div>
       )}
+
+      <DirectMessagesSection admin={admin} query={query} />
     </div>
   )
 }

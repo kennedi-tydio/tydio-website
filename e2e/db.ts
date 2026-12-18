@@ -43,7 +43,10 @@ export async function resetCustomerDraft(tasks: SeedTask[] = []) {
 // Clears the directions saved on the test customer's addresses.
 export async function clearSavedDirections() {
   const { customerId } = testState()
-  const { error } = await db().from('user_addresses').update({ entry_instructions: null }).eq('user_id', customerId)
+  const { error } = await db()
+    .from('user_addresses')
+    .update({ entry_instructions: null, entry_methods: null, entry_method_details: null })
+    .eq('user_id', customerId)
   if (error) throw error
 }
 
@@ -57,6 +60,22 @@ export async function savedDirections(): Promise<string | null> {
     .maybeSingle()
   if (error) throw error
   return (data?.entry_instructions as string | null) ?? null
+}
+
+// The ways in saved on the Stripe Test Home address (lib/homeAccess).
+export async function savedEntryMethods(): Promise<{ methods: string[] | null; details: Record<string, string> | null }> {
+  const { customerId } = testState()
+  const { data, error } = await db()
+    .from('user_addresses')
+    .select('entry_methods, entry_method_details')
+    .eq('user_id', customerId)
+    .eq('label', 'Stripe Test Home')
+    .maybeSingle()
+  if (error) throw error
+  return {
+    methods: (data?.entry_methods as string[] | null) ?? null,
+    details: (data?.entry_method_details as Record<string, string> | null) ?? null,
+  }
 }
 
 // The test customer's latest draft: its Tidy Task names and whether a cleaning is on it.

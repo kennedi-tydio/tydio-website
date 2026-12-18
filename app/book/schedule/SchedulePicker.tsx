@@ -822,8 +822,10 @@ function SchedulePickerForm({
                 <div className="flex items-center gap-2 mt-3">
                   <button
                     type="button"
+                    // A direct chat with this Tidy Pro, no booking needed (lib/directMessages).
+                    onClick={() => router.push(`/dashboard/messages/chat/${cleaner.id}?back=${encodeURIComponent(window.location.pathname + window.location.search)}`)}
                     className="w-11 h-11 flex-shrink-0 flex items-center justify-center rounded-xl bg-white border border-slate-200"
-                    aria-label="Message"
+                    aria-label={`Message ${cleaner.name}`}
                   >
                     <IconMessage />
                   </button>

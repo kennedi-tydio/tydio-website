@@ -12,6 +12,8 @@ import AddressForm from './AddressForm'
 import SquareFootageSelect from '@/app/components/form/SquareFootageSelect'
 import { squareFootageLabel, type SquareFootage } from '@/lib/squareFootage'
 import { MAX_ENTRY_INSTRUCTIONS_LENGTH } from '@/lib/entryInstructions'
+import { entryMethodLabel, homeAccessProblems, parseEntryMethodDetails, parseEntryMethods } from '@/lib/homeAccess'
+import HomeAccessFields, { type EntryMethodsValue } from '@/app/components/HomeAccessFields'
 
 function addressLine(a: SavedAddress): string {
   const street = a.unit_number ? `${a.street_address} ${a.unit_number}` : a.street_address
@@ -25,15 +27,15 @@ export default function AddressesView({ initialAddresses }: { initialAddresses: 
   const [savingSqft, startSqftTransition] = useTransition()
   const [, startTransition] = useTransition()
   // The address whose entry instructions are being edited, and the text so far.
-  const [editingEntry, setEditingEntry] = useState<{ id: string; text: string } | null>(null)
+  const [editingEntry, setEditingEntry] = useState<{ id: string; text: string; access: EntryMethodsValue } | null>(null)
   const [entryError, setEntryError] = useState<string | null>(null)
   const [savingEntry, startEntryTransition] = useTransition()
 
   function handleSaveEntry() {
     if (!editingEntry) return
-    const { id, text } = editingEntry
+    const { id, text, access } = editingEntry
     startEntryTransition(async () => {
-      const result = await updateAddressEntryInstructionsAction(id, text)
+      const result = await updateAddressEntryInstructionsAction(id, text, access)
       if ('error' in result) {
         setEntryError(result.error)
         return
@@ -115,19 +117,26 @@ export default function AddressesView({ initialAddresses }: { initialAddresses: 
                 </div>
                 {editingEntry?.id === a.id ? (
                   <div className="mt-3">
-                    <label className="block">
-                      <span className="block text-xs font-semibold text-slate-700 mb-1">Directions &amp; entry</span>
+                    <HomeAccessFields
+                      idPrefix={`address-${a.id}`}
+                      value={editingEntry.access}
+                      onChange={(access) => setEditingEntry({ ...editingEntry, access })}
+                      problems={{ details: homeAccessProblems({ ...editingEntry.access, occupancy: null }).details }}
+                    />
+                    <label className="block mt-3">
+                      <span className="block text-xs font-semibold text-slate-700 mb-1">
+                        Additional instructions <span className="font-normal text-slate-400">(optional)</span>
+                      </span>
                       <textarea
                         value={editingEntry.text}
                         maxLength={MAX_ENTRY_INSTRUCTIONS_LENGTH}
                         rows={3}
-                        autoFocus
-                        placeholder="How to get there and get in: parking, which building or door, gate code, where the key is…"
-                        onChange={(e) => setEditingEntry({ id: a.id, text: e.target.value })}
+                        placeholder="Parking, which building or door, anything else that helps your Tidy Pro get in…"
+                        onChange={(e) => setEditingEntry({ ...editingEntry, text: e.target.value })}
                         className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-brand resize-none"
                       />
                     </label>
-                    <p className="text-xs text-slate-400 mt-1">Your Tidy Pro sees these on bookings at this address.</p>
+                    <p className="text-xs text-slate-400 mt-1">These fill in on bookings at this address. You can still change them when you book.</p>
                     {entryError && (
                       <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mt-2">
                         {entryError}
@@ -156,6 +165,12 @@ export default function AddressesView({ initialAddresses }: { initialAddresses: 
                   </div>
                 ) : (
                   <div className="mt-2">
+                    {(parseEntryMethods(a.entry_methods) ?? []).length > 0 && (
+                      <p className="text-xs text-slate-500 break-words">
+                        <span className="font-semibold text-slate-700">Access: </span>
+                        {(parseEntryMethods(a.entry_methods) ?? []).map(entryMethodLabel).join(', ')}
+                      </p>
+                    )}
                     {a.entry_instructions && (
                       <p className="text-xs text-slate-500 whitespace-pre-line break-words">
                         <span className="font-semibold text-slate-700">Entry: </span>
@@ -166,12 +181,18 @@ export default function AddressesView({ initialAddresses }: { initialAddresses: 
                       type="button"
                       onClick={() => {
                         setEntryError(null)
-                        setEditingEntry({ id: a.id, text: a.entry_instructions ?? '' })
+                        setEditingEntry({
+                          id: a.id,
+                          text: a.entry_instructions ?? '',
+                          access: { methods: parseEntryMethods(a.entry_methods) ?? [], details: parseEntryMethodDetails(a.entry_method_details) },
+                        })
                       }}
                       disabled={!!editingEntry}
                       className="text-xs font-semibold text-brand mt-1 disabled:opacity-50"
                     >
-                      {a.entry_instructions ? 'Edit directions & entry' : '+ Add directions & entry'}
+                      {a.entry_instructions || (parseEntryMethods(a.entry_methods) ?? []).length > 0
+                        ? 'Edit home access instructions'
+                        : '+ Add home access instructions'}
                     </button>
                   </div>
                 )}

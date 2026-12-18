@@ -18,7 +18,7 @@ import ReviewRequestView from './ReviewRequestView'
 import { dropUnmatchedLaundryLinks } from '@/lib/laundry'
 import { signedTaskPhotoUrls } from '@/lib/customerTaskPhotos'
 import { getReplacementOptions } from '@/lib/bookingRequestGroups'
-import { savedEntryInstructionsForLocation } from '@/lib/entryInstructionsData'
+import { draftHomeAccess, savedEntryInstructionsForLocation, savedHomeAccessForLocation } from '@/lib/entryInstructionsData'
 import { recordPricingView, taskLabel } from '@/lib/pricingQuotes'
 import { buildQuoteDetails } from '@/lib/quoteDetails'
 import { PROMO_UNFUNDED_MESSAGE, describePromoDiscount, promoDiscountAmount } from '@/lib/promoCodes'
@@ -37,7 +37,7 @@ export default async function ReviewPage() {
   const { data: draft, error: draftError } = await admin
     .from('booking_drafts')
     .select(
-      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
+      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, entry_methods, entry_method_details, occupancy, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
     )
     .eq('customer_user_id', session.profileId)
     .order('updated_at', { ascending: false })
@@ -115,7 +115,11 @@ export default async function ReviewPage() {
     redirect('/dashboard?priceError=1')
   }
 
-  const savedEntryInstructions = await savedEntryInstructionsForLocation(admin, session.profileId, location)
+  const [savedEntryInstructions, savedHomeAccess] = await Promise.all([
+    savedEntryInstructionsForLocation(admin, session.profileId, location),
+    savedHomeAccessForLocation(admin, session.profileId, location),
+  ])
+  const homeAccess = draftHomeAccess(draft, savedHomeAccess)
 
   const addressName = `${profile.first_name ?? 'Your'}'s ${location.label}`
   const addressLine = location.line
@@ -264,6 +268,8 @@ export default async function ReviewPage() {
       notes={draft.notes ?? ''}
       entryInstructions={draft.entry_instructions ?? savedEntryInstructions ?? ''}
       savedEntryInstructions={savedEntryInstructions}
+      homeAccess={homeAccess}
+      savedHomeAccess={savedHomeAccess}
       addressLabel={location?.type === 'address' ? location.label : null}
       suppliesProvided={draft.supplies_provided ?? false}
       giftCode={draft.gift_code ?? ''}

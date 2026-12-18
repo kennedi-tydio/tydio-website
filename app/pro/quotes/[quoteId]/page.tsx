@@ -1,3 +1,4 @@
+import { homeAccessForPro, readHomeAccess } from '@/lib/homeAccess'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
@@ -74,6 +75,7 @@ export default async function ProQuotePage({ params }: { params: Promise<{ quote
       photoUrls={await signedTaskPhotoUrls(admin, tasks)}
       pets={(await customerPetsSummary(admin, row.user_id)) ?? 'No pets'}
       notes={row.notes}
+      homeAccess={homeAccessForPro(readHomeAccess(row), row.entry_instructions, false)}
       suppliesProvided={row.supplies_provided}
       tidyProNote={row.tidy_pro_note}
       quotedServicePrice={row.quoted_service_price}

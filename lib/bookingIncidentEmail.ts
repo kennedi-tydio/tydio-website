@@ -1,3 +1,4 @@
+import { homeAccessLines, readHomeAccess } from './homeAccess'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { bookingStartInstant } from '@/lib/bookingTime'
 import { TYDIO_ADMIN_EMAIL, emailShell, escapeHtml, sendEmail } from '@/lib/email'
@@ -114,6 +115,7 @@ export async function loadBookingIncident(admin: Admin, bookingId: string, custo
         ['Estimated length', booking.estimated_duration_minutes != null ? `${booking.estimated_duration_minutes} minutes` : null],
         ['Service address', serviceAddress],
         ['Tasks', (tasks ?? []).map((t) => `${t.task_name} (${t.task_category})`).join('\n') || booking.task_description],
+        ['Home access', homeAccessLines(readHomeAccess(booking)).join('\n') || null],
         ['Directions & entry', booking.entry_instructions],
         ['Notes', booking.notes],
         ['Unusual notes', booking.unusual_notes],

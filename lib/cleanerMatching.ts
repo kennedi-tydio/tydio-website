@@ -8,6 +8,7 @@ import { isDateInTimeOff, overlapsTimeOff, parseTimeOff } from '@/lib/timeOff'
 import { datesInRange, hasStartInWindowOnSomeWeekday, openStartTimes, startTimesOnEveryWeekday, type Busy, type StartWindow } from '@/lib/bookingSlots'
 import { isRecurrenceFrequency, recurrenceWeekdays } from '@/lib/recurrence'
 import { proIdsWithPendingAmendment } from '@/lib/legal/amendmentRequirements'
+import { NO_RESPONSE_STATS, getResponseStats, rankingPenalty, type ResponseStats } from '@/lib/responseStats'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -33,6 +34,10 @@ export interface CleanerMatch {
   isVerified: boolean
   isTopTidyPro: boolean
   distanceMiles: number
+  // 0 in good standing; 1 or 2 for low response metrics and/or a low rating
+  // (rankingPenalty, lib/responseStats). Lists sort by this first, so those Tidy Pros
+  // come last however else they're ordered. Set by findAvailableCleaners.
+  rankPenalty?: number
 }
 
 // A Tidy Pro earns Top Tidy Pro status by maintaining a >=4.8 rating across
@@ -310,6 +315,17 @@ export async function findAvailableCleaners(
 
   const nameById = new Map((profileRows ?? []).map((p) => [p.id, `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim()]))
 
+  // Tidy Pros who respond poorly or are rated low go after everyone else, and those with
+  // both after them; nearest first within each (lib/responseStats). If the stats can't be
+  // loaded, results are just nearest first rather than failing the search.
+  const responseStats = await getResponseStats(admin, available.map((c) => c.id)).catch((err) => {
+    console.error('Loading response stats for search order failed', err)
+    return new Map<string, ResponseStats>()
+  })
+  const penaltyById = new Map(
+    available.map((c) => [c.id, rankingPenalty(responseStats.get(c.id) ?? NO_RESPONSE_STATS, c.rating, c.review_count)])
+  )
+
   return available
     .map((c) => ({
       id: c.id,
@@ -320,8 +336,15 @@ export async function findAvailableCleaners(
       isVerified: c.is_verified,
       isTopTidyPro: computeIsTopTidyPro(c.rating, c.total_accepted_bookings),
       distanceMiles: Math.round(c.distanceMiles * 10) / 10,
+      rankPenalty: penaltyById.get(c.id) ?? 0,
     }))
-    .sort((a, b) => a.distanceMiles - b.distanceMiles)
+    .sort(bySearchRank((a, b) => a.distanceMiles - b.distanceMiles))
+}
+
+// Orders a list of Tidy Pros: everyone in good standing first, then those with low
+// response metrics or a low rating (rankPenalty), each group by `then` (nearest, cheapest…).
+export function bySearchRank<T extends { rankPenalty?: number }>(then: (a: T, b: T) => number): (a: T, b: T) => number {
+  return (a, b) => (a.rankPenalty ?? 0) - (b.rankPenalty ?? 0) || then(a, b)
 }
 
 // A recurring booking with an exact start (or "Anytime"): their weekly hours have to

@@ -11,6 +11,8 @@ import PortfolioPhotos from '@/app/components/PortfolioPhotos'
 import { TaskRateNote } from '@/app/components/TaskRateNote'
 import { FULL_SERVICE_LABEL } from '@/lib/fullService'
 import { formatPrice, type ServicePriceList, type TaskRateNote as TaskRate } from '@/lib/upfrontPrices'
+import type { ResponseStats } from '@/lib/responseStats'
+import ResponseStatsLines from '@/app/components/ResponseStatsLines'
 
 // Prices shown before booking (lib/upfrontPrices). Each service's entireHome
 // already includes `extras`, the Tidy Pro's per-booking travel / Top Tidy Pro charge.
@@ -90,11 +92,6 @@ const DAY_LABELS: Record<WeekdayKey, string> = {
   sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat',
 }
 
-function formatResponseTime(minutes: number | null): string | null {
-  if (minutes == null) return null
-  if (minutes < 60) return '<1 hr response time'
-  return `~${Math.round(minutes / 60)} hr response time`
-}
 
 function IconStar() {
   return (
@@ -148,7 +145,8 @@ type Props = {
   reviewCount: number
   isVerified: boolean
   isInsured: boolean
-  averageResponseTimeMinutes: number | null
+  // Average response time and response rate (lib/responseStats).
+  responseStats: ResponseStats
   availability: WeeklyAvailability
   allergies: string[]
   usesOrganicProducts: boolean
@@ -156,7 +154,8 @@ type Props = {
   // Before/after pairs from past jobs (lib/tidyProPortfolio.ts).
   portfolio?: PortfolioItem[]
   // Set when a Tidy Pro is viewing their own profile as a customer would: back
-  // returns here, and Book/Message are on the page for show but do nothing.
+  // returns here, and Book/Message are on the page for show but do nothing. Message does
+  // nothing when embedded in admin either.
   previewBackHref?: string
   // Shown inside another page's <main> (the admin console), so it can't be one itself.
   embedded?: boolean
@@ -180,7 +179,7 @@ export default function CleanerDetailView({
   reviewCount,
   isVerified,
   isInsured,
-  averageResponseTimeMinutes,
+  responseStats,
   availability,
   allergies,
   usesOrganicProducts,
@@ -196,7 +195,6 @@ export default function CleanerDetailView({
   const router = useRouter()
   const stateName = state ? US_STATES.find((s) => s.code === state)?.name ?? state : null
   const location = [city, stateName].filter(Boolean).join(', ')
-  const responseTimeLabel = formatResponseTime(averageResponseTimeMinutes)
   const initials = name.split(' ').map((p) => p[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
 
   return (
@@ -226,7 +224,18 @@ export default function CleanerDetailView({
           </button>
           <button
             type="button"
-            aria-label="Message"
+            // Opens a direct chat with this Tidy Pro, no booking needed (lib/directMessages).
+            // Back from the chat returns to this profile as it was opened. Only for show in
+            // a Tidy Pro's own preview and in admin.
+            onClick={
+              previewBackHref || embedded
+                ? undefined
+                : () =>
+                    router.push(
+                      `/dashboard/messages/chat/${cleanerId}?back=${encodeURIComponent(window.location.pathname + window.location.search)}`
+                    )
+            }
+            aria-label={`Message ${name}`}
             className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white flex items-center justify-center shadow"
           >
             <IconMessage />
@@ -240,16 +249,12 @@ export default function CleanerDetailView({
           </h1>
 
           <div className="flex flex-col gap-1.5 mt-2 mb-4">
-            {(isVerified || responseTimeLabel) && (
+            {isVerified && (
               <div className="flex items-center gap-1.5 text-sm text-slate-600">
-                {isVerified && (
-                  <>
-                    <VerifiedCheck size={15} /> Verified Tidy Pro
-                  </>
-                )}
-                {responseTimeLabel && <span className="text-slate-400 ml-auto text-xs">{responseTimeLabel}</span>}
+                <VerifiedCheck size={15} /> Verified Tidy Pro
               </div>
             )}
+            <ResponseStatsLines stats={responseStats} firstName={name.split(' ')[0] || 'This Tidy Pro'} />
             {isInsured && (
               <div className="flex items-center gap-1.5 text-sm text-slate-600">
                 <IconInsuredBadge /> Insured Cleaner

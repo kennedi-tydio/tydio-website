@@ -18,6 +18,7 @@ import { canLeaveCustomerReview } from '@/lib/cleanerReviewWindow'
 import { readSnapshot } from '@/lib/fullServiceBooking'
 import { isEntireHomeRoom } from '@/lib/entireHome'
 import { loadBookingPhotoPairs } from '@/lib/tidyProPortfolio'
+import { canSeeAccessDetails, homeAccessForPro, readHomeAccess } from '@/lib/homeAccess'
 export const metadata: Metadata = { title: 'Booking Details — Tydio' }
 
 export default async function ProActiveBookingPage({
@@ -39,7 +40,7 @@ export default async function ProActiveBookingPage({
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, user_id, status, progress_status, cleaner_marked_complete_at, scheduled_date, scheduled_time, estimated_duration_minutes, scheduled_location, task_list, full_service, notes, entry_instructions, pets, will_provide_supplies, cleaner_pay, tip, time_zone, arrived_at, no_access_reported_at, suspended_for_upcharge_at, suspended_for_payment_at, recurring_booking_id, task_photos_removed_at'
+      'id, user_id, tidy_pro_id, status, progress_status, cleaner_marked_complete_at, scheduled_date, scheduled_time, estimated_duration_minutes, scheduled_location, task_list, full_service, notes, entry_instructions, entry_methods, entry_method_details, occupancy, pets, will_provide_supplies, cleaner_pay, tip, time_zone, arrived_at, no_access_reported_at, suspended_for_upcharge_at, suspended_for_payment_at, recurring_booking_id, task_photos_removed_at'
     )
     .eq('id', bookingId)
     .eq('tidy_pro_id', session.profileId)
@@ -90,6 +91,14 @@ export default async function ProActiveBookingPage({
   const photoUrls = await signedTaskPhotoUrls(admin, petTasks)
 
   const arrivedAtMs = booking.arrived_at ? new Date(booking.arrived_at).getTime() : null
+
+  // Codes and key spots: only the confirmed Tidy Pro, from 2 hours before the start until
+  // it's canceled, given to someone else, or done (lib/homeAccess canSeeAccessDetails).
+  const homeAccess = homeAccessForPro(
+    readHomeAccess(booking),
+    booking.entry_instructions,
+    canSeeAccessDetails(booking, session.profileId)
+  )
 
   // On hold for an upcharge the customer hasn't paid yet (see lib/bookingUpcharges).
   if (booking.suspended_for_upcharge_at && !isFinished) {
@@ -145,6 +154,7 @@ export default async function ProActiveBookingPage({
         tipAmount={0}
         canLeaveReview={false}
         isRecurring={booking.recurring_booking_id != null}
+        homeAccess={homeAccess}
       />
     )
   }
@@ -202,7 +212,7 @@ export default async function ProActiveBookingPage({
         durationMinutes={booking.estimated_duration_minutes ?? 30}
         addressLabel={addressLabel}
         addressLine={addressLine}
-        entryInstructions={booking.entry_instructions}
+        homeAccess={homeAccess}
         tasks={tasks.map((t) => ({ id: t.id, taskName: t.task_name }))}
         laundromatTasks={laundromatTasks}
         suppliesProvided={booking.will_provide_supplies ?? false}
@@ -217,7 +227,7 @@ export default async function ProActiveBookingPage({
         bookingId={booking.id}
         fullService={fullService != null}
         customerName={customerProfile?.first_name ?? customerName}
-        entryInstructions={booking.entry_instructions}
+        homeAccess={homeAccess}
         addressLine={addressLine}
         reportableAtMs={
           noAccessReportableAt(booking.scheduled_date, booking.scheduled_time, booking.no_access_reported_at ?? booking.arrived_at, booking.time_zone)?.getTime() ?? null

@@ -1,3 +1,4 @@
+import { homeAccessLines, readHomeAccess } from '@/lib/homeAccess'
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -232,6 +233,7 @@ export default async function RecurringSeries({ withCancelled = true }: { withCa
                     ['Tasks', tasks.length ? tasks.join(', ') : null],
                     ['Supplies', s.will_provide_supplies ? 'Customer provides supplies' : 'Tidy Pro brings supplies'],
                     ['Notes', s.notes],
+                    ['Home access', homeAccessLines(readHomeAccess(s)).join('\n') || null],
                     ['Directions & entry', s.entry_instructions],
                     ['Card on file', s.payment_method_id ? 'Yes' : 'None, visits can’t be charged'],
                     ['Created', shortDateTime(s.created_at)],

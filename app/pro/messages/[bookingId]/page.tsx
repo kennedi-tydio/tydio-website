@@ -1,3 +1,4 @@
+import { canSeeAccessDetails, homeAccessForPro, readHomeAccess } from '@/lib/homeAccess'
 import type { Metadata } from 'next'
 import { messagePhotoUrl } from '@/lib/messagePhotos'
 import { redirect } from 'next/navigation'
@@ -42,7 +43,7 @@ export default async function ProMessageThreadPage({
   const { data: booking, error } = await admin
     .from('bookings')
     .select(
-      'id, user_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pets, notes, will_provide_supplies, cleaner_pay, status, decision_status, progress_status, tidy_pro_unread, cancelled_reason, time_zone, recurring_booking_id, payment_due_at, pricing_breakdown, created_at, response_window_started_at'
+      'id, user_id, tidy_pro_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pets, notes, entry_instructions, entry_methods, entry_method_details, occupancy, cleaner_marked_complete_at, suspended_for_upcharge_at, suspended_for_payment_at, will_provide_supplies, cleaner_pay, status, decision_status, progress_status, tidy_pro_unread, cancelled_reason, time_zone, recurring_booking_id, payment_due_at, pricing_breakdown, created_at, response_window_started_at'
     )
     .eq('id', bookingId)
     .eq('tidy_pro_id', session.profileId)
@@ -179,6 +180,7 @@ export default async function ProMessageThreadPage({
       photoUrls={photoUrls}
       pets={booking.pets}
       notes={booking.notes}
+      homeAccess={homeAccessForPro(readHomeAccess(booking), booking.entry_instructions, canSeeAccessDetails(booking, session.profileId))}
       suppliesProvided={booking.will_provide_supplies ?? false}
       payout={booking.cleaner_pay ?? 0}
       status={booking.status ?? 'pending'}

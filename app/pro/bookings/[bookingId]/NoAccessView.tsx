@@ -1,5 +1,7 @@
 'use client'
 
+import ProHomeAccess from '@/app/components/ProHomeAccess'
+import type { ProHomeAccessView } from '@/lib/homeAccess'
 import { useEffect, useRef, useState } from 'react'
 import EmergencyButton from '@/app/components/EmergencyButton'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -21,7 +23,7 @@ function formatCountdown(ms: number): string {
 type Props = {
   bookingId: string
   customerName: string
-  entryInstructions: string | null
+  homeAccess: ProHomeAccessView | null
   // Prefilled into the Text 911 message on the emergency sheet.
   addressLine?: string | null
   // When the cancel unlocks: NO_ACCESS_WAIT_MINUTES past the later of the start and when
@@ -36,7 +38,7 @@ type Props = {
 // The cleaner is at the door but can't get in. This screen stays up (the booking is in
 // 'arrived') until they get in or the countdown runs out and they cancel, so leaving to
 // message the customer brings them back here.
-export default function NoAccessView({ bookingId, customerName, entryInstructions, reportableAtMs, arrivedAtMs, addressLine = null, fullService = false }: Props) {
+export default function NoAccessView({ bookingId, customerName, homeAccess, reportableAtMs, arrivedAtMs, addressLine = null, fullService = false }: Props) {
   const router = useRouter()
   const [now, setNow] = useState(() => Date.now())
   const [confirming, setConfirming] = useState(false)
@@ -138,12 +140,7 @@ export default function NoAccessView({ bookingId, customerName, entryInstruction
           team has been notified.
         </p>
 
-        {entryInstructions && (
-          <div className="mb-5">
-            <p className="text-sm font-bold text-slate-900 mb-1">Directions &amp; Entry</p>
-            <p className="text-sm text-slate-600">{entryInstructions}</p>
-          </div>
-        )}
+        <ProHomeAccess access={homeAccess} context="booking" className="mb-5" />
 
         <Link
           href={`/pro/messages/${bookingId}`}

@@ -1,5 +1,7 @@
 'use client'
 
+import ProHomeAccess from '@/app/components/ProHomeAccess'
+import type { ProHomeAccessView } from '@/lib/homeAccess'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -57,6 +59,8 @@ type Props = {
   canLeaveReview: boolean
   // A visit of a recurring booking: changing its time changes only this visit.
   isRecurring?: boolean
+  // Upcoming only: how to get in (details only once the server allows them).
+  homeAccess?: ProHomeAccessView | null
   // A finished booking's before/after pairs, while its photos are still kept.
   profilePhotoPairs?: BookingPhotoPair[]
 }
@@ -82,6 +86,7 @@ export default function PastBookingDetailView({
   tipAmount,
   canLeaveReview,
   isRecurring = false,
+  homeAccess = null,
   profilePhotoPairs = [],
 }: Props) {
   const router = useRouter()
@@ -213,6 +218,8 @@ export default function PastBookingDetailView({
         </div>
         <PetTaskDetails tasks={petTasks} photoUrls={photoUrls} className="mb-4" />
         <SuppliesNotice viewer="pro" provided={suppliesProvided} past={!isUpcoming} className="mb-5" />
+
+        {isUpcoming && <ProHomeAccess access={homeAccess} context="booking" className="border-t border-slate-100 pt-5 mb-5" />}
 
         {(pets || notes) && (
           <div className="border-t border-slate-100 pt-5 mb-5">

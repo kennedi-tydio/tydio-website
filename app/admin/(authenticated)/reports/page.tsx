@@ -21,6 +21,16 @@ import { BanAccountButton } from '../users/AccountActions'
 import SeveritySelect from './SeveritySelect'
 import { DeleteReportButton } from './DeleteReportButton'
 import { BAN_AT_STREAK, UNANSWERED_REQUEST_EVENT } from '@/lib/unansweredRequestPolicy'
+import {
+  WARN_RESPONSE_MINUTES,
+  WARN_RESPONSE_RATE,
+  formatResponseRate,
+  formatResponseTime,
+  getAllResponseStats,
+  responseWarningReasons,
+  type ResponseStats,
+} from '@/lib/responseStats'
+import { isFounderTestAccount } from '@/lib/privateTidyPros'
 
 const TH = 'px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wide'
 
@@ -182,10 +192,116 @@ function streakOf(metadata: unknown): number {
 type UnansweredPro = { id: string; profile: Profile | undefined; total: number; pending: number; latest: string; streak: number; notified: boolean }
 
 // The unanswered request policy, and each Tidy Pro it has been applied to.
+type ResponseRiskPro = { id: string; profile: Profile | undefined; stats: ResponseStats; reasons: string[] }
+
+// Tidy Pros whose response time or rate (lib/responseStats) has crossed the line where
+// they're warned of possible deactivation on their Messages tab. Worked out live from their
+// requests, so someone drops off once their numbers recover. Nothing happens automatically.
+function ResponseRiskSection({ pros }: { pros: ResponseRiskPro[] }) {
+  return (
+    <>
+      <h2 id="response-metrics" className="text-sm font-semibold text-slate-700 mb-1">Response time &amp; rate</h2>
+      <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-3 text-sm text-amber-900">
+        <strong>Policy:</strong> a Tidy Pro whose response rate is below {Math.round(WARN_RESPONSE_RATE * 100)}%, or whose average time to accept or
+        decline a request is over {WARN_RESPONSE_MINUTES / 60} hour, sees a red warning on their Messages tab that they risk possible account
+        deactivation. They&apos;re listed here while that&apos;s true, worked out from their requests as of now. Nothing happens automatically:
+        use Ban if you decide to. Response rate counts requests that expired with no answer against them; the average counts only requests they
+        answered.
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mb-8">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50 text-left">
+                <th className={TH}>Tidy Pro</th>
+                <th className={TH}>Response rate</th>
+                <th className={TH}>Avg. response</th>
+                <th className={TH}>Why</th>
+                <th className={TH}></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {pros.map((p) => {
+                const lowRate = p.reasons.some((r) => r.startsWith('Response rate'))
+                const slow = p.reasons.some((r) => r.startsWith('Average'))
+                return (
+                  <tr key={p.id} className="align-top">
+                    <td className="px-4 py-3 text-slate-600">
+                      <PersonCell profile={p.profile} />
+                      <Link href={`/admin/tidy-pros/${p.id}`} className="text-xs font-semibold text-brand hover:underline">
+                        View profile
+                      </Link>
+                    </td>
+                    <td className={`px-4 py-3 tabular-nums ${lowRate ? 'font-bold text-red-700' : 'text-slate-700'}`}>
+                      {formatResponseRate(p.stats) ?? '—'}
+                      <div className="text-xs font-normal text-slate-400">
+                        {p.stats.answered} answered, {p.stats.unanswered} expired
+                      </div>
+                    </td>
+                    <td className={`px-4 py-3 tabular-nums ${slow ? 'font-bold text-red-700' : 'text-slate-700'}`}>
+                      {formatResponseTime(p.stats) ?? 'No response history'}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-red-700">{p.reasons.join('; ')}</td>
+                    <td className="px-4 py-3">
+                      {p.profile?.banned_at ? (
+                        <span className="text-xs font-semibold text-slate-500">Banned</span>
+                      ) : (
+                        p.profile && <BanAccountButton profileId={p.id} name={fullName(p.profile)} />
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+              {pros.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
+                    No Tidy Pros are below {Math.round(WARN_RESPONSE_RATE * 100)}% or over {WARN_RESPONSE_MINUTES / 60} hour right now.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  )
+}
+
+// At the top of the page: how many people are past each line that can lead to a ban.
+function DeactivationWatch({ response, unanswered, reports }: { response: number; unanswered: number; reports: number }) {
+  const items = [
+    { label: 'Response rate or time over the line', count: response, href: '#response-metrics' },
+    { label: 'Unanswered requests: reached ban threshold', count: unanswered, href: '#unanswered-requests' },
+    { label: 'Reports: reached ban threshold', count: reports, href: '#reported-people' },
+  ]
+  const total = response + unanswered + reports
+  return (
+    <section
+      aria-labelledby="deactivation-watch-heading"
+      className={`rounded-xl border px-4 py-3 mb-6 ${total > 0 ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}
+    >
+      <h2 id="deactivation-watch-heading" className={`text-sm font-bold ${total > 0 ? 'text-red-800' : 'text-slate-700'}`}>
+        Deactivation watch
+      </h2>
+      <p className="text-xs text-slate-600 mb-2">Everyone past a line that can lead to a ban, not counting your own test accounts. None of these ban anyone automatically.</p>
+      <ul className="grid gap-2 sm:grid-cols-3">
+        {items.map((i) => (
+          <li key={i.label}>
+            <a href={i.href} className="block rounded-lg bg-white border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <span className={`text-2xl font-bold tabular-nums ${i.count > 0 ? 'text-red-700' : 'text-slate-400'}`}>{i.count}</span>
+              <span className="block text-xs text-slate-600">{i.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function UnansweredRequestsSection({ pros, tab }: { pros: UnansweredPro[]; tab: string }) {
   return (
     <>
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Unanswered booking requests</h2>
+      <h2 id="unanswered-requests" className="text-sm font-semibold text-slate-700 mb-1">Unanswered booking requests</h2>
       <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-3 text-sm text-amber-900">
         <strong>Policy:</strong> when a Tidy Pro lets a booking request expire without accepting or declining it, a report is filed here automatically. The
         first one sends them a <strong>warning</strong> by email, text and push. If the next request they get also goes unanswered ({BAN_AT_STREAK} in a
@@ -420,6 +536,25 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
       .map(([id, theirs]) => ({ id, profile: profileById.get(id), total: theirs.length })),
   ]
 
+  // Tidy Pros over the response time / rate warning line, worked out live. The founder's own
+  // test accounts are left out, as on Overview.
+  const responseStats = await getAllResponseStats(admin).catch((err: Error) => {
+    console.error('Loading response stats for Reports failed', err.message)
+    return new Map<string, ResponseStats>()
+  })
+  const responseRiskIds = [...responseStats]
+    .filter(([id, stats]) => !isFounderTestAccount(id) && responseWarningReasons(stats).length > 0)
+    .map(([id]) => id)
+  const missingIds = responseRiskIds.filter((id) => !profileById.has(id))
+  if (missingIds.length) {
+    const { data: more } = await admin.from('profiles').select('id, first_name, last_name, email, role, banned_at, suspended_at').in('id', missingIds)
+    for (const p of more ?? []) profileById.set(p.id, p as Profile)
+  }
+  const responseRiskPros = responseRiskIds
+    .map((id) => ({ id, profile: profileById.get(id), stats: responseStats.get(id)!, reasons: responseWarningReasons(responseStats.get(id)!) }))
+    .filter((p) => !userFilter || p.id === userFilter)
+    .sort((a, b) => Number(!!a.profile?.banned_at) - Number(!!b.profile?.banned_at) || b.reasons.length - a.reasons.length)
+
   const forUser = userFilter ? reports.filter((r) => r.user_id === userFilter) : reports
   const forLevel = level ? forUser.filter((r) => r.level === level) : forUser
   const open = forLevel.filter((r) => !r.resolved_at)
@@ -440,6 +575,12 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
         Reports filed from a booking, newest first. Check one off once it&apos;s been dealt with, and keep notes for yourself. The person who filed it
         isn&apos;t notified either way.
       </p>
+
+      <DeactivationWatch
+        response={responseRiskPros.filter((p) => !p.profile?.banned_at).length}
+        unanswered={unansweredPros.filter((p) => p.streak >= BAN_AT_STREAK && !p.profile?.banned_at && !isFounderTestAccount(p.id)).length}
+        reports={reportedPeople.filter((p) => p.overThreshold && !p.profile?.banned_at && !isFounderTestAccount(p.id)).length}
+      />
 
       <div role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 mb-6 text-sm text-amber-900">
         <strong>Ban policy:</strong> {BAN_THRESHOLDS.low} low, {BAN_THRESHOLDS.medium} mid, or {BAN_THRESHOLDS.high} high-level report leads to an account ban.
@@ -516,6 +657,7 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
         )}
       </form>
 
+      <div id="reported-people" />
       <ReportedPeopleTable
         title={userFilter ? 'This person' : 'Tidy Pros reported'}
         subtitle={userFilter ? undefined : 'Strikes are resolved reports, counted by level. Open reports show as awaiting review until you resolve them.'}
@@ -530,6 +672,8 @@ export default async function AdminReportsPage({ searchParams }: { searchParams:
       )}
 
       <UnansweredRequestsSection pros={unansweredPros} tab={tab} />
+
+      <ResponseRiskSection pros={responseRiskPros} />
 
       <h2 className="text-sm font-semibold text-slate-700 mb-2">Reports</h2>
       <ReviewTabs

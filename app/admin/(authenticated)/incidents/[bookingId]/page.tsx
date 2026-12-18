@@ -1,3 +1,4 @@
+import { homeAccessLines, readHomeAccess } from '@/lib/homeAccess'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -147,6 +148,7 @@ export default async function AdminIncidentPage({ params }: { params: Promise<{ 
                 ] as [string, React.ReactNode][])
               : []),
             ['Service address', serviceAddressText(booking.scheduled_location as ScheduledLocation | null)],
+            ['Home access', homeAccessLines(readHomeAccess(booking)).join('\n') || null],
             ['Directions & entry', booking.entry_instructions],
             ['Tasks', (tasks ?? []).map((t) => `${t.task_name} (${t.task_category})`).join('\n') || booking.task_description],
             ['Notes', booking.notes],

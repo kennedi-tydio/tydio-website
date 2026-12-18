@@ -18,6 +18,7 @@
 // Task bookings don't come here: they still go to up to 3 Tidy Pros at once, at the
 // price already paid (app/dashboard/bookings/[bookingId]/replace/actions.ts).
 
+import { copyHomeAccessColumns } from './homeAccess'
 import { stripe } from '@/lib/stripe'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { getOrCreateStripeCustomerId } from '@/lib/stripe/customer'
@@ -28,7 +29,7 @@ import { combineWithFullService, hasAddOnLines, repriceAddOnLines } from '@/lib/
 import { addOnPricesForTidyPros } from '@/lib/taskAddOnPricing'
 import { buildSnapshot, checklistInsertRows, fullServiceLabel, quotesForTidyPros, readSnapshot, type FullServiceSnapshot } from '@/lib/fullServiceBooking'
 import type { FullServiceSelection } from '@/lib/fullService'
-import { computeIsTopTidyPro, haversineDistanceMiles, type CleanerMatch } from '@/lib/cleanerMatching'
+import { bySearchRank, computeIsTopTidyPro, haversineDistanceMiles, type CleanerMatch } from '@/lib/cleanerMatching'
 import { promoDiscountAmount, type PromoDiscount } from '@/lib/promoCodes'
 import { getPaidUpcharges, upchargeCustomerCharge } from '@/lib/bookingUpcharges'
 import {
@@ -58,7 +59,7 @@ export const REPLACEMENT_DIFFERENCE_REASON = 'Price difference for your replacem
 const MIN_CHARGE = 0.5
 
 export const CHAIN_BOOKING_COLUMNS =
-  'id, user_id, tidy_pro_id, status, request_group_id, cancelled_reason, scheduled_date, scheduled_time, time_zone, scheduled_location, estimated_duration_minutes, task_list, full_service, pricing_version, pricing_breakdown, customer_subtotal, total_customer_charge, charged_price, cleaner_pay, promo_code_id, promo_discount, will_provide_supplies, pets, notes, entry_instructions, stripe_payment_intent_id, stripe_refund_id'
+  'id, user_id, tidy_pro_id, status, request_group_id, cancelled_reason, scheduled_date, scheduled_time, time_zone, scheduled_location, estimated_duration_minutes, task_list, full_service, pricing_version, pricing_breakdown, customer_subtotal, total_customer_charge, charged_price, cleaner_pay, promo_code_id, promo_discount, will_provide_supplies, pets, notes, entry_instructions, entry_methods, entry_method_details, occupancy, stripe_payment_intent_id, stripe_refund_id'
 
 export type ChainBooking = {
   id: string
@@ -86,6 +87,9 @@ export type ChainBooking = {
   pets: string | null
   notes: string | null
   entry_instructions: string | null
+  entry_methods: string[] | null
+  entry_method_details: unknown
+  occupancy: string | null
   stripe_payment_intent_id: string | null
   stripe_refund_id: string | null
 }
@@ -242,7 +246,8 @@ export async function getChainReplacementOptions(
       const p = prices.get(c.id)!
       return { ...c, price: { chargedPrice: p.chargedPrice, difference: p.difference, extraCharge: p.extraCharge, refund: p.refund, newTotal: p.newTotal } }
     })
-    .sort((a, b) => a.price.chargedPrice - b.price.chargedPrice)
+    // Tidy Pros with low response metrics or a low rating last, cheapest first within each.
+    .sort(bySearchRank((a, b) => a.price.chargedPrice - b.price.chargedPrice))
   return { options, holding }
 }
 
@@ -364,6 +369,7 @@ export async function sendChainReplacementRequest(
       pets: booking.pets,
       notes: booking.notes,
       entry_instructions: booking.entry_instructions,
+      ...copyHomeAccessColumns(booking),
       decision_status: 'pending',
       status: 'pending',
       tidy_pro_unread: true,

@@ -6,8 +6,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isSquareFootage, type SquareFootage } from '@/lib/squareFootage'
 import { userFacingError } from '@/lib/userFacingError'
 import { normalizeEntryInstructions } from '@/lib/entryInstructions'
+import { homeAccessProblems, onlyPickedDetails, parseEntryMethodDetails, parseEntryMethods } from '@/lib/homeAccess'
 
-const ADDRESS_COLUMNS = 'id, label, street_address, unit_number, city, state, zip_code, latitude, longitude, is_default, square_footage, entry_instructions'
+const ADDRESS_COLUMNS = 'id, label, street_address, unit_number, city, state, zip_code, latitude, longitude, is_default, square_footage, entry_instructions, entry_methods, entry_method_details'
 
 export interface NewAddressInput {
   label: string
@@ -36,6 +37,9 @@ export interface SavedAddress {
   square_footage: string | null
   // Gate codes, where a key is kept — prefilled on bookings at this address.
   entry_instructions: string | null
+  // Saved ways in (lib/homeAccess), prefilled on bookings here; null if never set.
+  entry_methods: string[] | null
+  entry_method_details: unknown
 }
 
 export async function createAddressAction(
@@ -116,15 +120,28 @@ export async function updateAddressSquareFootageAction(
 
 export async function updateAddressEntryInstructionsAction(
   addressId: string,
-  entryInstructions: string
+  entryInstructions: string,
+  entryMethods?: { methods: string[]; details: Record<string, string> }
 ): Promise<SavedAddress | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'USER') return { error: 'Not authorized' }
 
+  const access = entryMethods
+    ? { methods: parseEntryMethods(entryMethods.methods) ?? [], details: parseEntryMethodDetails(entryMethods.details), occupancy: null }
+    : null
+  // A lockbox or keypad saved without its code would only be filled in later anyway.
+  if (access && Object.keys(homeAccessProblems(access).details).length > 0) {
+    return { error: 'Add instructions for each way in that needs them, or untick it.' }
+  }
+
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('user_addresses')
-    .update({ entry_instructions: normalizeEntryInstructions(entryInstructions), updated_at: new Date().toISOString() })
+    .update({
+      entry_instructions: normalizeEntryInstructions(entryInstructions),
+      ...(access ? { entry_methods: access.methods, entry_method_details: onlyPickedDetails(access) } : {}),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', addressId)
     .eq('user_id', session.profileId)
     .select(ADDRESS_COLUMNS)

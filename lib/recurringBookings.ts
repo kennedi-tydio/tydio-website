@@ -1,3 +1,4 @@
+import { homeAccessColumns, readHomeAccess, type HomeAccess } from './homeAccess'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { findAvailableCleaners, type CleanerMatch } from '@/lib/cleanerMatching'
 import { requiredServicesForTasks } from '@/lib/tidyProServices'
@@ -59,6 +60,9 @@ export type RecurringSeries = {
   full_service?: unknown
   notes: string | null
   entry_instructions: string | null
+  entry_methods?: unknown
+  entry_method_details?: unknown
+  occupancy?: unknown
   will_provide_supplies: boolean
   payment_method_id: string | null
   tidy_pro_accepted_at: string | null
@@ -67,7 +71,7 @@ export type RecurringSeries = {
 }
 
 const SERIES_COLUMNS =
-  'id, user_id, tidy_pro_id, frequency, next_date, scheduled_time, time_zone, scheduled_location, task_list, full_service, notes, entry_instructions, will_provide_supplies, payment_method_id, tidy_pro_accepted_at, skipped_dates'
+  'id, user_id, tidy_pro_id, frequency, next_date, scheduled_time, time_zone, scheduled_location, task_list, full_service, notes, entry_instructions, entry_methods, entry_method_details, occupancy, will_provide_supplies, payment_method_id, tidy_pro_accepted_at, skipped_dates'
 
 // Started when the first visit is booked. That visit's requests are linked to it.
 export async function startRecurringSeries(
@@ -85,6 +89,7 @@ export async function startRecurringSeries(
     fullService?: FullServiceSelection | null
     notes: string | null
     entryInstructions: string | null
+    homeAccess?: HomeAccess | null
     suppliesProvided: boolean
     paymentMethodId: string
     firstBookingId: string
@@ -109,6 +114,7 @@ export async function startRecurringSeries(
       full_service: (input.fullService ? { ...input.fullService, step: 'notes' } : null) as never,
       notes: input.notes,
       entry_instructions: input.entryInstructions,
+      ...homeAccessColumns(input.homeAccess ?? null),
       will_provide_supplies: input.suppliesProvided,
       payment_method_id: input.paymentMethodId,
     })
@@ -246,6 +252,7 @@ async function bookVisit(
       fullService: bookableSelection(series.full_service),
       notes: series.notes,
       entryInstructions: series.entry_instructions,
+      homeAccess: readHomeAccess(series),
       suppliesProvided: series.will_provide_supplies,
       // Only used to show the total; any of their cards can pay when it's charged.
       paymentMethodId: series.payment_method_id ?? '',
@@ -270,6 +277,7 @@ async function bookVisit(
     fullService: bookableSelection(series.full_service),
     notes: series.notes,
     entryInstructions: series.entry_instructions,
+      homeAccess: readHomeAccess(series),
     suppliesProvided: series.will_provide_supplies,
     paymentMethodId: series.payment_method_id ?? '',
     recurringBookingId: series.id,

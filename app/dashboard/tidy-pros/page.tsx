@@ -36,7 +36,8 @@ export default async function BrowseTidyProsPage() {
       admin
     )
     const rates = FULL_SERVICE_CUSTOMER_ENABLED ? await loadRatesFor(admin, matches.map((m) => m.id)) : null
-    // Nearest first (findAvailableCleaners sorts by distance).
+    // In findAvailableCleaners' order: nearest first, with Tidy Pros who respond poorly
+    // or are rated low at the end (lib/responseStats).
     pros = matches.map((m) => ({
       ...m,
       prices: rates ? withCleanerExtras(entireHomePrices(rates.get(m.id)!, ctx.squareFootage), m) : {},

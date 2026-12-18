@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { cleanerCancelledNote } from '@/lib/bookingRequestGroups'
 import { scheduleForViewer } from '@/lib/bookingTime'
 import { listQuoteRequests } from '@/lib/quoteRequests'
+import { listDirectThreads } from '@/lib/directMessages'
+import { getResponseStatsFor, rankingReasons } from '@/lib/responseStats'
 import ProMessagesListView, { type ProMessageThreadSummary } from './ProMessagesListView'
 
 export const metadata: Metadata = { title: 'Messages — Tydio' }
@@ -70,11 +72,31 @@ export default async function ProMessagesPage() {
       scheduledTime: schedule.time,
       unread: b.tidy_pro_unread ?? false,
       lastMessage: lastMessageByBooking.get(b.id) ?? null,
+      lastActivityAt: lastActivity(b),
     }
   })
 
-  const quotes = await listQuoteRequests(admin, 'TIDYPRO', session.profileId)
-  const unreadMessageCount = threads.filter((t) => t.unread).length + quotes.filter((q) => q.unread).length
+  const [quotes, directThreads, responseStats, { data: rating }] = await Promise.all([
+    listQuoteRequests(admin, 'TIDYPRO', session.profileId),
+    // Customers who messaged from this Tidy Pro's profile, with no booking (lib/directMessages).
+    listDirectThreads(admin, 'TIDYPRO', session.profileId),
+    // Their response time and rate, shown above the requests (lib/responseStats).
+    getResponseStatsFor(admin, session.profileId),
+    admin.from('tidypro_profiles').select('rating, review_count').eq('id', session.profileId).maybeSingle(),
+  ])
+  const unreadMessageCount =
+    threads.filter((t) => t.unread).length + quotes.filter((q) => q.unread).length + directThreads.filter((d) => d.unread).length
+  // Search ranks by the rating customers see.
+  const searchReasons = rankingReasons(responseStats, rating?.rating ?? 0, rating?.review_count ?? 0)
 
-  return <ProMessagesListView threads={threads} quotes={quotes} unreadMessageCount={unreadMessageCount} />
+  return (
+    <ProMessagesListView
+      threads={threads}
+      directThreads={directThreads}
+      quotes={quotes}
+      unreadMessageCount={unreadMessageCount}
+      responseStats={responseStats}
+      searchReasons={searchReasons}
+    />
+  )
 }

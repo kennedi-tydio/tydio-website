@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { WeeklyAvailability } from '@/lib/cleanerMatching'
 import CleanerDetailView from './CleanerDetailView'
 import { loadPortfolio } from '@/lib/tidyProPortfolio'
+import { getResponseStatsFor } from '@/lib/responseStats'
 import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
 import { findAvailableCleaners } from '@/lib/cleanerMatching'
 import { loadRates } from '@/lib/fullServiceRates'
@@ -36,7 +37,7 @@ export default async function CleanerDetailPage({
 
   const { data: tidyPro, error } = await admin
     .from('tidypro_profiles')
-    .select('bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, average_response_time_minutes, availability, allergies, uses_organic_products')
+    .select('bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, availability, allergies, uses_organic_products')
     .eq('id', cleanerId)
     .maybeSingle()
 
@@ -46,9 +47,10 @@ export default async function CleanerDetailPage({
   // Prices are only shown when browsing. In the booking flow the customer sees
   // the price for their actual booking instead.
   const fromBrowse = from === 'browse'
-  const [{ data: profile }, portfolio, prices] = await Promise.all([
+  const [{ data: profile }, portfolio, responseStats, prices] = await Promise.all([
     admin.from('profiles').select('first_name, last_name').eq('id', cleanerId).maybeSingle(),
     loadPortfolio(admin, cleanerId),
+    getResponseStatsFor(admin, cleanerId),
     fromBrowse ? loadProfilePrices(admin, cleanerId, session.profileId) : Promise.resolve(undefined),
   ])
 
@@ -66,7 +68,7 @@ export default async function CleanerDetailPage({
       reviewCount={tidyPro.review_count}
       isVerified={tidyPro.is_verified}
       isInsured={tidyPro.is_insured}
-      averageResponseTimeMinutes={tidyPro.average_response_time_minutes}
+      responseStats={responseStats}
       availability={(tidyPro.availability as WeeklyAvailability | null) ?? {}}
       usesOrganicProducts={tidyPro.uses_organic_products ?? false}
       allergies={allergies}

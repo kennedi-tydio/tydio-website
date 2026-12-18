@@ -16,6 +16,8 @@ import { amendmentStatuses } from '@/lib/legal/agreementAmendments'
 import AmendmentStatusList from '../../AmendmentStatusList'
 import { loadRates } from '@/lib/fullServiceRates'
 import ProPrices from '../ProPrices'
+import ResponseStatsSummary from '../ResponseStatsSummary'
+import { getResponseStatsFor } from '@/lib/responseStats'
 
 export const metadata: Metadata = { title: 'Tidy Pro profile — Tydio Admin' }
 
@@ -26,11 +28,11 @@ export default async function AdminTidyProProfilePage({ params }: { params: Prom
   const { proId } = await params
   const admin = createAdminClient()
 
-  const [{ data: tidyPro, error }, { data: profile }, { data: favoriteRow }, portfolio, { data: agreement }, amendmentsById, rates] = await Promise.all([
+  const [{ data: tidyPro, error }, { data: profile }, { data: favoriteRow }, portfolio, { data: agreement }, amendmentsById, rates, responseStats] = await Promise.all([
     admin
       .from('tidypro_profiles')
       .select(
-        'bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, average_response_time_minutes, availability, allergies, uses_organic_products, time_off, time_zone, active_for_booking, cleaner_status, is_away, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude'
+        'bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, availability, allergies, uses_organic_products, time_off, time_zone, active_for_booking, cleaner_status, is_away, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude'
       )
       .eq('id', proId)
       .maybeSingle(),
@@ -40,6 +42,7 @@ export default async function AdminTidyProProfilePage({ params }: { params: Prom
     admin.from('agreement_signatures').select('id, signed_at').eq('pro_id', proId).eq('agreement_version', ICA_VERSION).maybeSingle(),
     amendmentStatuses(admin, [proId]),
     loadRates(admin, proId),
+    getResponseStatsFor(admin, proId),
   ])
 
   if (error) throw new Error(`Failed to load Tidy Pro: ${error.message}`)
@@ -73,7 +76,7 @@ export default async function AdminTidyProProfilePage({ params }: { params: Prom
             reviewCount={tidyPro.review_count}
             isVerified={tidyPro.is_verified}
             isInsured={tidyPro.is_insured}
-            averageResponseTimeMinutes={tidyPro.average_response_time_minutes}
+            responseStats={responseStats}
             availability={(tidyPro.availability as WeeklyAvailability | null) ?? {}}
             usesOrganicProducts={tidyPro.uses_organic_products ?? false}
             allergies={Array.isArray(tidyPro.allergies) ? (tidyPro.allergies as string[]) : []}
@@ -109,6 +112,11 @@ export default async function AdminTidyProProfilePage({ params }: { params: Prom
             <VerifiedToggle proId={proId} name={name} initialVerified={tidyPro.is_verified} />
           </div>
           <p className="text-xs text-slate-400 mb-4">Verified Tidy Pros show customers a teal verified checkmark.</p>
+
+          <h3 className="text-sm font-semibold text-slate-900 mb-1.5">Responses to requests</h3>
+          <div className="mb-4">
+            <ResponseStatsSummary stats={responseStats} rating={tidyPro.rating} reviewCount={tidyPro.review_count} detailed />
+          </div>
 
           <h3 className="text-sm font-semibold text-slate-900 mb-1.5">Contractor agreement</h3>
           <div className="mb-4">

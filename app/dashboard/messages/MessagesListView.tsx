@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import { setThreadArchivedAction } from './actions'
 import QuoteRequestList, { type QuoteRequestSummary } from '@/app/components/QuoteRequestList'
+import { setDirectThreadArchivedAction } from '@/app/components/directChatActions'
+import type { DirectThreadSummary } from '@/lib/directMessages'
 
 export type MessageThreadSummary = {
   bookingId: string
@@ -22,6 +24,68 @@ export type MessageThreadSummary = {
   endedAt: string | null
   // When the customer archived the thread themselves, if they did.
   archivedAt: string | null
+  // Latest message, added-task update or booking change, in ms, for sorting.
+  lastActivityAt: number
+}
+
+// One row of the list: a booking's thread, or a direct chat started from a Tidy Pro's
+// profile with no booking (lib/directMessages.ts).
+type ListRow = {
+  key: string
+  href: string
+  name: string
+  photoUrl: string | null
+  unread: boolean
+  label: string
+  dateLabel: string | null
+  archived: boolean
+  // Only open threads can be archived or brought back by hand.
+  canToggle: boolean
+  toggle: (archived: boolean) => Promise<{ success: true } | { error: string }>
+  activityAt: number
+}
+
+function directLabel(d: DirectThreadSummary): string {
+  if (!d.lastMessage) return 'No messages yet'
+  return `${d.lastMessage.senderRole === 'USER' ? 'You: ' : ''}${d.lastMessage.body}`
+}
+
+function shortDate(iso: string): string {
+  const d = new Date(iso)
+  return `${WEEKDAYS_SHORT[d.getDay()]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`
+}
+
+function bookingRow(thread: MessageThreadSummary): ListRow {
+  return {
+    key: thread.bookingId,
+    href: `/dashboard/messages/${thread.bookingId}`,
+    name: thread.cleanerName,
+    photoUrl: thread.cleanerPhotoUrl,
+    unread: thread.unread,
+    label: statusLabel(thread),
+    dateLabel: thread.scheduledDate ? formatDateLabel(thread.scheduledDate) : null,
+    archived: isArchived(thread),
+    canToggle: !isAutoArchived(thread),
+    toggle: (archived) => setThreadArchivedAction(thread.bookingId, archived),
+    activityAt: thread.lastActivityAt,
+  }
+}
+
+function directRow(d: DirectThreadSummary): ListRow {
+  return {
+    key: `direct-${d.threadId}`,
+    href: d.href,
+    name: d.name,
+    photoUrl: d.photoUrl,
+    unread: d.unread,
+    label: directLabel(d),
+    // No visit date to show, so when the last message was sent.
+    dateLabel: shortDate(d.lastMessageAt),
+    archived: d.archived,
+    canToggle: true,
+    toggle: (archived) => setDirectThreadArchivedAction(d.threadId, archived),
+    activityAt: Date.parse(d.lastMessageAt),
+  }
 }
 
 // Finished bookings go to Archived on their own.
@@ -155,10 +219,12 @@ function Avatar({ name, photoUrl }: { name: string; photoUrl: string | null }) {
 
 export default function MessagesListView({
   threads,
+  directThreads = [],
   quotes = [],
   unreadMessageCount,
 }: {
   threads: MessageThreadSummary[]
+  directThreads?: DirectThreadSummary[]
   quotes?: QuoteRequestSummary[]
   unreadMessageCount: number
 }) {
@@ -168,16 +234,18 @@ export default function MessagesListView({
   const [error, setError] = useState<string | null>(null)
   const [, startTransition] = useTransition()
 
-  const inboxThreads = threads.filter((t) => !isArchived(t))
-  const archivedThreads = threads.filter(isArchived)
+  // Booking threads and direct chats together, most recent activity first.
+  const rows = [...threads.map(bookingRow), ...directThreads.map(directRow)].sort((a, b) => b.activityAt - a.activityAt)
+  const inboxThreads = rows.filter((r) => !r.archived)
+  const archivedThreads = rows.filter((r) => r.archived)
   const shown = tab === 'inbox' ? inboxThreads : archivedThreads
   const archivedUnread = archivedThreads.filter((t) => t.unread).length
 
-  function setArchived(bookingId: string, archived: boolean) {
+  function setArchived(row: ListRow, archived: boolean) {
     setError(null)
-    setPendingId(bookingId)
+    setPendingId(row.key)
     startTransition(async () => {
-      const result = await setThreadArchivedAction(bookingId, archived)
+      const result = await row.toggle(archived)
       if ('error' in result) setError(result.error)
       else router.refresh()
       setPendingId(null)
@@ -230,7 +298,7 @@ export default function MessagesListView({
                 <p className="text-sm text-slate-400">
                   {archivedThreads.length > 0
                     ? 'Finished and archived conversations are in Archived.'
-                    : 'Booking requests you send will show up here.'}
+                    : 'Booking requests you send, and messages to Tidy Pros, will show up here.'}
                 </p>
               </>
             ) : (
@@ -244,41 +312,41 @@ export default function MessagesListView({
           <div className="rounded-2xl border border-slate-100 bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
             {shown.map((thread) => {
               // Finished bookings stay archived, so only open ones get the button.
-              const canToggle = !isAutoArchived(thread)
+              const canToggle = thread.canToggle
               const archiving = tab === 'inbox'
               return (
-                <div key={thread.bookingId} className="flex items-center">
+                <div key={thread.key} className="flex items-center">
                   <Link
-                    href={`/dashboard/messages/${thread.bookingId}`}
+                    href={thread.href}
                     className="flex flex-1 min-w-0 items-center gap-3 pl-4 py-3.5 pr-2"
                   >
                     <span className="relative flex-shrink-0">
-                      <Avatar name={thread.cleanerName} photoUrl={thread.cleanerPhotoUrl} />
+                      <Avatar name={thread.name} photoUrl={thread.photoUrl} />
                       {thread.unread && (
                         <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-brand ring-2 ring-white" />
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className={`text-sm truncate ${thread.unread ? 'font-bold text-slate-900' : 'font-semibold text-slate-900'}`}>
-                        {thread.cleanerName}
+                        {thread.name}
                       </p>
                       <p
                         className={`text-xs truncate ${thread.unread ? 'font-semibold' : 'text-slate-400'}`}
                         style={thread.unread ? { color: 'var(--color-brand)' } : undefined}
                       >
-                        {statusLabel(thread)}
+                        {thread.label}
                       </p>
                     </div>
-                    {thread.scheduledDate && (
-                      <p className="text-xs text-slate-400 flex-shrink-0">{formatDateLabel(thread.scheduledDate)}</p>
+                    {thread.dateLabel && (
+                      <p className="text-xs text-slate-400 flex-shrink-0">{thread.dateLabel}</p>
                     )}
                   </Link>
                   {canToggle ? (
                     <button
                       type="button"
-                      onClick={() => setArchived(thread.bookingId, archiving)}
-                      disabled={pendingId === thread.bookingId}
-                      aria-label={`${archiving ? 'Archive' : 'Move to inbox'}: conversation with ${thread.cleanerName}`}
+                      onClick={() => setArchived(thread, archiving)}
+                      disabled={pendingId === thread.key}
+                      aria-label={`${archiving ? 'Archive' : 'Move to inbox'}: conversation with ${thread.name}`}
                       title={archiving ? 'Archive' : 'Move to inbox'}
                       className="flex-shrink-0 mr-2 w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
                     >

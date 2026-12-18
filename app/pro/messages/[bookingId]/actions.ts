@@ -45,6 +45,7 @@ import { parseDecline, type Decline } from '@/lib/declineReasons'
 import { bookingBlockedBySuspension } from '@/lib/accountSuspension'
 import { emailAdminBookingAccepted, emailAdminBookingDeclined } from '@/lib/bookingUpdateAdminEmail'
 import { checkAcceptanceRate } from '@/lib/acceptanceRate'
+import { markRequestAnswered } from '@/lib/responseStats'
 import { acceptTaskAddition, declineTaskAddition } from '@/lib/bookingTaskAdditions'
 import { pendingAmendment } from '@/lib/legal/agreementAmendments'
 
@@ -133,6 +134,7 @@ export async function acceptBookingRequestAction(bookingId: string): Promise<{ s
   if (outcome === 'taken') return { error: 'Another Tidy Pro accepted this booking first.' }
   if (outcome === 'not_pending') return { error: 'This request has already been resolved.' }
   if (outcome !== 'accepted') return { error: 'Booking not found.' }
+  await markRequestAnswered(admin, bookingId)
 
   // Read again: the customer may have asked another Tidy Pro a moment ago (lib/askAnotherTidyPro).
   const groupId = (await admin.from('bookings').select('request_group_id').eq('id', bookingId).maybeSingle()).data?.request_group_id ?? booking.request_group_id
@@ -200,6 +202,8 @@ export async function proposeStartTimeAction(bookingId: string, time: string): P
     proposal_status: 'pending',
   })
   if (error) return { error: userFacingError(error) }
+  // Suggesting a time answers a request still waiting on them (lib/responseStats).
+  if (booking.status === 'pending') await markRequestAnswered(admin, bookingId)
 
   await admin.from('bookings').update({ user_unread: true }).eq('id', bookingId)
 

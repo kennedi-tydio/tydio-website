@@ -78,7 +78,8 @@ export async function saveSchedule(draftId: string, input: Schedule): Promise<vo
       any_day_selected: schedule.date == null,
       recurrence_frequency:
         schedule.date && !schedule.endDate && isRecurrenceFrequency(schedule.recurrence) ? fitRecurrenceToDate(schedule.recurrence, schedule.date) : null,
-      ...(placeChanged ? { entry_instructions: null } : {}),
+      // Codes and key spots too; the new home's saved ones (if any) fill in instead.
+      ...(placeChanged ? { entry_instructions: null, entry_methods: null, entry_method_details: null } : {}),
     })
     .eq('id', draftId)
     .eq('customer_user_id', session.profileId)

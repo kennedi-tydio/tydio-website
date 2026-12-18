@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createAdminClient } from '@/lib/supabase/admin'
+import ResponseStatsSummary from './ResponseStatsSummary'
+import { LOW_RATING, NO_RESPONSE_STATS, getAllResponseStats } from '@/lib/responseStats'
 import { ACCEPTANCE_RATE_THRESHOLD, NO_ACCEPTANCE_STATS, formatAcceptanceRate, getAllAcceptanceStats, isAcceptanceRateLow } from '@/lib/acceptanceRate'
 import { backgroundCheckStage, backgroundCheckStatusLabel } from '@/lib/backgroundCheck'
 import { WEEKDAY_KEYS, bookingBlockers, formatCompactTime, type WeekdayKey, type WeeklyAvailability } from '@/lib/cleanerMatching'
@@ -75,7 +77,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
   const services = normalizeServices([service ?? []].flat())
   const admin = createAdminClient()
 
-  const [{ data: profiles, error }, { data: tidyPros, error: tidyProsError }, acceptanceById, { data: favorites }, { data: checks }, { data: notes, error: notesError }] = await Promise.all([
+  const [{ data: profiles, error }, { data: tidyPros, error: tidyProsError }, acceptanceById, { data: favorites }, { data: checks }, { data: notes, error: notesError }, responseById] = await Promise.all([
     admin.from('profiles').select('id, first_name, last_name, email, banned_at, zip_code').eq('role', 'TIDYPRO').order('first_name'),
     admin
       .from('tidypro_profiles')
@@ -86,6 +88,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
     admin.from('admin_favorite_tidy_pros').select('pro_id'),
     admin.from('background_checks').select('pro_id, status, requested_at, link_sent_at, submitted_at'),
     admin.from('admin_tidy_pro_notes').select('pro_id, note'),
+    getAllResponseStats(admin),
   ])
 
   const tidyProById = new Map((await withPushStatus(admin, tidyPros ?? [])).map((t) => [t.id, t]))
@@ -113,6 +116,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
       zip: pro?.zip_code ?? p.zip_code ?? null,
       stats,
       lowAcceptance: isAcceptanceRateLow(stats),
+      responseStats: responseById.get(p.id) ?? NO_RESPONSE_STATS,
       favorite: favoriteIds.has(p.id),
       rates: ratesById.get(p.id),
       blockers: pro ? bookingBlockers(pro) : ['No Tidy Pro profile yet'],
@@ -143,7 +147,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
       <h1 className="text-2xl font-bold text-slate-900 mb-2">Tidy Pros</h1>
       <p className="text-sm text-slate-500 mb-6">
         Every Tidy Pro, with what they offer and how they&apos;re doing. Acceptance rate counts only requests they answered; it&apos;s flagged below{' '}
-        {Math.round(ACCEPTANCE_RATE_THRESHOLD * 100)}% once they&apos;ve answered a few. Prices are each Tidy Pro&apos;s whole-home rate, take-home → what the customer pays. Click a name to see their profile as customers do, with every room and add-on price.
+        {Math.round(ACCEPTANCE_RATE_THRESHOLD * 100)}% once they&apos;ve answered a few. Responses shows the share of requests they answered before their time ran out and how long they took on average; Tidy Pros flagged red there or rated below {LOW_RATING.toFixed(1)} are listed last in customers&apos; search results. Prices are each Tidy Pro&apos;s whole-home rate, take-home → what the customer pays. Click a name to see their profile as customers do, with every room and add-on price.
       </p>
 
       {(error || tidyProsError) && (
@@ -240,6 +244,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
                 <th className={TH}>Services</th>
                 <th className={TH}>Prices</th>
                 <th className={TH}>Acceptance</th>
+                <th className={TH}>Responses</th>
                 <th className={TH}>Rating</th>
                 <th className={TH}>Area</th>
                 <th className={TH}>Availability</th>
@@ -247,7 +252,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {rows.map(({ profile, pro, name, zip, stats, lowAcceptance, favorite: isFavorite, blockers, check, hours, timeOff, rates, note }) => {
+              {rows.map(({ profile, pro, name, zip, stats, lowAcceptance, responseStats, favorite: isFavorite, blockers, check, hours, timeOff, rates, note }) => {
                 const bookable = blockers.length === 0
                 const cleanerStatus = pro?.cleaner_status ?? 'applied'
                 const offered = serviceLabels(pro?.services_provided)
@@ -315,6 +320,9 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
                       <div className="text-slate-400">
                         {answered > 0 ? `${stats.accepted} accepted · ${stats.declined} declined` : 'No requests answered'}
                       </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs max-w-48">
+                      <ResponseStatsSummary stats={responseStats} rating={Number(pro?.rating ?? 0)} reviewCount={pro?.review_count ?? 0} />
                     </td>
                     <td className="px-4 py-3 text-xs whitespace-nowrap">
                       {pro?.rating != null && (pro.review_count ?? 0) > 0 ? (

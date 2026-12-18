@@ -5,21 +5,24 @@ import type { ContactInfoKind } from '@/lib/contactInfoFilter'
 
 type Admin = ReturnType<typeof createAdminClient>
 
-// Tells the admin someone tried to send a phone number or email address in a booking chat.
+// Tells the admin someone tried to send a phone number or email address in a chat.
 // The message itself was never delivered. A failed send never surfaces to the sender.
 export async function emailAdminContactInfoAttempt(
   admin: Admin,
-  attempt: { bookingId: string; senderRole: 'USER' | 'TIDYPRO'; body: string; kind: ContactInfoKind }
+  attempt: { senderRole: 'USER' | 'TIDYPRO'; body: string; kind: ContactInfoKind } & (
+    | { bookingId: string }
+    // A direct chat started from the Tidy Pro's profile, with no booking (lib/directMessages).
+    | { direct: { customerId: string; tidyProId: string } }
+  )
 ): Promise<void> {
   try {
-    const { data: booking } = await admin
-      .from('bookings')
-      .select('id, user_id, tidy_pro_id')
-      .eq('id', attempt.bookingId)
-      .maybeSingle()
+    const parties =
+      'bookingId' in attempt
+        ? (await admin.from('bookings').select('user_id, tidy_pro_id').eq('id', attempt.bookingId).maybeSingle()).data
+        : { user_id: attempt.direct.customerId, tidy_pro_id: attempt.direct.tidyProId }
 
-    const senderId = attempt.senderRole === 'USER' ? booking?.user_id : booking?.tidy_pro_id
-    const recipientId = attempt.senderRole === 'USER' ? booking?.tidy_pro_id : booking?.user_id
+    const senderId = attempt.senderRole === 'USER' ? parties?.user_id : parties?.tidy_pro_id
+    const recipientId = attempt.senderRole === 'USER' ? parties?.tidy_pro_id : parties?.user_id
     const ids = [senderId, recipientId].filter((id): id is string => !!id)
     const { data: people } = ids.length
       ? await admin.from('profiles').select('id, first_name, last_name, email').in('id', ids)
@@ -54,10 +57,17 @@ export async function emailAdminContactInfoAttempt(
           ['Email', person(recipientId)?.email],
           ['Profile ID', recipientId],
         ])}
-        ${detailSection('Booking', [
-          ['Booking ID', attempt.bookingId],
-          ['Admin page', `${siteUrl}/admin/bookings`],
-        ])}
+        ${
+          'bookingId' in attempt
+            ? detailSection('Booking', [
+                ['Booking ID', attempt.bookingId],
+                ['Admin page', `${siteUrl}/admin/bookings`],
+              ])
+            : detailSection('Chat', [
+                ['Where', 'Direct message from the Tidy Pro’s profile (no booking)'],
+                ['Admin page', `${siteUrl}/admin/messages`],
+              ])
+        }
       `),
     })
   } catch (err) {

@@ -299,7 +299,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
               'For each task, choose the type of cleaning you want: Light touch-up, Standard cleaning, or Heavy cleaning for a deep clean.',
               'Tap Continue booking, then pick a date and browse the Tidy Pros available near you. Tap one to see their reviews and photos of their work.',
               'Choose a time that works for you.',
-              'Review your request. Add directions so your Tidy Pro knows how to get there and get in, choose a payment method, and tap Confirm Request.',
+              'Review your request. Fill in Home Access Instructions so your Tidy Pro knows how to get in, choose a payment method, and tap Confirm Request.',
             ],
           },
           {
@@ -460,18 +460,18 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           {
             type: 'p',
-            text: 'Add directions, like where to park, which building or door, a gate code, or where the key is. You can do this two ways:',
+            text: 'Fill in Home Access Instructions: choose one or more ways in (ring the doorbell, knock, message or call you on arrival, a lockbox, a door keypad, a spare key, the concierge or front desk, or something else) and say whether someone will be home during the cleaning. A lockbox, keypad, spare key, front desk or Other needs instructions, like the code or where the key is. You can add anything else, like where to park, under Additional instructions. You can do this two ways:',
           },
           {
             type: 'list',
             items: [
-              'While booking: fill in Directions & Entry on the Review Your Request screen. Check “Save these directions for future bookings” to use them again next time at that address.',
-              'Anytime: go to Profile → Manage Addresses and tap “Add directions & entry” on your address. They’ll fill in automatically when you book there.',
+              'While booking: fill in Home Access Instructions on the Review Your Request screen. Check “Save these access instructions for future bookings” to use them again next time at that address.',
+              'Anytime: go to Profile → Manage Addresses and tap “Add home access instructions” on your address. They’ll fill in automatically when you book there. You’ll still be asked whether someone will be home each time.',
             ],
           },
           {
             type: 'p',
-            text: 'Your Tidy Pro sees your directions once they’re on the way.',
+            text: 'Tidy Pros reviewing your request see how they’ll get in and whether someone will be home, but not your codes, key locations or additional instructions. Only the Tidy Pro who accepts your booking sees those, starting 2 hours before it begins, and they stop seeing them if the booking is canceled, given to another Tidy Pro, or finished.',
           },
           {
             type: 'p',
@@ -649,11 +649,15 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'contact-tidy-pro',
         question: 'How do I contact my Tidy Pro?',
-        keywords: 'message chat call phone text talk',
+        keywords: 'message chat call phone text talk before booking question profile',
         answer: [
           {
             type: 'p',
             text: 'Open the Messages tab to chat with your Tidy Pro about a booking. You can also call them from the booking, once it’s confirmed and until 2 hours after it ends. Calls go through a private number, so neither of you sees the other’s real phone number.',
+          },
+          {
+            type: 'p',
+            text: 'Want to ask a Tidy Pro something before you book? Tap the message button on their profile or on their card in your search results. No booking is needed, and the chat shows up in your Messages tab. For your safety, phone numbers and email addresses can’t be shared in messages.',
           },
         ],
       },
@@ -988,7 +992,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'tidy-pro-requests',
         question: 'How do booking requests work?',
-        keywords: 'accept decline request acceptance rate new time propose recurring weekly series cancel visit',
+        keywords: 'accept decline request acceptance rate response rate response time search ranking new time propose recurring weekly series cancel visit',
         answer: [
           {
             type: 'p',
@@ -1009,6 +1013,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'p',
             text: 'Try to keep your acceptance rate at 80% or higher. Once you’ve answered 5 requests, we’ll email you if it drops below that. Requests that expire or that the customer cancels don’t count.',
+          },
+          {
+            type: 'p',
+            text: 'Your profile shows customers your average response time and your response rate: the share of requests you accepted, declined or suggested a new time for before your time ran out. Your average response time counts only the requests you answered; a request that expires isn’t part of it, but it does lower your response rate. Until there’s something to show, each says “No response history.” Tidy Pros who answer fewer than 80% of requests or take more than 1 hour on average are listed after other Tidy Pros in search results, and so are Tidy Pros rated below 4.5 once they have at least 3 reviews.',
           },
         ],
       },

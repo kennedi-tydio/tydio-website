@@ -12,7 +12,17 @@ import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import { DEFAULT_BOOKING_TIME_ZONE, hasAcceptanceWindowClosed } from '@/lib/bookingTime'
 import { serviceTimeZone } from '@/lib/serviceTimeZone'
 import { MAX_ENTRY_INSTRUCTIONS_LENGTH } from '@/lib/entryInstructions'
-import { draftEntryInstructions } from '@/lib/entryInstructionsData'
+import { draftEntryInstructions, loadDraftHomeAccess } from '@/lib/entryInstructionsData'
+import {
+  HOME_ACCESS_INCOMPLETE_MESSAGE,
+  hasHomeAccessProblems,
+  homeAccessProblems,
+  isOccupancy,
+  onlyPickedDetails,
+  parseEntryMethodDetails,
+  parseEntryMethods,
+  type EntryMethodDetails,
+} from '@/lib/homeAccess'
 import { placeBooking } from '@/lib/placeBooking'
 import { bookableSelection } from '@/lib/fullServiceBooking'
 import { markQuoteBooked } from '@/lib/pricingQuotes'
@@ -111,6 +121,9 @@ export async function removeTaskFromBookingAction(draftId: string, taskId: strin
 export interface DraftDetailsUpdate {
   notes?: string
   entryInstructions?: string
+  // Home Access Instructions: the ways in picked (with their instructions), and occupancy.
+  entryMethods?: { methods: string[]; details: Record<string, string> }
+  occupancy?: string | null
   suppliesProvided?: boolean
   giftCode?: string
 }
@@ -119,12 +132,26 @@ export async function updateDraftDetailsAction(draftId: string, updates: DraftDe
   const session = await getSession()
   if (!session || session.role !== 'USER') return
 
-  const payload: { notes?: string; entry_instructions?: string; supplies_provided?: boolean; gift_code?: string } = {}
+  const payload: {
+    notes?: string
+    entry_instructions?: string
+    entry_methods?: string[]
+    entry_method_details?: EntryMethodDetails
+    occupancy?: string | null
+    supplies_provided?: boolean
+    gift_code?: string
+  } = {}
   if (updates.notes !== undefined) payload.notes = updates.notes
   // Stored as typed (blank included) so a cleared field doesn't refill from the address.
   if (updates.entryInstructions !== undefined) {
     payload.entry_instructions = updates.entryInstructions.slice(0, MAX_ENTRY_INSTRUCTIONS_LENGTH)
   }
+  // Stored even when empty, so unticking everything doesn't refill from the address.
+  if (updates.entryMethods !== undefined) {
+    payload.entry_methods = parseEntryMethods(updates.entryMethods.methods) ?? []
+    payload.entry_method_details = parseEntryMethodDetails(updates.entryMethods.details)
+  }
+  if (updates.occupancy !== undefined) payload.occupancy = isOccupancy(updates.occupancy) ? updates.occupancy : null
   if (updates.suppliesProvided !== undefined) payload.supplies_provided = updates.suppliesProvided
   if (updates.giftCode !== undefined) payload.gift_code = updates.giftCode
   if (Object.keys(payload).length === 0) return
@@ -244,7 +271,7 @@ export async function confirmBookingAction(
   const { data: draft } = await admin
     .from('booking_drafts')
     .select(
-      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
+      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, entry_methods, entry_method_details, occupancy, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
     )
     .eq('id', draftId)
     .eq('customer_user_id', session.profileId)
@@ -266,6 +293,8 @@ export async function confirmBookingAction(
     return { error: 'Please choose a time at least an hour from now.' }
   }
 
+  const homeAccess = await loadDraftHomeAccess(admin, session.profileId, draft, location)
+  if (hasHomeAccessProblems(homeAccessProblems(homeAccess))) return { error: HOME_ACCESS_INCOMPLETE_MESSAGE }
   const entryInstructions = await draftEntryInstructions(admin, session.profileId, draft.entry_instructions, location)
   const taskList = (draft.task_list as TidyTask[] | null) ?? []
   const fullService = bookableSelection(draft.full_service)
@@ -281,6 +310,7 @@ export async function confirmBookingAction(
     fullService,
     notes: draft.notes,
     entryInstructions,
+    homeAccess: { ...homeAccess, details: onlyPickedDetails(homeAccess) },
     suppliesProvided: draft.supplies_provided,
     paymentMethodId,
     extraCleanerIds,
@@ -309,6 +339,7 @@ export async function confirmBookingAction(
     fullService,
     notes: draft.notes,
     entryInstructions,
+    homeAccess,
     suppliesProvided: draft.supplies_provided,
     saveEntryInstructionsToAddress,
   })
@@ -348,7 +379,7 @@ export async function requestQuoteAction(
   const { data: draft } = await admin
     .from('booking_drafts')
     .select(
-      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
+      'id, task_list, full_service, scheduled_location, scheduled_date, scheduled_time, selected_tidy_pro_id, notes, entry_instructions, entry_methods, entry_method_details, occupancy, supplies_provided, gift_code, selected_payment_method_id, recurrence_frequency'
     )
     .eq('id', draftId)
     .eq('customer_user_id', session.profileId)
@@ -365,6 +396,9 @@ export async function requestQuoteAction(
     return { error: 'Please choose a time at least an hour from now.' }
   }
 
+  const homeAccess = await loadDraftHomeAccess(admin, session.profileId, draft, location)
+  if (hasHomeAccessProblems(homeAccessProblems(homeAccess))) return { error: HOME_ACCESS_INCOMPLETE_MESSAGE }
+
   const taskList = (draft.task_list as TidyTask[] | null) ?? []
   const created = await createQuoteRequest(admin, {
     customerId: session.profileId,
@@ -377,6 +411,7 @@ export async function requestQuoteAction(
     fullService: draft.full_service,
     notes: draft.notes,
     entryInstructions: await draftEntryInstructions(admin, session.profileId, draft.entry_instructions, location),
+    homeAccess,
     suppliesProvided: draft.supplies_provided ?? false,
     giftCode: draft.gift_code,
     recurrenceFrequency: isRecurrenceFrequency(draft.recurrence_frequency) ? draft.recurrence_frequency : null,

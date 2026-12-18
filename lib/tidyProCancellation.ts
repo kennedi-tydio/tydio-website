@@ -27,6 +27,7 @@ import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { offerReplacementsOrCancel } from '@/lib/replacementOffer'
 import { isUnpaidVisit } from '@/lib/recurringPayments'
 import { userFacingError } from '@/lib/userFacingError'
+import { markRequestAnswered } from '@/lib/responseStats'
 import { emailAdminOfTidyProCancel } from '@/lib/tidyProCancelAlert'
 import { handleUnansweredRequest, sentPolicyNotice } from '@/lib/unansweredRequestPolicy'
 
@@ -240,7 +241,10 @@ async function endPendingRequest(
   if (!declined?.length) return { error: 'This request has already been resolved.' }
 
   // The decline already happened, so a failed save only loses the admin's record of why.
+  // A reason means the Tidy Pro declined it themselves, which also times their answer
+  // (lib/responseStats); a decline an admin action made for them doesn't.
   if (input.reason) {
+    await markRequestAnswered(admin, input.bookingId)
     const { error: reasonError } = await admin
       .from('booking_declines')
       .insert({ booking_id: input.bookingId, tidy_pro_id: input.tidyProId, reason: input.reason.reason, note: input.reason.note })

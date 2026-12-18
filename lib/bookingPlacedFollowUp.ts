@@ -1,3 +1,4 @@
+import { onlyPickedDetails, type HomeAccess } from './homeAccess'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import type { TidyTask } from '@/app/dashboard/types'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
@@ -29,6 +30,7 @@ export async function followUpPlacedBooking(
     fullService: FullServiceSelection | null
     notes: string | null
     entryInstructions: string | null
+    homeAccess?: HomeAccess | null
     suppliesProvided: boolean
     // Also save this booking's entry instructions on the address, for next time.
     saveEntryInstructionsToAddress: boolean
@@ -60,6 +62,7 @@ export async function followUpPlacedBooking(
       fullService: input.fullService,
       notes: input.notes,
       entryInstructions: input.entryInstructions,
+      homeAccess: input.homeAccess ?? null,
       suppliesProvided: input.suppliesProvided,
       paymentMethodId: input.paymentMethodId,
       firstBookingId: input.bookingId,
@@ -70,7 +73,14 @@ export async function followUpPlacedBooking(
   if (input.saveEntryInstructionsToAddress && input.location.type === 'address') {
     await admin
       .from('user_addresses')
-      .update({ entry_instructions: input.entryInstructions, updated_at: new Date().toISOString() })
+      .update({
+        entry_instructions: input.entryInstructions,
+        // The ways in are saved too (not occupancy, which is per booking).
+        ...(input.homeAccess
+          ? { entry_methods: input.homeAccess.methods, entry_method_details: onlyPickedDetails(input.homeAccess) }
+          : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', input.location.addressId)
       .eq('user_id', input.customerId)
     savedEntryInstructions = true

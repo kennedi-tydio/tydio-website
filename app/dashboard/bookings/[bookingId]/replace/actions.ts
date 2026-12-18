@@ -1,5 +1,6 @@
 'use server'
 
+import { copyHomeAccessColumns } from '@/lib/homeAccess'
 import { revalidatePath } from 'next/cache'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -61,7 +62,7 @@ export async function sendReplacementRequestsAction(
   const { data: booking } = await admin
     .from('bookings')
     .select(
-      'id, tidy_pro_id, status, request_group_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pricing_version, pricing_breakdown, customer_subtotal, total_customer_charge, cleaner_pay, will_provide_supplies, pets, notes, entry_instructions, stripe_payment_intent_id, stripe_refund_id, cancelled_reason, time_zone'
+      'id, tidy_pro_id, status, request_group_id, scheduled_date, scheduled_time, scheduled_location, estimated_duration_minutes, task_list, full_service, pricing_version, pricing_breakdown, customer_subtotal, total_customer_charge, cleaner_pay, will_provide_supplies, pets, notes, entry_instructions, entry_methods, entry_method_details, occupancy, stripe_payment_intent_id, stripe_refund_id, cancelled_reason, time_zone'
     )
     .eq('id', bookingId)
     .eq('user_id', session.profileId)
@@ -127,6 +128,7 @@ export async function sendReplacementRequestsAction(
         pets: booking.pets,
         notes: booking.notes,
         entry_instructions: booking.entry_instructions,
+        ...copyHomeAccessColumns(booking),
         decision_status: 'pending',
         status: 'pending',
         tidy_pro_unread: true,

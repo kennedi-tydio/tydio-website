@@ -392,6 +392,16 @@ export function notifyNewMessage(forRole: 'USER' | 'TIDYPRO', bookingId: string)
   }
 }
 
+// A direct message from a Tidy Pro's profile, not tied to a booking (lib/directMessages).
+// `otherId` is the sender: the customer's id for a Tidy Pro, the Tidy Pro's for a customer.
+export function notifyNewDirectMessage(forRole: 'USER' | 'TIDYPRO', otherId: string, senderFirstName: string): NotificationPayload {
+  return {
+    title: 'New message',
+    body: `${senderFirstName} sent you a message.`,
+    url: siteUrl(forRole === 'USER' ? `/dashboard/messages/chat/${otherId}` : `/pro/messages/chat/${otherId}`),
+  }
+}
+
 // With no link, the provider emailed the cleaner its invitation directly.
 export function notifyBackgroundCheckLinkSent(link: string | null): NotificationPayload {
   return {

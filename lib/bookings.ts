@@ -10,6 +10,7 @@ import { payOutTip } from '@/lib/tipPayout'
 import { isPayoutHeld } from '@/lib/payoutHold'
 import { BLOCKED_MESSAGE, isBlockedBetween } from '@/lib/userBlocks'
 import { removeMessagePhoto, storeMessagePhoto } from '@/lib/messagePhotos'
+import { countUnreadDirectThreads } from '@/lib/directMessages'
 
 // Bookings that pay the cleaner something: completed, canceled late by the customer, an
 // incident the admin settled, or one where the admin set the payout while refunding it.
@@ -76,12 +77,14 @@ export async function getUnreadMessageCountForTidyPro(
   tidyProId: string
 ): Promise<number> {
   // Quote requests (lib/quoteRequests.ts) are listed in Messages too.
-  const [{ count }, { count: quotes }] = await Promise.all([
+  // Direct messages from a Tidy Pro's profile (lib/directMessages.ts) too.
+  const [{ count }, { count: quotes }, direct] = await Promise.all([
     admin.from('bookings').select('id', { count: 'exact', head: true }).eq('tidy_pro_id', tidyProId).eq('tidy_pro_unread', true),
     admin.from('booking_quote_requests').select('id', { count: 'exact', head: true }).eq('tidy_pro_id', tidyProId).eq('tidy_pro_unread', true),
+    countUnreadDirectThreads(admin, 'TIDYPRO', tidyProId),
   ])
 
-  return (count ?? 0) + (quotes ?? 0)
+  return (count ?? 0) + (quotes ?? 0) + direct
 }
 
 // Same as above, for the customer side of the thread.
@@ -89,12 +92,13 @@ export async function getUnreadMessageCountForUser(
   admin: ReturnType<typeof createAdminClient>,
   userId: string
 ): Promise<number> {
-  const [{ count }, { count: quotes }] = await Promise.all([
+  const [{ count }, { count: quotes }, direct] = await Promise.all([
     admin.from('bookings').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('user_unread', true),
     admin.from('booking_quote_requests').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('user_unread', true),
+    countUnreadDirectThreads(admin, 'USER', userId),
   ])
 
-  return (count ?? 0) + (quotes ?? 0)
+  return (count ?? 0) + (quotes ?? 0) + direct
 }
 
 // The rating a Tidy Pro may see on their own screens — their stored rating

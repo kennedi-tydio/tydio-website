@@ -1,5 +1,7 @@
 'use client'
 
+import ProHomeAccess from '@/app/components/ProHomeAccess'
+import type { ProHomeAccessView } from '@/lib/homeAccess'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -35,6 +37,8 @@ type Props = {
   photoUrls: Record<string, string>
   pets: string
   notes: string | null
+  // Ways in and occupancy only: a quote is never a confirmed booking.
+  homeAccess: ProHomeAccessView | null
   suppliesProvided: boolean
   tidyProNote: string | null
   quotedServicePrice: number | null
@@ -270,6 +274,7 @@ export default function ProQuoteView(props: Props) {
             <p className="text-sm text-slate-500 whitespace-pre-line break-words">{props.notes}</p>
           </div>
         )}
+        <ProHomeAccess access={props.homeAccess} context="request" className="mb-5" />
         <SuppliesNotice viewer="pro" provided={props.suppliesProvided} className="mb-5" />
 
         {editable && (

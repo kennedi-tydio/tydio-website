@@ -1,3 +1,4 @@
+import { homeAccessColumns, type HomeAccess } from './homeAccess'
 import Stripe from 'stripe'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { customerPetsSummary } from '@/lib/customerPetsData'
@@ -63,6 +64,8 @@ export interface BookingToPlace {
   fullService?: FullServiceSelection | null
   notes: string | null
   entryInstructions: string | null
+  // Home Access Instructions (lib/homeAccess); null for none.
+  homeAccess?: HomeAccess | null
   suppliesProvided: boolean
   paymentMethodId: string
   // Other Tidy Pros asked at the same time (see lib/bookingRequestGroups).
@@ -386,6 +389,7 @@ export async function placeBooking(
       pets: petsText,
       notes: input.notes,
       entry_instructions: input.entryInstructions,
+      ...homeAccessColumns(input.homeAccess ?? null),
       decision_status: 'pending',
       status: 'pending',
       tidy_pro_unread: true,
@@ -482,6 +486,7 @@ async function insertAcceptedVisit(
       pets: visit.petsText,
       notes: input.notes,
       entry_instructions: input.entryInstructions,
+      ...homeAccessColumns(input.homeAccess ?? null),
       decision_status: 'accepted',
       status: 'scheduled',
       auto_accepted: true,

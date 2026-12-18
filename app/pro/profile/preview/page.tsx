@@ -6,6 +6,7 @@ import { getRatingVisibleToTidyPro } from '@/lib/bookings'
 import type { WeeklyAvailability } from '@/lib/cleanerMatching'
 import CleanerDetailView from '@/app/book/schedule/[cleanerId]/CleanerDetailView'
 import { loadPortfolio } from '@/lib/tidyProPortfolio'
+import { getResponseStatsFor } from '@/lib/responseStats'
 
 export const metadata: Metadata = { title: 'View as customer — Tydio' }
 
@@ -18,7 +19,7 @@ export default async function ProProfilePreviewPage() {
   const [{ data: tidyPro, error }, { data: profile }] = await Promise.all([
     admin
       .from('tidypro_profiles')
-      .select('bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, average_response_time_minutes, availability, allergies, uses_organic_products')
+      .select('bio, profile_photo_url, city, state, rating, review_count, is_verified, is_insured, availability, allergies, uses_organic_products')
       .eq('id', session.profileId)
       .maybeSingle(),
     admin.from('profiles').select('first_name, last_name').eq('id', session.profileId).maybeSingle(),
@@ -29,9 +30,10 @@ export default async function ProProfilePreviewPage() {
 
   // This page is the Tidy Pro's own screen, so a review still hidden from them
   // stays out of the rating here too, even though customers already count it.
-  const [{ rating, reviewCount }, portfolio] = await Promise.all([
+  const [{ rating, reviewCount }, portfolio, responseStats] = await Promise.all([
     getRatingVisibleToTidyPro(admin, session.profileId, tidyPro.rating, tidyPro.review_count),
     loadPortfolio(admin, session.profileId),
+    getResponseStatsFor(admin, session.profileId),
   ])
 
   return (
@@ -46,7 +48,7 @@ export default async function ProProfilePreviewPage() {
       reviewCount={reviewCount}
       isVerified={tidyPro.is_verified}
       isInsured={tidyPro.is_insured}
-      averageResponseTimeMinutes={tidyPro.average_response_time_minutes}
+      responseStats={responseStats}
       availability={(tidyPro.availability as WeeklyAvailability | null) ?? {}}
       usesOrganicProducts={tidyPro.uses_organic_products ?? false}
       allergies={Array.isArray(tidyPro.allergies) ? (tidyPro.allergies as string[]) : []}

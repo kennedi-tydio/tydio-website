@@ -1,3 +1,4 @@
+import { homeAccessColumns, readHomeAccess, type HomeAccess } from './homeAccess'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import type { Database } from '@/lib/database.types'
 import type { TidyTask } from '@/app/dashboard/types'
@@ -105,6 +106,7 @@ export type QuoteRequestInput = {
   fullService: unknown
   notes: string | null
   entryInstructions: string | null
+  homeAccess: HomeAccess | null
   suppliesProvided: boolean
   giftCode: string | null
   recurrenceFrequency: string | null
@@ -175,6 +177,7 @@ export async function createQuoteRequest(admin: Admin, input: QuoteRequestInput)
       time_zone: input.timeZone,
       notes: input.notes,
       entry_instructions: input.entryInstructions,
+      ...homeAccessColumns(input.homeAccess),
       supplies_provided: input.suppliesProvided,
       gift_code: input.giftCode?.trim() || null,
       recurrence_frequency: input.recurrenceFrequency,
@@ -375,6 +378,7 @@ export async function approveAndPayQuote(
       fullService,
       notes: row.notes,
       entryInstructions: row.entry_instructions,
+      homeAccess: readHomeAccess(row),
       suppliesProvided: row.supplies_provided,
       paymentMethodId,
       stripeMetadata: { quote_request_id: row.id },
@@ -410,6 +414,7 @@ export async function approveAndPayQuote(
     fullService,
     notes: row.notes,
     entryInstructions: row.entry_instructions,
+    homeAccess: readHomeAccess(row),
     suppliesProvided: row.supplies_provided,
     saveEntryInstructionsToAddress: row.save_entry_instructions,
   })

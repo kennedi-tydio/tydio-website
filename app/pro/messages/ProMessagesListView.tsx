@@ -2,6 +2,9 @@
 
 import Link from 'next/link'
 import QuoteRequestList, { type QuoteRequestSummary } from '@/app/components/QuoteRequestList'
+import type { DirectThreadSummary } from '@/lib/directMessages'
+import type { ResponseStats } from '@/lib/responseStats'
+import ResponseStatsCard from '@/app/pro/messages/ResponseStatsCard'
 
 export type ProMessageThreadSummary = {
   bookingId: string
@@ -14,6 +17,49 @@ export type ProMessageThreadSummary = {
   unread: boolean
   cancelledNote: string | null
   lastMessage: { senderRole: string; body: string } | null
+  // Latest message or booking change, in ms, for sorting.
+  lastActivityAt: number
+}
+
+// One row of the list: a booking's thread, or a direct chat a customer started from this
+// Tidy Pro's profile with no booking (lib/directMessages.ts).
+type ListRow = {
+  key: string
+  href: string
+  name: string
+  photoUrl: string | null
+  unread: boolean
+  label: string
+  dateLabel: string | null
+  activityAt: number
+}
+
+function bookingRow(thread: ProMessageThreadSummary): ListRow {
+  return {
+    key: thread.bookingId,
+    href: `/pro/messages/${thread.bookingId}`,
+    name: thread.customerName,
+    photoUrl: thread.customerPhotoUrl,
+    unread: thread.unread,
+    label: statusLabel(thread),
+    dateLabel: thread.scheduledDate ? formatDateLabel(thread.scheduledDate) : null,
+    activityAt: thread.lastActivityAt,
+  }
+}
+
+function directRow(d: DirectThreadSummary): ListRow {
+  const at = new Date(d.lastMessageAt)
+  return {
+    key: `direct-${d.threadId}`,
+    href: d.href,
+    name: d.name,
+    photoUrl: d.photoUrl,
+    unread: d.unread,
+    label: d.lastMessage ? `${d.lastMessage.senderRole === 'TIDYPRO' ? 'You: ' : ''}${d.lastMessage.body}` : 'New message',
+    // No visit date to show, so when the last message was sent.
+    dateLabel: `${WEEKDAYS_SHORT[at.getDay()]}, ${MONTHS_SHORT[at.getMonth()]} ${at.getDate()}`,
+    activityAt: at.getTime(),
+  }
 }
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec']
@@ -84,18 +130,30 @@ function Avatar({ name, photoUrl }: { name: string; photoUrl: string | null }) {
 }
 
 export default function ProMessagesListView({
-  threads,
+  threads: bookingThreads,
+  directThreads = [],
   quotes = [],
   unreadMessageCount,
+  responseStats,
+  searchReasons = [],
 }: {
   threads: ProMessageThreadSummary[]
+  directThreads?: DirectThreadSummary[]
   quotes?: QuoteRequestSummary[]
   unreadMessageCount: number
+  // Their average response time and response rate (lib/responseStats), shown above the
+  // requests they answer, and why they rank lower in search, if they do.
+  responseStats?: ResponseStats
+  searchReasons?: string[]
 }) {
+  // Booking threads and direct chats together, most recent activity first.
+  const threads = [...bookingThreads.map(bookingRow), ...directThreads.map(directRow)].sort((a, b) => b.activityAt - a.activityAt)
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-28 max-w-sm mx-auto w-full safe-area-inset-bottom">
         <h1 className="text-3xl font-bold text-slate-900 mb-6">Messages</h1>
+
+        {responseStats && <ResponseStatsCard stats={responseStats} searchReasons={searchReasons} className="mb-6" />}
 
         <QuoteRequestList quotes={quotes} />
 
@@ -108,29 +166,29 @@ export default function ProMessagesListView({
           <div className="rounded-2xl border border-slate-100 bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
             {threads.map((thread) => (
               <Link
-                key={thread.bookingId}
-                href={`/pro/messages/${thread.bookingId}`}
+                key={thread.key}
+                href={thread.href}
                 className="flex items-center gap-3 px-4 py-3.5"
               >
                 <span className="relative flex-shrink-0">
-                  <Avatar name={thread.customerName} photoUrl={thread.customerPhotoUrl} />
+                  <Avatar name={thread.name} photoUrl={thread.photoUrl} />
                   {thread.unread && (
                     <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-brand ring-2 ring-white" />
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm truncate ${thread.unread ? 'font-bold text-slate-900' : 'font-semibold text-slate-900'}`}>
-                    {thread.customerName}
+                    {thread.name}
                   </p>
                   <p
                     className={`text-xs truncate ${thread.unread ? 'font-semibold' : 'text-slate-400'}`}
                     style={thread.unread ? { color: 'var(--color-brand)' } : undefined}
                   >
-                    {statusLabel(thread)}
+                    {thread.label}
                   </p>
                 </div>
-                {thread.scheduledDate && (
-                  <p className="text-xs text-slate-400 flex-shrink-0">{formatDateLabel(thread.scheduledDate)}</p>
+                {thread.dateLabel && (
+                  <p className="text-xs text-slate-400 flex-shrink-0">{thread.dateLabel}</p>
                 )}
               </Link>
             ))}

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { taskRow, tasksToReview, wizardToTasks } from './booking'
-import { clearSavedDirections, latestDraft, resetCustomerDraft, savedDirections } from './db'
+import { clearSavedDirections, latestDraft, resetCustomerDraft, savedDirections, savedEntryMethods } from './db'
 import { shot, signIn } from './helpers'
 
 // Run sheet section 2, "Customer: booking steps"
@@ -8,7 +8,8 @@ import { shot, signIn } from './helpers'
 
 const DIRECTIONS = 'E2E: gate code 4321, use the side door'
 const NOTES = 'E2E: please water the fern'
-const saveBox = (page: Page) => page.getByRole('checkbox', { name: /Save these directions for future bookings at/ })
+const saveBox = (page: Page) => page.getByRole('checkbox', { name: /Save these access instructions for future bookings at/ })
+const LOCKBOX_CODE = 'Side gate lockbox, code 4821'
 
 // From any booking page, taps the page's own Back until the Tidy Tasks step.
 // Returns every page it passed through.
@@ -154,6 +155,21 @@ test('s2-saved: directions saved with a booking fill in the next booking at the 
   await page.locator('#entry-instructions').blur()
   await page.waitForTimeout(1500)
 
+  // Home Access Instructions are required: Confirm sends them back to the section first.
+  const confirm = page.getByRole('button', { name: 'Confirm Request' })
+  if (await confirm.isEnabled()) {
+    await confirm.click()
+    await expect(page.getByText('Choose at least one way for your Tidy Pro to get in.')).toBeVisible()
+    await expect(page.getByText('Let your Tidy Pro know whether someone will be home.')).toBeVisible()
+    await expect(page).toHaveURL(/\/book\/review/)
+  }
+  await page.getByLabel('Ring the doorbell').check()
+  await page.getByLabel('Use a lockbox').check()
+  await page.locator('#home-access-details-lockbox').fill(LOCKBOX_CODE)
+  await page.locator('#home-access-details-lockbox').blur()
+  await page.getByLabel('For part of the cleaning').check()
+  await page.waitForTimeout(1500)
+
   // A card, if the test customer has none: Stripe's 4242 test card.
   const addCard = page.getByRole('link', { name: 'Add payment method', exact: true })
   if (await addCard.isVisible()) {
@@ -168,15 +184,19 @@ test('s2-saved: directions saved with a booking fill in the next booking at the 
     await expect(saveBox(page)).toBeChecked()
   }
 
-  const confirm = page.getByRole('button', { name: 'Confirm Request' })
   await confirm.click()
   await page.waitForURL(/\/dashboard\/messages\//, { timeout: 120_000 })
   expect(await savedDirections()).toBe(DIRECTIONS)
+  expect(await savedEntryMethods()).toEqual({ methods: ['doorbell', 'lockbox'], details: { lockbox: LOCKBOX_CODE } })
 
   // A second booking at the same address (another day: Tidy Pro One now has the first).
   await wizardToTasks(page)
   await tasksToReview(page, 5)
   await expect(page.locator('#entry-instructions')).toHaveValue(DIRECTIONS)
+  // The ways in come back from the address; whether someone's home is asked again.
+  await expect(page.getByLabel('Use a lockbox')).toBeChecked()
+  await expect(page.locator('#home-access-details-lockbox')).toHaveValue(LOCKBOX_CODE)
+  await expect(page.getByLabel('For part of the cleaning')).not.toBeChecked()
   const saved = page.getByRole('checkbox', { name: /^Saved for future bookings at/ })
   await expect(saved).toBeChecked()
   await expect(saved).toBeDisabled()

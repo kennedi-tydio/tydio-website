@@ -1,3 +1,4 @@
+import { copyHomeAccessColumns } from './homeAccess'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import type { TidyTask } from '@/app/dashboard/types'
 import { getReplacementOptions } from '@/lib/bookingRequestGroups'
@@ -221,6 +222,7 @@ export async function askAnotherTidyPro(
       pets: booking.pets,
       notes: booking.notes,
       entry_instructions: booking.entry_instructions,
+      ...copyHomeAccessColumns(booking),
       decision_status: 'pending',
       status: 'pending',
       tidy_pro_unread: true,

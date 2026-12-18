@@ -373,6 +373,9 @@ export interface Database {
           pets: string | null
           notes: string | null
           entry_instructions: string | null
+          entry_methods: string[] | null
+          entry_method_details: Json | null
+          occupancy: string | null
           request_group_id: string | null
           recurring_booking_id: string | null
           time_zone: string
@@ -416,6 +419,8 @@ export interface Database {
           response_final_reminder_sent_at: string | null
           // Set for requests already waiting when migration 112 went live; else null.
           response_window_started_at: string | null
+          // When the Tidy Pro first answered the request (migration 116); null if never.
+          responded_at: string | null
           created_at: string
           updated_at: string
           full_service: Json | null
@@ -467,6 +472,9 @@ export interface Database {
           pets?: string | null
           notes?: string | null
           entry_instructions?: string | null
+          entry_methods?: string[] | null
+          entry_method_details?: Json | null
+          occupancy?: string | null
           request_group_id?: string | null
           recurring_booking_id?: string | null
           time_zone?: string
@@ -508,6 +516,7 @@ export interface Database {
           response_reminder_sent_at?: string | null
           response_final_reminder_sent_at?: string | null
           response_window_started_at?: string | null
+          responded_at?: string | null
           created_at?: string
           updated_at?: string
           full_service?: Json | null
@@ -541,6 +550,48 @@ export interface Database {
           photo_path?: string | null
         }
         Update: Partial<Database['public']['Tables']['booking_messages']['Insert']>
+        Relationships: []
+      }
+      direct_threads: {
+        Row: {
+          id: string
+          customer_id: string
+          tidy_pro_id: string
+          customer_unread: boolean
+          tidy_pro_unread: boolean
+          customer_archived_at: string | null
+          last_message_at: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          customer_id: string
+          tidy_pro_id: string
+          customer_unread?: boolean
+          tidy_pro_unread?: boolean
+          customer_archived_at?: string | null
+          last_message_at?: string
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['direct_threads']['Insert']>
+        Relationships: []
+      }
+      direct_messages: {
+        Row: {
+          id: string
+          thread_id: string
+          sender_role: string
+          body: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          thread_id: string
+          sender_role: string
+          body: string
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['direct_messages']['Insert']>
         Relationships: []
       }
       customer_pets: {
@@ -725,6 +776,9 @@ export interface Database {
           selected_tidy_pro_id: string | null
           notes: string | null
           entry_instructions: string | null
+          entry_methods: string[] | null
+          entry_method_details: Json | null
+          occupancy: string | null
           supplies_provided: boolean
           gift_code: string | null
           selected_payment_method_id: string | null
@@ -748,6 +802,9 @@ export interface Database {
           selected_tidy_pro_id?: string | null
           notes?: string | null
           entry_instructions?: string | null
+          entry_methods?: string[] | null
+          entry_method_details?: Json | null
+          occupancy?: string | null
           supplies_provided?: boolean
           gift_code?: string | null
           selected_payment_method_id?: string | null
@@ -775,6 +832,9 @@ export interface Database {
           task_list: Json
           notes: string | null
           entry_instructions: string | null
+          entry_methods: string[] | null
+          entry_method_details: Json | null
+          occupancy: string | null
           will_provide_supplies: boolean
           payment_method_id: string | null
           status: 'active' | 'cancelled'
@@ -801,6 +861,9 @@ export interface Database {
           task_list?: Json
           notes?: string | null
           entry_instructions?: string | null
+          entry_methods?: string[] | null
+          entry_method_details?: Json | null
+          occupancy?: string | null
           will_provide_supplies?: boolean
           payment_method_id?: string | null
           status?: 'active' | 'cancelled'
@@ -1016,6 +1079,9 @@ export interface Database {
           time_zone: string
           notes: string | null
           entry_instructions: string | null
+          entry_methods: string[] | null
+          entry_method_details: Json | null
+          occupancy: string | null
           supplies_provided: boolean
           gift_code: string | null
           recurrence_frequency: string | null
@@ -1047,6 +1113,9 @@ export interface Database {
           time_zone: string
           notes?: string | null
           entry_instructions?: string | null
+          entry_methods?: string[] | null
+          entry_method_details?: Json | null
+          occupancy?: string | null
           supplies_provided?: boolean
           gift_code?: string | null
           recurrence_frequency?: string | null
@@ -1910,6 +1979,8 @@ export interface Database {
           is_default: boolean
           square_footage: string | null
           entry_instructions: string | null
+          entry_methods: string[] | null
+          entry_method_details: Json | null
           created_at: string
           updated_at: string
         }
@@ -1927,6 +1998,8 @@ export interface Database {
           is_default?: boolean
           square_footage?: string | null
           entry_instructions?: string | null
+          entry_methods?: string[] | null
+          entry_method_details?: Json | null
           created_at?: string
           updated_at?: string
         }
@@ -2124,6 +2197,16 @@ export interface Database {
           tidy_pro_id: string
           accepted_count: number
           declined_count: number
+        }
+        Relationships: []
+      }
+      tidypro_response_stats: {
+        Row: {
+          tidy_pro_id: string
+          answered_count: number
+          unanswered_count: number
+          timed_count: number
+          avg_response_minutes: number | null
         }
         Relationships: []
       }

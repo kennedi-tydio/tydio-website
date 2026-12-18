@@ -7,6 +7,7 @@ import { ACCEPTANCE_RATE_THRESHOLD, getAllAcceptanceStats, isAcceptanceRateLow }
 import { loadBookingParticipants } from '@/lib/adminUserBookingStats'
 import { ACTIVE_USER_WINDOW_DAYS } from '@/lib/auth/session'
 import { isFounderTestAccount } from '@/lib/privateTidyPros'
+import { getAllResponseStats, needsResponseWarning } from '@/lib/responseStats'
 
 // Approved Tidy Pros, and approved ones since paused, have been let into the app.
 function isLetIn(cleanerStatus: string | null | undefined): boolean {
@@ -74,6 +75,19 @@ export default async function AdminOverviewPage() {
   )
 
   const lowAcceptanceCount = [...(await getAllAcceptanceStats(admin)).values()].filter(isAcceptanceRateLow).length
+  // Tidy Pros warned of possible deactivation for their response rate or time (lib/responseStats);
+  // listed on Reports. Banned Tidy Pros are no longer counted.
+  const responseRiskCount = await (async () => {
+    const atRisk = [...(await getAllResponseStats(admin)).entries()]
+      .filter(([id, stats]) => !isFounderTestAccount(id) && needsResponseWarning(stats))
+      .map(([id]) => id)
+    if (atRisk.length === 0) return 0
+    const { data } = await admin.from('profiles').select('id').in('id', atRisk).is('banned_at', null)
+    return (data ?? []).length
+  })().catch((err: Error) => {
+    console.error('[Tydio] Counting Tidy Pros over the response warning line failed:', err.message)
+    return null
+  })
 
   const total = (customers ?? []).length
   const waitlisted = (customers ?? []).filter(u => u.booking_access_status === 'waitlisted').length
@@ -132,6 +146,12 @@ export default async function AdminOverviewPage() {
           value={lowAcceptanceCount}
           color="amber"
           href="/admin/users?role=TIDYPRO&acceptance=low&state="
+        />
+        <StatCard
+          label="Tidy Pros at Risk: Response Rate / Time"
+          value={responseRiskCount}
+          color="amber"
+          href="/admin/reports#response-metrics"
         />
         <BookingParticipantsCard counts={bookingParticipants} />
       </div>

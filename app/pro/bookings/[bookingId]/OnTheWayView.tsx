@@ -1,5 +1,7 @@
 'use client'
 
+import ProHomeAccess from '@/app/components/ProHomeAccess'
+import type { ProHomeAccessView } from '@/lib/homeAccess'
 import { useState } from 'react'
 import EmergencyButton from '@/app/components/EmergencyButton'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -25,14 +27,6 @@ function IconMessage() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-    </svg>
-  )
-}
-
-function IconChevronRight() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-slate-400)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M9 18l6-6-6-6" />
     </svg>
   )
 }
@@ -91,7 +85,7 @@ type Props = {
   durationMinutes: number
   addressLabel: string | null
   addressLine: string | null
-  entryInstructions: string | null
+  homeAccess: ProHomeAccessView | null
   tasks: { id: string; taskName: string }[]
   // Laundromat trips on this booking (see LaundromatNotice).
   laundromatTasks?: TidyTask[]
@@ -110,7 +104,7 @@ export default function OnTheWayView({
   durationMinutes,
   addressLabel,
   addressLine,
-  entryInstructions,
+  homeAccess,
   tasks,
   laundromatTasks = [],
   fullService = false,
@@ -221,15 +215,7 @@ export default function OnTheWayView({
 
         <LaundromatNotice tasks={laundromatTasks} className="mb-5" />
 
-        {entryInstructions && (
-          <div className="mb-5">
-            <p className="text-sm font-bold text-slate-900 mb-1 flex items-center justify-between">
-              Directions &amp; Entry
-              <IconChevronRight />
-            </p>
-            <p className="text-sm text-slate-600">{entryInstructions}</p>
-          </div>
-        )}
+        <ProHomeAccess access={homeAccess} context="booking" className="mb-5" />
 
         <p className="text-sm font-bold text-slate-900 mb-1.5">Task Summary</p>
         <div className="mb-8">

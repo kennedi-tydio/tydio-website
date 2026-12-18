@@ -5,6 +5,7 @@ import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isHiddenGroupRequest } from '@/lib/bookingRequestGroups'
 import { listQuoteRequests } from '@/lib/quoteRequests'
+import { listDirectThreads } from '@/lib/directMessages'
 import MessagesListView, { type MessageThreadSummary } from './MessagesListView'
 
 export const metadata: Metadata = { title: 'Messages — Tydio' }
@@ -66,6 +67,7 @@ export default async function MessagesPage() {
     lastAddition: lastAdditionByBooking.get(b.id) ?? null,
     endedAt: b.ended_at,
     archivedAt: b.user_archived_at,
+    lastActivityAt: 0,
   }))
 
   // Most recent activity first: the last chat message, added-task update, or booking change.
@@ -76,10 +78,16 @@ export default async function MessagesPage() {
         .map((at) => Date.parse(at)),
       0
     )
-  threads.sort((a, b) => lastActivity(b) - lastActivity(a))
+  for (const t of threads) t.lastActivityAt = lastActivity(t)
+  threads.sort((a, b) => b.lastActivityAt - a.lastActivityAt)
 
-  const quotes = await listQuoteRequests(admin, 'USER', session.profileId)
-  const unreadMessageCount = threads.filter((t) => t.unread).length + quotes.filter((q) => q.unread).length
+  const [quotes, directThreads] = await Promise.all([
+    listQuoteRequests(admin, 'USER', session.profileId),
+    // Chats started from a Tidy Pro's profile, with no booking (lib/directMessages).
+    listDirectThreads(admin, 'USER', session.profileId),
+  ])
+  const unreadMessageCount =
+    threads.filter((t) => t.unread).length + quotes.filter((q) => q.unread).length + directThreads.filter((d) => d.unread).length
 
-  return <MessagesListView threads={threads} quotes={quotes} unreadMessageCount={unreadMessageCount} />
+  return <MessagesListView threads={threads} directThreads={directThreads} quotes={quotes} unreadMessageCount={unreadMessageCount} />
 }

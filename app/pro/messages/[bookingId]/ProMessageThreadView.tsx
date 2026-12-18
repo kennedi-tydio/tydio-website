@@ -1,5 +1,7 @@
 'use client'
 
+import ProHomeAccess from '@/app/components/ProHomeAccess'
+import type { ProHomeAccessView } from '@/lib/homeAccess'
 import { AttachPhotoButton, DraftPhotoPreview, MessagePhoto, releasePhoto, useDraftPhoto } from '@/app/components/MessagePhotos'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
@@ -155,7 +157,9 @@ function BookingDetails({
   suppliesProvided,
   pets,
   notes,
+  homeAccess,
 }: {
+  homeAccess: ProHomeAccessView | null
   fullService: ProFullService | null
   isAccepted: boolean
   distanceMiles: number | null
@@ -196,6 +200,8 @@ function BookingDetails({
       ))}
       <SuppliesNotice viewer="pro" provided={suppliesProvided} className="mt-1" />
       <PetTaskDetails tasks={tasks} photoUrls={photoUrls} className="mt-3" />
+
+      <ProHomeAccess access={homeAccess} context={isAccepted ? 'booking' : 'request'} className="mt-3" />
 
       {pets && (
         <>
@@ -245,6 +251,8 @@ type Props = {
   photoUrls: Record<string, string>
   pets: string | null
   notes: string | null
+  // Ways in and occupancy; codes only for the confirmed Tidy Pro near the start.
+  homeAccess: ProHomeAccessView | null
   suppliesProvided: boolean
   payout: number
   status: string
@@ -283,6 +291,7 @@ export default function ProMessageThreadView({
   photoUrls: freshPhotoUrls,
   pets,
   notes,
+  homeAccess,
   suppliesProvided,
   payout,
   status: initialStatus,
@@ -664,6 +673,7 @@ export default function ProMessageThreadView({
                 suppliesProvided={suppliesProvided}
                 pets={pets}
                 notes={notes}
+                homeAccess={homeAccess}
               />
             </div>
           )}
@@ -749,6 +759,7 @@ export default function ProMessageThreadView({
             suppliesProvided={suppliesProvided}
             pets={pets}
             notes={notes}
+            homeAccess={homeAccess}
           />
 
           <p className="text-sm font-bold text-slate-900 mt-3">Pricing Summary</p>

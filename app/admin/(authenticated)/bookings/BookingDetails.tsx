@@ -1,3 +1,4 @@
+import { homeAccessLines, readHomeAccess } from '@/lib/homeAccess'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
@@ -36,6 +37,9 @@ export type DetailBooking = {
   pets: string | null
   notes: string | null
   entry_instructions: string | null
+  entry_methods?: string[] | null
+  entry_method_details?: unknown
+  occupancy?: string | null
   customer_subtotal: number | null
   total_customer_charge: number | null
   cleaner_pay: number | null
@@ -249,6 +253,7 @@ export default function BookingDetails({
         <Field label="Start">{startText(b)}</Field>
         <Field label="Estimated length">{duration(b.estimated_duration_minutes)}</Field>
         <Field label="Service address">{serviceAddressText(b.scheduled_location as ScheduledLocation | null)}</Field>
+        <Field label="Home access">{homeAccessLines(readHomeAccess(b)).join('\n') || null}</Field>
         <Field label="Directions & entry">{b.entry_instructions}</Field>
         <Field label="Arrived">{dateTime(b.arrived_at, b.time_zone)}</Field>
         <Field label="Booked">{dateTime(b.created_at, b.time_zone)}</Field>

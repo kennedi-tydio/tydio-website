@@ -8,6 +8,8 @@ import posthog from 'posthog-js'
 import type { TidyTask } from '@/app/dashboard/types'
 import { lateCancelRefund } from '@/lib/pricingRules'
 import { MAX_ENTRY_INSTRUCTIONS_LENGTH } from '@/lib/entryInstructions'
+import { hasHomeAccessProblems, homeAccessProblems, onlyPickedDetails, type HomeAccess, type Occupancy } from '@/lib/homeAccess'
+import HomeAccessFields, { type EntryMethodsValue } from '@/app/components/HomeAccessFields'
 import { laundryDetailLabel } from '@/lib/laundry'
 import { taskAddOnDetail } from '@/lib/taskAddOns'
 import { endReviewDetour, startReviewDetour } from '@/lib/reviewDetour'
@@ -106,6 +108,9 @@ type Props = {
   // Prefilled from the address's saved instructions until the customer edits them.
   entryInstructions: string
   savedEntryInstructions: string | null
+  // Home Access Instructions: the draft's, or the address's saved ways in until edited.
+  homeAccess: HomeAccess
+  savedHomeAccess: { methods: HomeAccess['methods']; details: HomeAccess['details'] } | null
   // The saved address's label, or null when booking at the current location (nothing to save to).
   addressLabel: string | null
   suppliesProvided: boolean
@@ -184,6 +189,8 @@ export default function ReviewRequestView({
   notes: initialNotes,
   entryInstructions: initialEntryInstructions,
   savedEntryInstructions,
+  homeAccess: initialHomeAccess,
+  savedHomeAccess,
   addressLabel,
   suppliesProvided: initialSupplies,
   giftCode: initialGiftCode,
@@ -204,13 +211,28 @@ export default function ReviewRequestView({
   const pathname = usePathname()
   const [notes, setNotes] = useState(initialNotes)
   const [entryInstructions, setEntryInstructions] = useState(initialEntryInstructions)
+  const [entryMethods, setEntryMethods] = useState<EntryMethodsValue>({
+    methods: initialHomeAccess.methods,
+    details: initialHomeAccess.details,
+  })
+  const [occupancy, setOccupancy] = useState<Occupancy | null>(initialHomeAccess.occupancy)
+  // Problems show once they've tried to send the request without finishing this.
+  const [showAccessProblems, setShowAccessProblems] = useState(false)
+  const accessSectionRef = useRef<HTMLDivElement>(null)
+  const homeAccess: HomeAccess = { ...entryMethods, occupancy }
+  const accessProblems = homeAccessProblems(homeAccess)
+  const accessIncomplete = hasHomeAccessProblems(accessProblems)
+  // The ways in, as they'd be saved on the address (only ticked ones' details count).
+  const accessKey = (a: { methods: HomeAccess['methods']; details: HomeAccess['details'] } | null) =>
+    JSON.stringify(a ? { m: a.methods, d: onlyPickedDetails({ ...a, occupancy: null }) } : { m: [], d: {} })
   const [saveEntryInstructions, setSaveEntryInstructionsState] = useState(false)
-  // Offer to save only when there's an address to save to and the text is new.
+  const hasAnyAccessInfo = !!entryInstructions.trim() || entryMethods.methods.length > 0
+  // Offer to save only when there's an address to save to and something is new.
   const canSaveEntryInstructions =
-    !!addressLabel && entryInstructions.trim() !== (savedEntryInstructions ?? '').trim()
+    !!addressLabel &&
+    (entryInstructions.trim() !== (savedEntryInstructions ?? '').trim() || accessKey(entryMethods) !== accessKey(savedHomeAccess))
   // Already saved on the address: the box stays shown, ticked.
-  const entryInstructionsAlreadySaved =
-    !!addressLabel && !!entryInstructions.trim() && !canSaveEntryInstructions
+  const entryInstructionsAlreadySaved = !!addressLabel && hasAnyAccessInfo && !canSaveEntryInstructions
 
   // The "Save for future bookings" tick is kept for this booking request while
   // the customer goes to other pages (pets, payment, back through the flow).
@@ -232,18 +254,18 @@ export default function ReviewRequestView({
 
   // Directions and notes are saved on the draft as they're typed (and when the
   // field loses focus, or the page is left), so nothing typed here is lost.
-  const pendingDetails = useRef<{ notes?: string; entryInstructions?: string }>({})
+  const pendingDetails = useRef<{ notes?: string; entryInstructions?: string; entryMethods?: EntryMethodsValue }>({})
   const detailsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flushDetails = useCallback(() => {
     if (detailsTimer.current) clearTimeout(detailsTimer.current)
     detailsTimer.current = null
     const updates = pendingDetails.current
     pendingDetails.current = {}
-    if (updates.notes !== undefined || updates.entryInstructions !== undefined) {
+    if (updates.notes !== undefined || updates.entryInstructions !== undefined || updates.entryMethods !== undefined) {
       void updateDraftDetailsAction(draftId, updates)
     }
   }, [draftId])
-  function queueDetails(updates: { notes?: string; entryInstructions?: string }) {
+  function queueDetails(updates: { notes?: string; entryInstructions?: string; entryMethods?: EntryMethodsValue }) {
     pendingDetails.current = { ...pendingDetails.current, ...updates }
     if (detailsTimer.current) clearTimeout(detailsTimer.current)
     detailsTimer.current = setTimeout(flushDetails, 600)
@@ -273,6 +295,38 @@ export default function ReviewRequestView({
       setEntryInstructions(initialEntryInstructions)
     }
   }, [initialEntryInstructions])
+  // Same for the ways in, unless they're mid-edit in that section.
+  const initialMethodsKey = JSON.stringify([initialHomeAccess.methods, initialHomeAccess.details])
+  useEffect(() => {
+    if (pendingDetails.current.entryMethods !== undefined) return
+    if (accessSectionRef.current?.contains(document.activeElement)) return
+    const [methods, details] = JSON.parse(initialMethodsKey) as [HomeAccess['methods'], HomeAccess['details']]
+    setEntryMethods({ methods, details })
+  }, [initialMethodsKey])
+  // A refreshed page can bring a newer answer (saved from another tab, say).
+  const [shownOccupancy, setShownOccupancy] = useState(initialHomeAccess.occupancy)
+  if (initialHomeAccess.occupancy !== shownOccupancy) {
+    setShownOccupancy(initialHomeAccess.occupancy)
+    setOccupancy(initialHomeAccess.occupancy)
+  }
+
+  function handleEntryMethods(next: EntryMethodsValue) {
+    setEntryMethods(next)
+    queueDetails({ entryMethods: next })
+  }
+
+  function handleOccupancy(next: Occupancy) {
+    setOccupancy(next)
+    void updateDraftDetailsAction(draftId, { occupancy: next })
+  }
+
+  // Sends them back to the section instead of sending a request without it.
+  function homeAccessReady(): boolean {
+    if (!accessIncomplete) return true
+    setShowAccessProblems(true)
+    accessSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return false
+  }
   const [suppliesProvided, setSuppliesProvided] = useState(initialSupplies)
   const [giftCode, setGiftCode] = useState(initialGiftCode)
   // Both stay on until the refreshed page (with or without the promo) is showing.
@@ -351,6 +405,7 @@ export default function ReviewRequestView({
   }, [pathname, giftCode])
   async function handleConfirmRequest() {
     if (!selectedPaymentMethod) return
+    if (!homeAccessReady()) return
     flushDetails()
     setConfirming(true)
     setConfirmError(null)
@@ -381,6 +436,7 @@ export default function ReviewRequestView({
   }
 
   async function handleSendForQuote() {
+    if (!homeAccessReady()) return
     flushDetails()
     setConfirming(true)
     setConfirmError(null)
@@ -607,13 +663,23 @@ export default function ReviewRequestView({
               </Link>
             </div>
           </div>
-          <div className="mb-4">
-            <label htmlFor="entry-instructions" className="block text-sm font-bold text-slate-900 mb-1">
-              Directions &amp; Entry
+          <div ref={accessSectionRef} className="mb-4 scroll-mt-4" aria-labelledby="home-access-heading" role="group">
+            <p id="home-access-heading" className="text-sm font-bold text-slate-900 mb-2">Home Access Instructions</p>
+            <HomeAccessFields
+              idPrefix="home-access"
+              value={entryMethods}
+              onChange={handleEntryMethods}
+              onDetailsBlur={flushDetails}
+              occupancy={occupancy}
+              onOccupancyChange={handleOccupancy}
+              problems={showAccessProblems ? accessProblems : null}
+            />
+            <label htmlFor="entry-instructions" className="block text-sm font-semibold text-slate-900 mt-4 mb-1">
+              Additional instructions <span className="font-normal text-slate-400">(optional)</span>
             </label>
             <textarea
               id="entry-instructions"
-              placeholder="How to get there and get in: parking, which building or door, gate code, where the key is…"
+              placeholder="Parking, which building or door, anything else that helps your Tidy Pro get in…"
               value={entryInstructions}
               maxLength={MAX_ENTRY_INSTRUCTIONS_LENGTH}
               rows={2}
@@ -636,9 +702,9 @@ export default function ReviewRequestView({
                 <span className="text-xs text-slate-600">
                   {entryInstructionsAlreadySaved
                     ? `Saved for future bookings at ${addressLabel}`
-                    : entryInstructions.trim()
-                      ? `Save these directions for future bookings at ${addressLabel}`
-                      : `Remove the saved directions for ${addressLabel}`}
+                    : hasAnyAccessInfo
+                      ? `Save these access instructions for future bookings at ${addressLabel}`
+                      : `Remove the saved access instructions for ${addressLabel}`}
                 </span>
               </label>
             )}
