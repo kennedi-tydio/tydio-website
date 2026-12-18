@@ -79,6 +79,7 @@ describe('amendment requirements', () => {
         { pro_id: NAMED, agreement_version: ICA },
         { pro_id: NAMED, agreement_version: A1 },
         { pro_id: NAMED, agreement_version: A2 },
+        { pro_id: NAMED, agreement_version: A3 },
       ]),
       [NAMED]
     )
@@ -112,16 +113,15 @@ describe('amendment requirements', () => {
     expect((await proIdsWithPendingAmendment(fakeAdmin([...rows, { pro_id: 'p6', agreement_version: A3 }]), ['p6'])).size).toBe(0)
   })
 
-  it('doesn’t ask Amendment No. 1’s signers for Amendment No. 3', async () => {
-    const pending = await proIdsWithPendingAmendment(
-      fakeAdmin([
-        { pro_id: NAMED, agreement_version: ICA, document_sha256: OLD_ICA },
-        { pro_id: NAMED, agreement_version: A1 },
-        { pro_id: NAMED, agreement_version: A2 },
-      ]),
-      [NAMED]
-    )
-    expect(pending.size).toBe(0)
+  it('asks Amendment No. 1’s signers for Amendment No. 3 too, but not the test account', async () => {
+    const signed = (id: string) => [
+      { pro_id: id, agreement_version: ICA, document_sha256: OLD_ICA },
+      { pro_id: id, agreement_version: A1 },
+      { pro_id: id, agreement_version: A2 },
+    ]
+    expect([...(await proIdsWithPendingAmendment(fakeAdmin(signed(NAMED)), [NAMED]))]).toEqual([NAMED])
+    const TEST = '853ac2a7-a148-4521-bf4a-b250319abc8e'
+    expect((await proIdsWithPendingAmendment(fakeAdmin(signed(TEST)), [TEST])).size).toBe(0)
   })
 
   it('doesn’t apply to someone who hasn’t signed the agreement', async () => {

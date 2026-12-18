@@ -31,8 +31,9 @@ export const AMENDMENT_REQUIREMENTS: {
     agreementVersion: '2026-11-04.2',
     // The agreement file with the 2-hour cutoff (scripts/build-ica-two-hour-cancel.mjs).
     exceptDocuments: ['cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
-    // Amendment No. 1 already moved them to 2 hours.
-    exceptSignerIds: AMENDMENT_1_SIGNERS,
+    // Only Kennedi's test account: Charonda and LaShauna sign it even though Amendment No. 1
+    // already moved them to 2 hours.
+    exceptSignerIds: [AMENDMENT_1_SIGNERS[2]],
   },
 ]
 

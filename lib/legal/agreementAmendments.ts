@@ -138,7 +138,8 @@ const AMENDMENT_3_LAYOUT: PartialSignatureLayout = { ...AMENDMENT_2_LAYOUT }
 
 // Late customer cancellations, 2026-12-17: the cutoff moves from 12 hours to 2 hours
 // (LATE_CANCEL_WINDOW_HOURS), with the Tidy Pro's late-cancel pay unchanged. Amendment
-// No. 1 made this change for the Tidy Pros named in it, so they don't sign this one. On
+// No. 1 already made this change for Charonda and LaShauna, but Kennedi asked them to sign
+// this one too (2026-12-17), so only the test account is left out. On
 // the same day the agreement's Schedule A was changed to 2 hours
 // (scripts/build-ica-two-hour-cancel.mjs), so Tidy Pros who sign that file don't either.
 // Until a Tidy Pro signs it they get no new booking requests (./amendmentRequirements).
@@ -152,7 +153,7 @@ export const AMENDMENT_3: AgreementAmendment = {
   everyone: {
     agreementVersion: '2026-11-04.2',
     exceptDocuments: ['cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
-    exceptSigners: Object.keys(AMENDMENT_1.signers ?? {}),
+    exceptSigners: Object.entries(AMENDMENT_1.signers ?? {}).filter(([, s]) => s.test).map(([id]) => id),
     file: legalFile('amendment-3.pdf'),
     layout: AMENDMENT_3_LAYOUT,
   },

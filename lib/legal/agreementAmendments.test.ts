@@ -61,12 +61,17 @@ describe('combined Amendments No. 2 and No. 3', () => {
     expect(await pendingAmendment(admin as never, 'p1')).toBe(AMENDMENTS_2_AND_3)
   })
 
-  it('isn’t offered to someone who owes only one of them', async () => {
-    // Amendment No. 1 already gave its signers the 2-hour cutoff, so they owe only No. 2.
+  it('is offered to Amendment No. 1 signers too, since they sign No. 3 as well', async () => {
     const named = fakeAdmin({
       agreement_signatures: [agreement(AMENDMENT_1_SIGNER), { pro_id: AMENDMENT_1_SIGNER, agreement_version: `${ICA}+amendment-1` }],
     })
-    expect(await pendingAmendment(named as never, AMENDMENT_1_SIGNER)).toBe(AMENDMENT_2)
+    expect(await pendingAmendment(named as never, AMENDMENT_1_SIGNER)).toBe(AMENDMENTS_2_AND_3)
+  })
+
+  it('isn’t offered to someone who owes only one of them', async () => {
+    // Someone who already signed No. 3 owes only No. 2.
+    const signedThree = fakeAdmin({ agreement_signatures: [agreement('p3'), { pro_id: 'p3', agreement_version: AMENDMENT_3.version }] })
+    expect(await pendingAmendment(signedThree as never, 'p3')).toBe(AMENDMENT_2)
     // Someone who already signed No. 2 owes only No. 3.
     const signedTwo = fakeAdmin({ agreement_signatures: [agreement('p2'), { pro_id: 'p2', agreement_version: AMENDMENT_2.version }] })
     expect(await pendingAmendment(signedTwo as never, 'p2')).toBe(AMENDMENT_3)
