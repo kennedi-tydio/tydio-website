@@ -38,7 +38,7 @@ const CHECK_TONE: Record<string, string> = {
   not_started: 'text-slate-400',
 }
 
-type Filters = { search?: string; status?: string; service?: string | string[]; acceptance?: string; favorite?: string }
+type Filters = { search?: string; status?: string; service?: string | string[]; acceptance?: string; favorite?: string; reminded?: string }
 
 function fullName(p: { first_name: string | null; last_name: string | null; email: string | null }): string {
   return [p.first_name, p.last_name].filter(Boolean).join(' ') || p.email || '—'
@@ -65,6 +65,48 @@ function weeklyHours(availability: unknown): { day: string; hours: string }[] {
   })
 }
 
+// e.g. "Dec 4", in Eastern time like the rest of admin.
+function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
+}
+
+type ReminderFields = {
+  email_notifications_enabled: boolean | null
+  onboarding_reminder_sent_at: string | null
+  onboarding_final_reminder_sent_at: string | null
+  onboarding_text_sent_at: string | null
+  onboarding_final_text_sent_at: string | null
+}
+
+function hasOnboardingReminder(pro: ReminderFields | undefined): boolean {
+  return !!(pro?.onboarding_reminder_sent_at || pro?.onboarding_final_reminder_sent_at || pro?.onboarding_text_sent_at || pro?.onboarding_final_text_sent_at)
+}
+
+// The 3-day and 7-day "finish your onboarding" reminders (lib/onboardingReminders), by
+// email and by text. A reminder is recorded just before it's sent; an email isn't sent
+// to a Tidy Pro who turned email notifications off, so that's shown as not sent.
+function OnboardingReminders({ pro }: { pro: ReminderFields | undefined }) {
+  if (!pro || !hasOnboardingReminder(pro)) return <span className="text-slate-400">None sent</span>
+  const emailsOff = pro.email_notifications_enabled === false
+  const line = (label: string, email: string | null, text: string | null) => {
+    const parts = [
+      email ? (emailsOff ? 'Email not sent (emails off)' : `Email ${shortDate(email)}`) : null,
+      text ? `Text ${shortDate(text)}` : null,
+    ].filter(Boolean)
+    return (
+      <div className={parts.length > 0 ? 'text-slate-600' : 'text-slate-400'}>
+        <span className="font-medium text-slate-700">{label}:</span> {parts.length > 0 ? parts.join(' · ') : 'Not sent'}
+      </div>
+    )
+  }
+  return (
+    <>
+      {line('3-day', pro.onboarding_reminder_sent_at, pro.onboarding_text_sent_at)}
+      {line('7-day', pro.onboarding_final_reminder_sent_at, pro.onboarding_final_text_sent_at)}
+    </>
+  )
+}
+
 function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1)
 }
@@ -72,7 +114,7 @@ function capitalize(value: string): string {
 // Every Tidy Pro at a glance: where they work, what they offer, whether customers can
 // book them, and how they're doing. Click a name for the full profile.
 export default async function AdminTidyProsPage({ searchParams }: { searchParams: Promise<Filters> }) {
-  const { search = '', status = '', service, acceptance = '', favorite = '' } = await searchParams
+  const { search = '', status = '', service, acceptance = '', favorite = '', reminded = '' } = await searchParams
   // Each checked service arrives as its own ?service= value.
   const services = normalizeServices([service ?? []].flat())
   const admin = createAdminClient()
@@ -82,7 +124,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
     admin
       .from('tidypro_profiles')
       .select(
-        'id, city, state, zip_code, travel_radius_miles, services_provided, rating, review_count, is_verified, is_insured, uses_organic_products, cleaner_status, active_for_booking, is_away, profile_photo_url, bio, availability, time_off, time_zone, stripe_onboarding_completed, latitude, longitude, push_consent'
+        'id, city, state, zip_code, travel_radius_miles, services_provided, rating, review_count, is_verified, is_insured, uses_organic_products, cleaner_status, active_for_booking, is_away, profile_photo_url, bio, availability, time_off, time_zone, stripe_onboarding_completed, latitude, longitude, push_consent, email_notifications_enabled, onboarding_reminder_sent_at, onboarding_final_reminder_sent_at, onboarding_text_sent_at, onboarding_final_text_sent_at'
       ),
     getAllAcceptanceStats(admin),
     admin.from('admin_favorite_tidy_pros').select('pro_id'),
@@ -138,16 +180,17 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
       (!status || (r.pro?.cleaner_status ?? 'applied') === status) &&
       (services.length === 0 || providesServices(r.pro?.services_provided, services)) &&
       (acceptance !== 'low' || r.lowAcceptance) &&
-      (favorite !== 'yes' || r.favorite)
+      (favorite !== 'yes' || r.favorite) &&
+      (reminded !== 'yes' || hasOnboardingReminder(r.pro))
   )
-  const hasFilters = !!(search || status || services.length || acceptance || favorite)
+  const hasFilters = !!(search || status || services.length || acceptance || favorite || reminded)
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-slate-900 mb-2">Tidy Pros</h1>
       <p className="text-sm text-slate-500 mb-6">
         Every Tidy Pro, with what they offer and how they&apos;re doing. Acceptance rate counts only requests they answered; it&apos;s flagged below{' '}
-        {Math.round(ACCEPTANCE_RATE_THRESHOLD * 100)}% once they&apos;ve answered a few. Responses shows the share of requests they answered before their time ran out and how long they took on average; Tidy Pros flagged red there or rated below {LOW_RATING.toFixed(1)} are listed last in customers&apos; search results. Prices are each Tidy Pro&apos;s whole-home rate, take-home → what the customer pays. Click a name to see their profile as customers do, with every room and add-on price.
+        {Math.round(ACCEPTANCE_RATE_THRESHOLD * 100)}% once they&apos;ve answered a few. Responses shows the share of requests they answered before their time ran out and how long they took on average; Tidy Pros flagged red there or rated below {LOW_RATING.toFixed(1)} are listed last in customers&apos; search results. Prices are each Tidy Pro&apos;s whole-home rate, take-home → what the customer pays. Click a name to see their profile as customers do, with every room and add-on price. Onboarding reminders shows when a Tidy Pro who hadn&apos;t finished setting up was sent the 3-day and 7-day reminders, by email and by text (texts only go to those who opted in).
       </p>
 
       {(error || tidyProsError) && (
@@ -220,6 +263,13 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
             <option value="yes">Favorites only</option>
           </select>
         </label>
+        <label className="text-xs font-semibold text-slate-500">
+          Onboarding reminders
+          <select name="reminded" defaultValue={reminded} className="mt-1 block w-44 text-sm font-normal text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
+            <option value="">Everyone</option>
+            <option value="yes">Sent a reminder</option>
+          </select>
+        </label>
         <button type="submit" className="text-sm font-semibold text-white bg-brand rounded-lg px-4 py-1.5">
           Filter
         </button>
@@ -249,6 +299,7 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
                 <th className={TH}>Area</th>
                 <th className={TH}>Availability</th>
                 <th className={TH}>Checks</th>
+                <th className={TH}>Onboarding reminders</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -374,12 +425,15 @@ export default async function AdminTidyProsPage({ searchParams }: { searchParams
                       <div className={push.tone}>{push.label}</div>
                       <AmendmentStatusList statuses={amendmentsById.get(profile.id)} />
                     </td>
+                    <td className="px-4 py-3 text-xs whitespace-nowrap">
+                      <OnboardingReminders pro={pro} />
+                    </td>
                   </tr>
                 )
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-400">
+                  <td colSpan={12} className="px-4 py-10 text-center text-sm text-slate-400">
                     {hasFilters ? 'No Tidy Pros match these filters.' : 'No Tidy Pros yet.'}
                   </td>
                 </tr>
