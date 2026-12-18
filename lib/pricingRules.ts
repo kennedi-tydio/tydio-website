@@ -179,8 +179,14 @@ export interface ValidatedTask {
   // buildValidatedTaskPool), so only what runs past it is charged. The home-size
   // multiplier and the surcharges still apply to the task in full.
   priced_minutes?: number
+  // One of the Standard / Deep Cleaning add-ons, as a Tidy Task (lib/taskAddOns).
+  // flat_price is the Tidy Pro's add-on price × quantity; unit_price is null
+  // (and flat_price 0) until a Tidy Pro is picked: the price is pending.
+  add_on?: TaskAddOnLine
   unusual_notes?: string
 }
+
+export type TaskAddOnLine = { key: string; quantity: number; unit_price: number | null }
 
 // A task's time on site at this home: its base minutes, scaled by the square
 // footage multiplier for tasks whose time grows with the size of the home.
@@ -203,6 +209,7 @@ export interface TaskLineItem {
   scales_with_home_size?: boolean
   // Set when only part of the task's time is charged (see ValidatedTask).
   priced_minutes?: number
+  add_on?: TaskAddOnLine
   unusual_notes?: string
 }
 
@@ -288,6 +295,7 @@ export function calculatePrice(
     ...(task.flat_price != null ? { flat_price: task.flat_price } : {}),
     ...(task.scales_with_home_size === true ? { scales_with_home_size: true } : {}),
     ...(task.priced_minutes != null ? { priced_minutes: task.priced_minutes } : {}),
+    ...(task.add_on ? { add_on: task.add_on } : {}),
     unusual_notes: task.unusual_notes,
   }))
 

@@ -9,6 +9,7 @@ import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, normalizeFullServ
 import { loadFullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { typicalTaskDollars } from '@/lib/upfrontPrices'
 import { resolveStatePricing } from './taskPricing'
+import { convertLegacyAddOnTasks } from '@/lib/legacyAddOnTasks'
 import { completeBookingPayout, getUnreadMessageCountForUser } from '@/lib/bookings'
 import { CLEANER_CANCELLED_REASON, RESPONSE_EXPIRED_REASON, bookingsBeingReplaced, isAwaitingReplacements } from '@/lib/bookingRequestGroups'
 
@@ -77,6 +78,17 @@ export default async function DashboardPage({
   // (they went Back to add a task): keep them. Older ones were abandoned.
   const selectionsAreRecent =
     !!draft?.updated_at && Date.parse(draft.updated_at) > Date.parse(isoHoursAgo(SELECTIONS_KEPT_FOR_HOURS))
+
+  // Unbooked tasks saved before add-ons were priced by each Tidy Pro (inside
+  // the refrigerator, interior windows, dishes...) now need a count first.
+  if (draft) {
+    const converted = convertLegacyAddOnTasks((draft.task_list as TidyTask[] | null) ?? [])
+    if (converted.changed) {
+      draft.task_list = converted.tasks as never
+      const { error } = await admin.from('booking_drafts').update({ task_list: converted.tasks as never }).eq('id', draft.id)
+      if (error) console.error('Failed to save converted add-on tasks', error)
+    }
+  }
 
   const { data: upcomingBookingRows } = await admin
     .from('bookings')

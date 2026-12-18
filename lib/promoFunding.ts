@@ -20,6 +20,8 @@ import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import { combineWithFullService, priceTasksPart } from '@/lib/bookingPricing'
 import type { FullServiceSelection } from '@/lib/fullService'
 import { quoteForTidyPro } from '@/lib/fullServiceBooking'
+import { hasAddOnTasks } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPro } from '@/lib/taskAddOnPricing'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -223,9 +225,11 @@ export async function quoteDraftServicePrice(
   if (!statePricing.configured) return null
 
   const squareFootage = await resolveLocationSquareFootage(admin, input.customerId, input.location)
+  // Add-on tasks at this Tidy Pro's add-on prices; null if they don't offer one.
+  const addOnPrices = hasAddOnTasks(tasks) ? await addOnPricesForTidyPro(admin, input.tidyProId) : {}
   let breakdown
   try {
-    breakdown = priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage)
+    breakdown = priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage, addOnPrices)
   } catch {
     return null
   }

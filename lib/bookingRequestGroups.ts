@@ -4,7 +4,10 @@ import { requiredServicesForTasks } from '@/lib/tidyProServices'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { findAvailableCleaners, type CleanerMatch } from '@/lib/cleanerMatching'
 import { hasAcceptanceWindowClosed } from '@/lib/bookingTime'
-import { halfRefund, lateCancelRefund } from '@/lib/pricingRules'
+import { halfRefund, lateCancelRefund, type PricingBreakdown } from '@/lib/pricingRules'
+import { hasAddOnLines, paidAddOnTotal } from '@/lib/bookingPricing'
+import { addOnTotalFor, hasAddOnTasks } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPros } from '@/lib/taskAddOnPricing'
 import { nonrefundableFeeCents, refundMinusFees } from '@/lib/stripe/refundMinusFees'
 import { withdrawPendingProposals } from '@/lib/bookingTimeProposals'
 import {
@@ -224,6 +227,10 @@ export async function getReplacementOptions(
     // The first visit of a recurring booking: whoever accepts takes every visit, so only
     // Tidy Pros free on every day it repeats (lib/recurrence).
     recurrence?: string | null
+    // What was charged (a booking): its add-on tasks' price, which a
+    // replacement mustn't be paid less than their own. A draft has none: then
+    // it's the price with tidy_pro_id.
+    pricing_breakdown?: unknown
   },
   // A replacement chain prices each Tidy Pro on their own, charging or refunding the
   // difference (lib/replacementChain), so nobody is left out for costing more.
@@ -252,7 +259,7 @@ export async function getReplacementOptions(
   )
 
   const alreadyAsked = new Set([booking.tidy_pro_id, ...(booking.id ? await cleanersAskedWith(admin, booking.id) : [])])
-  const others = cleaners.filter((c) => !alreadyAsked.has(c.id))
+  const others = await withAddOnTasks(admin, booking, cleaners.filter((c) => !alreadyAsked.has(c.id)), anyPrice)
   if (!fullService) return others
 
   // Standard / Deep Cleaning carries over at the price already paid, so only
@@ -267,6 +274,32 @@ export async function getReplacementOptions(
   return others.filter((c) => {
     const quote = quotes.get(c.id)
     return quote != null && (anyPrice || quote.customer_total <= fullService.customer_total)
+  })
+}
+
+// Add-on tasks (inside the refrigerator, interior windows...) are priced by
+// each Tidy Pro, like Standard / Deep Cleaning: only Tidy Pros who offer every
+// one, for no more than was paid for them (any price in a replacement chain,
+// which re-prices each Tidy Pro).
+async function withAddOnTasks<T extends { id: string }>(
+  admin: Admin,
+  booking: { tidy_pro_id: string | null; task_list: unknown; pricing_breakdown?: unknown },
+  cleaners: T[],
+  anyPrice: boolean
+): Promise<T[]> {
+  const tasks = (booking.task_list as TidyTask[] | null) ?? []
+  if (!hasAddOnTasks(tasks) || cleaners.length === 0) return cleaners
+  const ids = [...cleaners.map((c) => c.id), ...(booking.tidy_pro_id ? [booking.tidy_pro_id] : [])]
+  const prices = await addOnPricesForTidyPros(admin, ids)
+  const breakdown = booking.pricing_breakdown as PricingBreakdown | null | undefined
+  const paid = hasAddOnLines(breakdown)
+    ? paidAddOnTotal(breakdown)
+    : booking.tidy_pro_id
+      ? addOnTotalFor(tasks, prices.get(booking.tidy_pro_id) ?? {})
+      : null
+  return cleaners.filter((c) => {
+    const total = addOnTotalFor(tasks, prices.get(c.id) ?? {})
+    return total != null && (anyPrice || (paid != null && total <= paid))
   })
 }
 

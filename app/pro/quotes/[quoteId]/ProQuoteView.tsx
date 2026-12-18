@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import type { TidyTask } from '@/app/dashboard/types'
 import type { QuoteRequestStatus } from '@/lib/quoteRequests'
 import { laundryDetailLabel } from '@/lib/laundry'
+import { taskAddOnDetail } from '@/lib/taskAddOns'
 import { petDetailLabel } from '@/lib/petTasks'
 import { MAX_QUOTE_PRICE, MIN_QUOTE_PRICE, isValidQuotePrice, needsQuote } from '@/lib/taskQuotes'
 import PetTaskDetails from '@/app/components/PetTaskDetails'
@@ -206,6 +207,7 @@ export default function ProQuoteView(props: Props) {
             const quote = needsQuote(task)
             const meta = [
               task.room,
+              taskAddOnDetail(task),
               task.dirtLevel ? DIRT_LABEL[task.dirtLevel] : null,
               laundryDetailLabel(task),
               petDetailLabel(task),

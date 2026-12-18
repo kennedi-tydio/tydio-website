@@ -34,6 +34,8 @@ import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { isTaskPriceable } from './isTaskPriceable'
 import { QUOTE_PLACEHOLDER_MINUTES } from '@/lib/taskQuotes'
+import { addOnTaskPrice, hasBrokenAddOn, taskAddOn, type AddOnPrices } from '@/lib/taskAddOns'
+import { convertLegacyAddOnTasks } from '@/lib/legacyAddOnTasks'
 import type { DirtLevel, LaundryLoads, TidyTask } from './types'
 
 export { isTaskPriceable } from './isTaskPriceable'
@@ -42,6 +44,44 @@ export class UnpriceableTaskError extends Error {
   constructor(task: TidyTask) {
     super(`Task "${task.name || task.id}" has no resolvable price tier`)
     this.name = 'UnpriceableTaskError'
+  }
+}
+
+// The Tidy Pro being priced doesn't offer an add-on in the task list (they've
+// switched it off). Search leaves them out; checkout refuses.
+export class AddOnNotOfferedError extends Error {
+  constructor(task: TidyTask) {
+    super(`This Tidy Pro doesn't offer "${task.name || task.id}"`)
+    this.name = 'AddOnNotOfferedError'
+  }
+}
+
+// An add-on task (lib/taskAddOns): the Tidy Pro's add-on price × how many,
+// plus the mess-level and additional-issue charges like any other task. Its
+// time on site is the add-on's time per unit. With no Tidy Pro yet
+// (addOnPrices null) its add-on part is pending: charged at 0 for now.
+function addOnTaskToValidatedTask(task: TidyTask, addOnPrices: AddOnPrices | null): ValidatedTask {
+  const info = taskAddOn(task)
+  if (!info) throw new UnpriceableTaskError(task)
+  let unitPrice: number | null = null
+  let price = 0
+  if (addOnPrices) {
+    const p = addOnTaskPrice(info, addOnPrices)
+    if (p == null) throw new AddOnNotOfferedError(task)
+    unitPrice = addOnPrices[info.addOn.key]!
+    price = p
+  }
+  const dirtLevel: DirtLevel = task.dirtLevel ?? 'standard'
+  return {
+    normalized_task_name: task.name || info.addOn.label,
+    tier: 'Add-on',
+    estimated_minutes: info.addOn.fallbackMinutesPerUnit * info.quantity,
+    has_estimated_duration: false,
+    cleaning_type_surcharge: CLEANING_TYPE_SURCHARGE[dirtLevel],
+    additional_issue_surcharge: task.unusual.length * ADDITIONAL_ISSUE_SURCHARGE_PER_ITEM,
+    flat_price: price,
+    add_on: { key: info.addOn.key, quantity: info.quantity, unit_price: unitPrice },
+    unusual_notes: [...task.unusual, task.notes].filter(Boolean).join('; ') || undefined,
   }
 }
 
@@ -206,11 +246,14 @@ function regularTaskToValidatedTask(task: TidyTask): ValidatedTask {
   }
 }
 
-export function taskToValidatedTasks(task: TidyTask): ValidatedTask[] {
+// addOnPrices: the Tidy Pro's add-on prices (lib/taskAddOns), or null before
+// one is picked, when add-on tasks are pending.
+export function taskToValidatedTasks(task: TidyTask, addOnPrices: AddOnPrices | null = null): ValidatedTask[] {
   // Never booked until the customer has finished it (see isTaskPriceable).
   if (task.needsReview) throw new UnpriceableTaskError(task)
   if (task.laundryService) return laundryServiceTaskToValidatedTasks(task)
   if (task.laundryLoads) return laundryTaskToValidatedTasks(task.laundryLoads)
+  if (task.addOn != null) return [addOnTaskToValidatedTask(task, addOnPrices)]
   if (typeof task.hasDishwasher === 'boolean') return [dishTaskToValidatedTask(task)]
   if (isEntireHomeRoom(task.room)) return [entireHomeTaskToValidatedTask(task)]
   return [regularTaskToValidatedTask(task)]
@@ -243,9 +286,9 @@ function fullCycleItemsForPair(task: TidyTask, items: ValidatedTask[], tasks: Ti
 
 type TaskItems = { task: TidyTask; items: ValidatedTask[]; fullCycle: boolean }
 
-function itemsPerTask(tasks: TidyTask[]): TaskItems[] {
+function itemsPerTask(tasks: TidyTask[], addOnPrices: AddOnPrices | null = null): TaskItems[] {
   return tasks.map((task) => {
-    const items = taskToValidatedTasks(task)
+    const items = taskToValidatedTasks(task, addOnPrices)
     const pairItems = fullCycleItemsForPair(task, items, tasks)
     // Laundry run at home while the Tidy Pro does the other tasks. A laundromat
     // trip isn't: they're away for it, so it adds to the visit and covers nothing.
@@ -262,8 +305,8 @@ function itemsPerTask(tasks: TidyTask[]): TaskItems[] {
 // Atlanta ($53 an hour), 1 Wash & dry load with 3 hours of other tasks is
 // $106 + $53 = $159, plus those tasks' surcharges and multiplier. Other laundry
 // (fold, iron, start a load) is charged on top as before.
-export function buildValidatedTaskPool(tasks: TidyTask[]): ValidatedTask[] {
-  const perTask = itemsPerTask(tasks)
+export function buildValidatedTaskPool(tasks: TidyTask[], addOnPrices: AddOnPrices | null = null): ValidatedTask[] {
+  const perTask = itemsPerTask(tasks, addOnPrices)
   let coverMinutes = perTask
     .filter(({ fullCycle }) => fullCycle)
     .reduce((sum, { items }) => sum + items.reduce((s, i) => s + i.estimated_minutes, 0), 0)
@@ -321,12 +364,21 @@ export async function ensurePriceableTasks(
   draftId: string,
   allTasks: TidyTask[]
 ): Promise<TidyTask[]> {
+  // Older add-on tasks (inside the refrigerator...) need a count before they
+  // can be booked at the Tidy Pro's add-on price (lib/legacyAddOnTasks).
+  const converted = convertLegacyAddOnTasks(allTasks)
+  if (converted.changed) {
+    allTasks = converted.tasks
+    const { error } = await admin.from('booking_drafts').update({ task_list: allTasks as never }).eq('id', draftId)
+    if (error) console.error('Failed to save converted add-on tasks', error)
+  }
   // Laundry tasks are priced from their quantity, never an AI estimate. Pet
   // tasks are only ever estimated from their checked photos (Add Task), so a
   // text-only estimate is never backfilled for one.
   const needsEstimate = allTasks.filter(
     // A split task needing review waits for the customer's own details.
-    (t) => !isTaskPriceable(t) && !isEntireHomeRoom(t.room) && !t.laundryService && !t.pet && !t.needsReview
+    // A broken add-on (renamed, bad count) needs the customer to edit it too.
+    (t) => !isTaskPriceable(t) && !isEntireHomeRoom(t.room) && !t.laundryService && !t.pet && !t.needsReview && !hasBrokenAddOn(t)
   )
   if (needsEstimate.length === 0) return allTasks
 
@@ -368,9 +420,10 @@ export function priceTaskListForState(
   tasks: TidyTask[],
   state: string,
   medianFourHourPrice: number,
-  squareFootage: SquareFootage | null = null
+  squareFootage: SquareFootage | null = null,
+  addOnPrices: AddOnPrices | null = null
 ): PricingBreakdown {
-  const pool = buildValidatedTaskPool(tasks)
+  const pool = buildValidatedTaskPool(tasks, addOnPrices)
   const breakdown = calculatePrice(pool, state, medianFourHourPrice, squareFootage)
   // total_task_minutes is the booking's length (availability checks and the
   // stored estimated_duration_minutes): the visit duration, which reserves

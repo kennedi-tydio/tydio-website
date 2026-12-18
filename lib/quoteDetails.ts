@@ -204,7 +204,9 @@ function taskPricingLines(b: PricingBreakdown): string[] {
     ...b.task_list.map((t) =>
       [
         t.name,
-        t.flat_price != null ? `flat ${money(t.flat_price)}` : `${t.tier} tier`,
+        t.add_on
+          ? `add-on ${t.add_on.quantity} × ${t.add_on.unit_price != null ? money(t.add_on.unit_price) : "Tidy Pro's price"}`
+          : t.flat_price != null ? `flat ${money(t.flat_price)}` : `${t.tier} tier`,
         t.has_estimated_duration ? `${t.estimated_minutes} min` : null,
         t.priced_minutes != null && t.priced_minutes !== t.estimated_minutes ? `${t.priced_minutes} min charged` : null,
         t.cleaning_type_surcharge ? `cleaning type +${money(t.cleaning_type_surcharge)}` : null,

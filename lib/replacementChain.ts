@@ -24,7 +24,8 @@ import { getOrCreateStripeCustomerId } from '@/lib/stripe/customer'
 import { stripePercentageForPaymentMethod } from '@/lib/stripe/cardFees'
 import { cardFailureMessage } from '@/lib/stripe/paymentFailure'
 import { cleanerPayoutForServicePrice, netOfStripeFee, servicePriceForCleaner, stripePercentageForCardCountry, type PricingBreakdown } from '@/lib/pricingRules'
-import { combineWithFullService } from '@/lib/bookingPricing'
+import { combineWithFullService, hasAddOnLines, repriceAddOnLines } from '@/lib/bookingPricing'
+import { addOnPricesForTidyPros } from '@/lib/taskAddOnPricing'
 import { buildSnapshot, checklistInsertRows, fullServiceLabel, quotesForTidyPros, readSnapshot, type FullServiceSnapshot } from '@/lib/fullServiceBooking'
 import type { FullServiceSelection } from '@/lib/fullService'
 import { computeIsTopTidyPro, haversineDistanceMiles, type CleanerMatch } from '@/lib/cleanerMatching'
@@ -188,10 +189,14 @@ export async function priceReplacements(
       : Promise.resolve({ data: null }),
   ])
 
-  const taskPart = taskPartOf(booking, snapshot)
+  const bookedTaskPart = taskPartOf(booking, snapshot)
+  // Add-on tasks (inside the refrigerator...) at each Tidy Pro's own add-on prices.
+  const addOnPrices = hasAddOnLines(bookedTaskPart) ? await addOnPricesForTidyPros(admin, tidyProIds) : null
   for (const pro of pros ?? []) {
     const quote = quotes.get(pro.id)
     if (!quote) continue
+    const taskPart = addOnPrices ? repriceAddOnLines(bookedTaskPart, addOnPrices.get(pro.id) ?? {}) : bookedTaskPart
+    if (!taskPart) continue
     const fullService = buildSnapshot(selection, quote, { minutes: snapshot.duration_minutes, source: snapshot.duration_source })
     const breakdown = combineWithFullService(taskPart, quote, taskPart.total_task_minutes)
     const distanceMiles =

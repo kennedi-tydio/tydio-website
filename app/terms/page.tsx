@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: 'Terms and Conditions — Tydio' }
 // private booking content actually work. The rules restated here live in code: keep
 // them in step with lib/pricingRules.ts, lib/bookingTime.ts, lib/bookingRequestGroups.ts,
 // lib/tidyProCancellation.ts, lib/bookingIncidents.ts, lib/recurrence.ts,
-// lib/recurringBookings.ts and lib/recurringPayments.ts, and with the FAQ
+// lib/recurringBookings.ts, lib/recurringPayments.ts and lib/taskAddOns.ts (add-on
+// Tidy Tasks at the Tidy Pro's add-on prices), and with the FAQ
 // (app/components/faq/faqContent.ts). The Standard and Deep Cleaning section appears
 // once customers can book them (FULL_SERVICE_CUSTOMER_ENABLED), which shifts the
 // numbers of later sections, so cross-references use SectionRef rather than a number.
@@ -558,7 +559,11 @@ export default function TermsPage() {
               <List items={[
                 <><strong>Booking price:</strong> the price of the Tidy Tasks you chose (based on how long each takes, how
                 much cleaning it needs, any additional issues you select, and, for floor and Entire home tasks, the size of
-                your home), plus, for a Standard or Deep Cleaning, the Tidy Pro&rsquo;s own price for the rooms and add-ons
+                your home). A Tidy Task that is one of the add-ons shown in the app (such as cleaning inside the refrigerator or oven,
+                interior windows, or washing dishes) is instead charged at the chosen Tidy Pro&rsquo;s own price for that
+                add-on, multiplied by how many you enter (for example, windows or sink loads), plus the charges for how much
+                cleaning it needs and any additional issues you select. Its price is shown as pending until you choose a
+                Tidy Pro, and only Tidy Pros who offer it are shown. The Booking price also includes, for a Standard or Deep Cleaning, the Tidy Pro&rsquo;s own price for the rooms and add-ons
                 you chose. It also includes any charges for the Tidy Pro you chose: a <strong>travel fee</strong> if they are
                 more than 5 miles from you ($5 for over 5 and up to 10 miles, $10 up to 15, $15 up to 20, and $20 up to 25),
                 and <strong>$5</strong> if they are a <strong>Top Tidy Pro</strong>. These are included in the Booking price
@@ -636,7 +641,8 @@ export default function TermsPage() {
             <p>
               <strong>Prices are set by each Tidy Pro.</strong> Each Tidy Pro sets their own prices for Standard and Deep
               Cleaning and for add-ons. Your price depends on the Tidy Pro, the service, your home&rsquo;s size, the rooms
-              and add-ons you choose, and any Tidy Tasks you add, which are priced as usual. You will see the total for each
+              and add-ons you choose, and any Tidy Tasks you add, which are priced as usual (a Tidy Task that is an add-on is
+              charged at that Tidy Pro&rsquo;s add-on price). You will see the total for each
               Tidy Pro before you book, and you pay the total shown for the Tidy Pro you choose. Tydio&rsquo;s platform fee is
               20% of that price; the Tidy Pro receives the rest, plus any tips. The home size on your saved address must be
               accurate, because it is used to price your booking. The length of a visit shown in the app is an estimate
@@ -686,7 +692,7 @@ export default function TermsPage() {
                 charged when it is booked, about 7 days ahead, and sent to the Tidy Pro as a request, until one is
                 accepted.</>,
                 <><strong>How prices can change.</strong> Each later visit is priced when it is booked, using the prices then
-                in effect: Tidy Task prices, your Tidy Pro&rsquo;s Standard and Deep Cleaning prices, the travel fee, and Top
+                in effect: Tidy Task prices, your Tidy Pro&rsquo;s Standard and Deep Cleaning prices and add-on prices, the travel fee, and Top
                 Tidy Pro status. So a later visit can cost more or less than earlier ones. A promo code applies to the first
                 visit only. When a visit is booked, we notify you of its price, including booking fees, and you can see it in
                 your Bookings before it is charged. We notify you again with the amount when we charge it. A visit&rsquo;s price does not change after it is booked.</>,

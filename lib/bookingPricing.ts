@@ -28,16 +28,23 @@ import type { TidyTask } from '@/app/dashboard/types'
 import type { SquareFootage } from './squareFootage'
 import { round2 } from './fullService'
 import type { FullServiceQuote } from './fullServicePricing'
+import type { AddOnPrices } from './taskAddOns'
 
 // The Tidy Tasks part. A booking with only Standard / Deep Cleaning has no
 // tasks, which prices at zero rather than throwing like calculatePrice.
+//
+// addOnPrices: the chosen Tidy Pro's add-on prices (lib/taskAddOnPricing), for
+// add-on tasks like inside the refrigerator. Without them those are pending
+// (charged at 0): only for showing a price before a Tidy Pro is picked, never
+// for charging. Throws AddOnNotOfferedError when the Tidy Pro doesn't offer one.
 export function priceTasksPart(
   tasks: TidyTask[],
   state: string,
   medianFourHourPrice: number,
-  squareFootage: SquareFootage | null
+  squareFootage: SquareFootage | null,
+  addOnPrices: AddOnPrices | null = null
 ): PricingBreakdown {
-  if (tasks.length > 0) return priceTaskListForState(tasks, state, medianFourHourPrice, squareFootage)
+  if (tasks.length > 0) return priceTaskListForState(tasks, state, medianFourHourPrice, squareFootage, addOnPrices)
   return {
     pricing_version: PRICING_VERSION,
     state,
@@ -90,4 +97,45 @@ export function bookingDurationMinutes(
   fullServiceMinutes: number
 ): number {
   return visitDurationMinutes(tasks, squareFootage, fullServiceMinutes)
+}
+
+// ── Add-on tasks on a booking already made ───────────────────────────────────
+
+// What the customer paid for a booking's add-on tasks (inside the
+// refrigerator, interior windows...), before their mess-level and
+// additional-issue charges, which are the same with every Tidy Pro.
+export function paidAddOnTotal(breakdown: Pick<PricingBreakdown, 'task_list'> | null | undefined): number {
+  return round2((breakdown?.task_list ?? []).reduce((sum, t) => sum + (t.add_on ? t.flat_price ?? 0 : 0), 0))
+}
+
+export function hasAddOnLines(breakdown: Pick<PricingBreakdown, 'task_list'> | null | undefined): boolean {
+  return (breakdown?.task_list ?? []).some((t) => t.add_on != null)
+}
+
+// A booking's Tidy Tasks part with its add-on tasks re-priced at another Tidy
+// Pro's add-on prices (a replacement), or null when they don't offer one. The
+// rest of the tasks keep what they cost.
+export function repriceAddOnLines(taskPart: PricingBreakdown, addOnPrices: AddOnPrices): PricingBreakdown | null {
+  let diff = 0
+  const taskList = []
+  for (const line of taskPart.task_list) {
+    if (!line.add_on) {
+      taskList.push(line)
+      continue
+    }
+    const unit = addOnPrices[line.add_on.key as keyof AddOnPrices]
+    if (unit == null) return null
+    const price = round2(unit * line.add_on.quantity)
+    diff += price - (line.flat_price ?? 0)
+    taskList.push({ ...line, flat_price: price, add_on: { ...line.add_on, unit_price: unit } })
+  }
+  const total = round2(taskPart.total_customer_charge + diff)
+  return {
+    ...taskPart,
+    task_list: taskList,
+    flat_price_total: round2(taskPart.flat_price_total + diff),
+    total_customer_charge: total,
+    cleaner_payout: round2(total * CLEANER_PAYOUT_RATE),
+    platform_fee: round2(total * PLATFORM_FEE_RATE),
+  }
 }

@@ -15,6 +15,8 @@ import {
 } from '@/lib/notifications'
 import { resolveStatePricing, resolveLocationSquareFootage } from '@/app/dashboard/taskPricing'
 import { bookingDurationMinutes, combineWithFullService, priceTasksPart } from '@/lib/bookingPricing'
+import { hasAddOnTasks, offersTaskAddOns } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPros } from '@/lib/taskAddOnPricing'
 import { requiredServiceForFullService, type FullServiceSelection } from '@/lib/fullService'
 import { bookableSelection, fullServiceMinutes, quotesForTidyPros } from '@/lib/fullServiceBooking'
 import { servicePriceForCleaner } from '@/lib/pricingRules'
@@ -366,9 +368,16 @@ export async function newTidyProOptions(admin: Admin, series: RecurringSeries): 
   // and anyone who can't do all of it is left out.
   const others = cleaners.filter((c) => c.id !== series.tidy_pro_id)
   const quotes = fullService ? await quotesForTidyPros(admin, others.map((c) => c.id), fullService, squareFootage) : null
+  // Add-on tasks the same way: each at their own add-on prices.
+  const addOnPrices = hasAddOnTasks(tasks) ? await addOnPricesForTidyPros(admin, others.map((c) => c.id)) : null
   return others
-    .filter((c) => !quotes || quotes.has(c.id))
-    .map((c) => ({ ...c, price: servicePriceForCleaner(combineWithFullService(breakdown, quotes?.get(c.id) ?? null).total_customer_charge, c) }))
+    .filter((c) => (!quotes || quotes.has(c.id)) && (!addOnPrices || offersTaskAddOns(tasks, addOnPrices.get(c.id) ?? {})))
+    .map((c) => {
+      const taskPart = addOnPrices
+        ? priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage, addOnPrices.get(c.id) ?? {})
+        : breakdown
+      return { ...c, price: servicePriceForCleaner(combineWithFullService(taskPart, quotes?.get(c.id) ?? null).total_customer_charge, c) }
+    })
 }
 
 export async function loadCustomerSeries(admin: Admin, customerId: string, seriesId: string): Promise<RecurringSeries | null> {

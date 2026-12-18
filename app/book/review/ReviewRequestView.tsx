@@ -9,6 +9,7 @@ import type { TidyTask } from '@/app/dashboard/types'
 import { lateCancelRefund } from '@/lib/pricingRules'
 import { MAX_ENTRY_INSTRUCTIONS_LENGTH } from '@/lib/entryInstructions'
 import { laundryDetailLabel } from '@/lib/laundry'
+import { taskAddOnDetail } from '@/lib/taskAddOns'
 import { endReviewDetour, startReviewDetour } from '@/lib/reviewDetour'
 import { formatEstimatedMinutes, isPetTask, petDetailLabel } from '@/lib/petTasks'
 import { VerifiedCheck } from '@/app/components/VerifiedCheck'
@@ -458,6 +459,7 @@ export default function ReviewRequestView({
                   : null
                 const pet = isPetTask(task)
                 const meta = [
+                  taskAddOnDetail(task),
                   dirtLabel,
                   laundryDetailLabel(task),
                   petDetailLabel(task),

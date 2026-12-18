@@ -18,6 +18,8 @@ import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
 import { dropUnmatchedLaundryLinks } from '@/lib/laundry'
 import { restoreBookingTasks } from '@/lib/bookingRequestGroups'
 import { placeBooking } from '@/lib/placeBooking'
+import { ADD_ON_UNAVAILABLE_MESSAGE, hasAddOnTasks, offersTaskAddOns } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPro } from '@/lib/taskAddOnPricing'
 import { defaultPaymentMethodId } from '@/lib/defaultPaymentMethod'
 import { followUpPlacedBooking } from '@/lib/bookingPlacedFollowUp'
 import { notifyCustomer } from '@/lib/customerNotifications'
@@ -119,6 +121,9 @@ async function tidyProCanTake(admin: Admin, input: QuoteRequestInput, tasks: Tid
   const fullServiceDuration = fullService ? (await fullServiceMinutes(fullService, squareFootage)).minutes : 0
   if (fullService && !(await quoteForTidyPro(admin, input.tidyProId, fullService, squareFootage))) {
     return 'This Tidy Pro can’t do this cleaning any more. Please go back and choose another Tidy Pro.'
+  }
+  if (hasAddOnTasks(tasks) && !offersTaskAddOns(tasks, await addOnPricesForTidyPro(admin, input.tidyProId))) {
+    return ADD_ON_UNAVAILABLE_MESSAGE
   }
   let duration: number
   try {

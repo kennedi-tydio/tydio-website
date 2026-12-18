@@ -10,7 +10,7 @@ type Admin = ReturnType<typeof createAdminClient>
 //
 // Version 1.0 is the first final version. Acceptances logged before it record only a
 // date ("November 23, 2026"), so they don't count as accepting 1.0.
-export const TERMS_VERSION = '1.1'
+export const TERMS_VERSION = '1.2'
 export const TERMS_LAST_UPDATED = 'December 17, 2026'
 export const PRIVACY_VERSION = '1.0'
 export const PRIVACY_EFFECTIVE_DATE = 'November 30, 2026'

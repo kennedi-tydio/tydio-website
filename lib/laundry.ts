@@ -1,4 +1,5 @@
 import { petDetailLabel, type PetTaskDetails } from './petTasks'
+import { taskAddOnDetail, type TaskAddOnInfo } from './taskAddOns'
 
 // Each laundry service is its own Tidy Task: a basket count for wash/dry/
 // wash & dry/fold, plus a separate machine-load count for wash/dry/wash & dry,
@@ -335,10 +336,11 @@ export function laundryDetailLabel(task: LaundryFields): string | null {
 // the laundry service and quantity (or pet task details) attached so they
 // know how much to do.
 export function bookedTaskName(
-  task: LaundryFields & { name: string; room: string; pet?: PetTaskDetails | null }
+  task: LaundryFields & { name: string; room: string; pet?: PetTaskDetails | null; addOn?: TaskAddOnInfo | null }
 ): string {
   const name = task.name || task.room
-  const detail = laundryDetailLabel(task) ?? petDetailLabel(task)
+  // Add-ons: how many ("Clean interior windows (12 windows)").
+  const detail = laundryDetailLabel(task) ?? petDetailLabel(task) ?? taskAddOnDetail(task)
   return detail ? `${name} (${detail})` : name
 }
 

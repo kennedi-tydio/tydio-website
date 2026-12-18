@@ -22,6 +22,7 @@ import { SQUARE_FOOTAGE_MULTIPLIER } from '@/lib/pricingRules'
 import { SQUARE_FOOTAGE_OPTIONS } from '@/lib/squareFootage'
 import type { AddOnRate } from '@/lib/fullServiceRates'
 import { saveFullServiceRatesAction } from './actions'
+import { ADD_ON_UNIT_HINT } from '@/lib/taskAddOns'
 
 // Every amount on this page is what the Tidy Pro earns. Room prices are typed
 // in dollars and kept as a percentage of the whole-home price (that's what's
@@ -358,7 +359,8 @@ export default function PricingView({
         <h2 id="addons-heading" className="text-base font-bold text-slate-900 mb-1">Add-ons</h2>
         <p className="text-xs text-slate-500 mb-3">
           What you earn per item, the same whatever the home size. Turn off any you don&apos;t do. Add-on prices are shared
-          by Standard and Deep Cleaning.
+          by Standard and Deep Cleaning, and they&apos;re also what you earn when a customer books one as a Tidy Task (inside the
+          refrigerator, interior windows, dishes and so on). Turn one off and you won&apos;t get Tidy Task bookings that include it.
           {tab === 'deep' && ' Detailed baseboards, blinds, ceiling fans, doors and wall spot-cleaning are part of Deep Cleaning, so they aren’t sold as add-ons on it.'}
         </p>
         {ADD_ONS.some((a) => !isSuggestedAddOn(a.key)) && (
@@ -423,7 +425,7 @@ export default function PricingView({
                   <div className="flex items-center justify-between mt-1 text-xs">
                     <span className={valid ? 'text-slate-500' : 'text-red-600'}>
                       {valid
-                        ? `Per ${a.unit}${isSuggestedAddOn(a.key) ? ' · Tydio’s suggested price' : ''}`
+                        ? `Per ${a.unit}${isSuggestedAddOn(a.key) ? ' · Tydio’s suggested price' : ''}${a.key === 'wash_dishes' ? `. ${ADD_ON_UNIT_HINT.wash_dishes}` : ''}`
                         : 'Enter a price over $0 and up to $500'}
                     </span>
                     {!isSuggestedAddOn(a.key) && (

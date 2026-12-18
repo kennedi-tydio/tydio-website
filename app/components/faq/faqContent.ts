@@ -70,7 +70,7 @@ const TASK_LIST_FULL_CLEANING_FAQ: FaqItem = {
     },
     {
       type: 'p',
-      text: 'For tasks that cover your whole home, choose Entire home in Add One Task. It covers baseboard cleaning, window cleaning, and sweeping and mopping the floors, priced by the size of your home.',
+      text: 'For tasks that cover your whole home, choose Entire home in Add One Task. It covers baseboard cleaning, window cleaning, and sweeping and mopping the floors. Sweeping and mopping are priced by the size of your home. Windows and baseboards are add-ons: you say how many windows or rooms, and each Tidy Pro’s own price applies.',
     },
   ],
 }
@@ -146,6 +146,10 @@ const FULL_SERVICE_FAQ: FaqItem[] = [
       {
         type: 'p',
         text: 'Detailed baseboards, blinds, ceiling fans, doors and wall spot-cleaning are add-ons for Standard Cleaning and already included in Deep Cleaning. Prices shown while you choose are typical; your Tidy Pro’s exact prices are in the total you see before booking.',
+      },
+      {
+        type: 'p',
+        text: 'You can also add any of these as a Tidy Task without booking a cleaning. It’s charged at the same price your Tidy Pro sets for the add-on.',
       },
     ],
   },
@@ -334,6 +338,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'p',
             text: 'Your price is based on how long your tasks take and how messy they are (light touch-up, standard, or heavy cleaning). Whole-home and floor tasks also account for the size of your home.',
+          },
+          {
+            type: 'p',
+            text: 'Some tasks are add-ons, priced per item by each Tidy Pro: inside the refrigerator, freezer or oven, inside cabinets and drawers, windows and window tracks, changing bed linens, dishes, heavy pet hair, baseboards, blinds, ceiling fans, doors and wall spot-cleaning. You say how many when you add one, and the mess level and any additional issues are charged on top, as with any task. Their price shows as pending until you choose a Tidy Pro, and is included in each Tidy Pro’s total.',
           },
           {
             type: 'p',
@@ -932,6 +940,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           {
             type: 'p',
             text: 'Every price you enter is what you earn for that job, before tips. Room prices follow your whole-home price: if you raise it, your room prices go up with it. Add-ons are a flat price per item.',
+          },
+          {
+            type: 'p',
+            text: 'Your add-on prices are also what customers pay when they book one as a Tidy Task (inside the refrigerator, interior windows, dishes and so on), plus the usual mess-level and additional-issue charges. If you turn an add-on off, you won’t get Tidy Task bookings that include it.',
           },
           {
             type: 'note',

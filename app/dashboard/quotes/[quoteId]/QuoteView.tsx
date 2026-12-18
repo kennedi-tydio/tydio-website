@@ -7,6 +7,7 @@ import type { TidyTask } from '@/app/dashboard/types'
 import type { QuoteRequestStatus } from '@/lib/quoteRequests'
 import { lateCancelRefund } from '@/lib/pricingRules'
 import { laundryDetailLabel } from '@/lib/laundry'
+import { taskAddOnDetail } from '@/lib/taskAddOns'
 import { petDetailLabel } from '@/lib/petTasks'
 import { QUOTE_TASK_LABEL } from '@/lib/taskQuotes'
 import PetTaskDetails from '@/app/components/PetTaskDetails'
@@ -232,7 +233,7 @@ export default function QuoteView(props: Props) {
               task.quotedPrice != null
                 ? `${cleanerName.split(' ')[0]}’s quote: $${task.quotedPrice.toFixed(2)}`
                 : task.needsQuote ? QUOTE_TASK_LABEL : null
-            const meta = [task.room, laundryDetailLabel(task), petDetailLabel(task)].filter(Boolean).join(' · ')
+            const meta = [task.room, taskAddOnDetail(task), laundryDetailLabel(task), petDetailLabel(task)].filter(Boolean).join(' · ')
             return (
               <li key={task.id} className="border-b border-slate-100 py-2">
                 <p className="text-sm text-slate-700">{task.name || task.room}</p>

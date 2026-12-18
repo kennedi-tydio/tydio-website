@@ -5,6 +5,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { addOnsFor, type AddOnKey, type FullServiceSelection } from '@/lib/fullService'
 import WizardFrame, { Stepper } from '../WizardFrame'
 import { saveFullServiceStepAction } from '../actions'
+import { ADD_ON_UNIT_HINT } from '@/lib/taskAddOns'
 import { actionErrorMessage } from '@/lib/networkError'
 
 // Each Tidy Pro sets their own add-on prices, so none are shown here; the
@@ -46,7 +47,10 @@ export default function AddOnsStep({ selection }: { selection: FullServiceSelect
       <div className="flex flex-col divide-y divide-slate-100 border border-slate-100 rounded-2xl mb-4">
         {available.map((a) => (
           <div key={a.key} className="flex items-center justify-between gap-3 px-4 py-3">
-            <p className="min-w-0 text-sm text-slate-800">{a.label}</p>
+            <div className="min-w-0">
+              <p className="text-sm text-slate-800">{a.label}</p>
+              {a.key === 'wash_dishes' && <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{ADD_ON_UNIT_HINT.wash_dishes}</p>}
+            </div>
             <Stepper
               label={a.label}
               value={quantities[a.key] ?? 0}

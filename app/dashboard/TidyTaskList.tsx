@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 import { isTaskPriceable } from './isTaskPriceable'
+import { addOnQuantityLabel, taskAddOn } from '@/lib/taskAddOns'
+import { needsAddOnCount } from '@/lib/legacyAddOnTasks'
 import { QUOTE_TASK_LABEL } from '@/lib/taskQuotes'
 import type { TidyTask } from './types'
 import { RoomIcon } from '@/app/components/RoomIcon'
@@ -90,14 +92,15 @@ export default function TidyTaskList({
             {!collapsed && (
               <div className="pb-2">
                 {roomTasks.map(task => {
-                  if (task.needsReview && onEdit) {
+                  // Split from one line, or an add-on still needing how many: edit first.
+                  if ((task.needsReview || needsAddOnCount(task)) && onEdit) {
                     const label = task.name || task.room
                     return (
                       <div key={task.id} className="flex items-center gap-3 px-4 py-2.5 bg-red-50 border-l-4 border-red-400">
                         <div aria-hidden="true" className="w-5 h-5 rounded-full border-2 border-red-300 flex-shrink-0" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm text-red-700 font-medium leading-tight truncate">{label}</p>
-                          <p className="text-xs font-semibold text-red-600 mt-0.5">Needs review</p>
+                          <p className="text-xs font-semibold text-red-600 mt-0.5">{task.needsReview ? 'Needs review' : 'Tap Edit to say how many'}</p>
                         </div>
                         <button
                           type="button"
@@ -132,7 +135,10 @@ export default function TidyTaskList({
                     : null
                   // Answered when added during a Standard / Deep Cleaning booking.
                   const differentRoomLabel = task.overlapAnswer === 'different_room' ? 'A different room from your cleaning' : null
-                  const meta = [dirtLabel, dishwasherLabel, laundryLabel, petLabel, ...(task.unusual ?? []), differentRoomLabel].filter(Boolean).join(' · ')
+                  // Add-on (inside the refrigerator...): how many. Priced by each Tidy Pro.
+                  const addOn = taskAddOn(task)
+                  const addOnLabel = addOn ? addOnQuantityLabel(addOn.addOn, addOn.quantity) : null
+                  const meta = [addOnLabel, dirtLabel, dishwasherLabel, laundryLabel, petLabel, ...(task.unusual ?? []), differentRoomLabel].filter(Boolean).join(' · ')
                   const priceable = isTaskPriceable(task)
                   return (
                     <button
@@ -161,6 +167,9 @@ export default function TidyTaskList({
                         {task.notes && (
                           <p className="text-xs text-slate-400 mt-0.5 truncate italic">{task.notes}</p>
                         )}
+                        {addOn && (
+                          <p className="text-xs text-slate-500 mt-0.5">Price pending · set by your Tidy Pro</p>
+                        )}
                         {priceable && task.needsQuote === true && (
                           <p className="text-xs font-semibold text-amber-700 mt-0.5">{QUOTE_TASK_LABEL}</p>
                         )}
@@ -170,7 +179,9 @@ export default function TidyTaskList({
                               ? 'Photos expired after 7 days. Remove and re-add this task with new photos'
                               : isLaundromatPartialCycle(task)
                                 ? 'Laundromat trips are full cycles only. Remove and re-add this task as Wash & dry'
-                                : 'Price unavailable — remove and re-add this task'}
+                                : task.addOn != null
+                                  ? 'Edit this task to say how many'
+                                  : 'Price unavailable — remove and re-add this task'}
                           </p>
                         )}
                       </div>

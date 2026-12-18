@@ -30,11 +30,15 @@ import {
 import { userFacingError } from '@/lib/userFacingError'
 import {
   UnpriceableTaskError,
+  AddOnNotOfferedError,
   priceTaskListForState,
   resolveLocationSquareFootage,
   resolveStatePricing,
   visitDurationMinutes,
 } from '@/app/dashboard/taskPricing'
+import type { AddOnPrices } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPro } from '@/lib/taskAddOnPricing'
+import type { PricingBreakdown } from '@/lib/pricingRules'
 import type { SquareFootage } from '@/lib/squareFootage'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import type { TidyTask } from '@/app/dashboard/types'
@@ -126,7 +130,18 @@ export function tasksToAdd(dashboardTasks: TidyTask[], taskIds: string[], bookin
 
 // fullServiceMinutes: the booking's Standard / Deep Cleaning time (its snapshot),
 // which the visit length always includes. Time only, never price.
-type PricingContext = { state: string; medianFourHourPrice: number; squareFootage: SquareFootage | null; fullServiceMinutes?: number }
+// addOnPrices: add-on tasks (inside the refrigerator...) at the Tidy Pro's
+// add-on prices, those already on the booking at what they were booked at.
+type PricingContext = { state: string; medianFourHourPrice: number; squareFootage: SquareFootage | null; fullServiceMinutes?: number; addOnPrices?: AddOnPrices }
+
+async function bookingAddOnPrices(admin: Admin, booking: QuotableBooking): Promise<AddOnPrices> {
+  const current = booking.tidy_pro_id ? await addOnPricesForTidyPro(admin, booking.tidy_pro_id) : {}
+  const booked: AddOnPrices = {}
+  for (const line of (booking.pricing_breakdown as PricingBreakdown | null)?.task_list ?? []) {
+    if (line.add_on?.unit_price != null) booked[line.add_on.key as keyof AddOnPrices] = line.add_on.unit_price
+  }
+  return { ...current, ...booked }
+}
 
 type QuotableBooking = AddableBooking & {
   id: string
@@ -142,15 +157,16 @@ type QuotableBooking = AddableBooking & {
 // added tasks cost what they would have if booked with it.
 async function pricingContextFor(admin: Admin, booking: QuotableBooking): Promise<PricingContext | null> {
   const fullServiceMinutes = readSnapshot(booking.full_service)?.duration_minutes ?? 0
+  const addOnPrices = await bookingAddOnPrices(admin, booking)
   const breakdown = booking.pricing_breakdown as { state?: string; median_four_hour_price?: number; square_footage?: SquareFootage | null } | null
   if (breakdown?.state && typeof breakdown.median_four_hour_price === 'number') {
-    return { state: breakdown.state, medianFourHourPrice: breakdown.median_four_hour_price, squareFootage: breakdown.square_footage ?? null, fullServiceMinutes }
+    return { state: breakdown.state, medianFourHourPrice: breakdown.median_four_hour_price, squareFootage: breakdown.square_footage ?? null, fullServiceMinutes, addOnPrices }
   }
   const { data: profile } = await admin.from('profiles').select('service_area_id, city, state').eq('id', booking.user_id).maybeSingle()
   const statePricing = await resolveStatePricing(admin, profile?.service_area_id ?? null, profile ?? undefined)
   if (!statePricing.configured) return null
   const squareFootage = await resolveLocationSquareFootage(admin, booking.user_id, booking.scheduled_location as ScheduledLocation | null)
-  return { state: statePricing.state, medianFourHourPrice: statePricing.medianFourHourPrice, squareFootage, fullServiceMinutes }
+  return { state: statePricing.state, medianFourHourPrice: statePricing.medianFourHourPrice, squareFootage, fullServiceMinutes, addOnPrices }
 }
 
 export type TaskAdditionQuote = {
@@ -170,7 +186,7 @@ export type TaskAdditionQuote = {
 // paid with the booking.
 export function priceTaskAddition(bookingTasks: TidyTask[], added: TidyTask[], pricing: PricingContext, currentDuration: number | null): TaskAdditionQuote {
   const price = (tasks: TidyTask[]) =>
-    tasks.length === 0 ? 0 : priceTaskListForState(tasks, pricing.state, pricing.medianFourHourPrice, pricing.squareFootage).total_customer_charge
+    tasks.length === 0 ? 0 : priceTaskListForState(tasks, pricing.state, pricing.medianFourHourPrice, pricing.squareFootage, pricing.addOnPrices ?? {}).total_customer_charge
   const amount = round2(Math.max(0, price(dropUnmatchedLaundryLinks([...bookingTasks, ...added])) - price(bookingTasks)))
   const newDurationMinutes = visitDurationMinutes([...bookingTasks, ...added], pricing.squareFootage, pricing.fullServiceMinutes ?? 0)
   const before = currentDuration ?? visitDurationMinutes(bookingTasks, pricing.squareFootage, pricing.fullServiceMinutes ?? 0)
@@ -254,6 +270,7 @@ export async function quoteTaskAddition(admin: Admin, input: { customerId: strin
     quote = priceTaskAddition(bookingTasks, added, pricing, booking.estimated_duration_minutes)
   } catch (err) {
     if (err instanceof UnpriceableTaskError) return { error: 'We couldn’t price one of these tasks. Try editing it on your dashboard.' }
+    if (err instanceof AddOnNotOfferedError) return { error: 'Your Tidy Pro doesn’t offer one of these tasks. Please message them about it.' }
     throw err
   }
   if (quote.amount < MIN_ADDITION_CHARGE) {

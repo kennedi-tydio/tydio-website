@@ -117,7 +117,9 @@ export async function askAnotherTidyPro(
   }
 
   const fullService = readSnapshot(booking.full_service)
-  const available = await getReplacementOptions(admin, booking, { anyPrice: true })
+  // A cleaning is re-priced for whoever's chosen; Tidy Tasks keep the booking's
+  // price, so only Tidy Pros whose add-on prices are no higher can be asked.
+  const available = await getReplacementOptions(admin, booking, { anyPrice: fullService != null })
   const cleaner = available.find((c) => c.id === input.tidyProId)
   if (!cleaner) return { error: 'This Tidy Pro is no longer available. Please choose again.' }
 

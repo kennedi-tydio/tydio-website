@@ -1,6 +1,7 @@
 import type { Tier } from '@/lib/pricingRules'
 import type { LaundryService } from '@/lib/laundry'
 import type { PetTaskDetails } from '@/lib/petTasks'
+import type { TaskAddOnInfo } from '@/lib/taskAddOns'
 
 export type DirtLevel = 'light' | 'standard' | 'heavy'
 
@@ -66,4 +67,9 @@ export type TidyTask = {
   // sink"). Shown in red as Needs review until the customer says the split
   // looks right. It's priced like any other task; this only flags it.
   needsReview?: boolean | null
+  // One of the Standard / Deep Cleaning add-ons (inside the refrigerator,
+  // interior windows, dishes...) and how many (lib/taskAddOns.ts). Charged at
+  // the chosen Tidy Pro's add-on price, so it has no price until one is picked.
+  // Only counts while the key still matches the task's name.
+  addOn?: TaskAddOnInfo | null
 }

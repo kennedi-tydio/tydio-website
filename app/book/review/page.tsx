@@ -5,6 +5,8 @@ import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveStatePricing, ensurePriceableTasks, resolveLocationSquareFootage } from '@/app/dashboard/taskPricing'
 import { bookingDurationMinutes, combineWithFullService, priceTasksPart } from '@/lib/bookingPricing'
+import { hasAddOnTasks, offersTaskAddOns } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPro } from '@/lib/taskAddOnPricing'
 import { selectionLabel } from '@/lib/fullService'
 import { bookableSelection, buildSnapshot, fullServiceMinutes, quoteForTidyPro } from '@/lib/fullServiceBooking'
 import { computeIsTopTidyPro, haversineDistanceMiles, type CleanerMatch } from '@/lib/cleanerMatching'
@@ -97,11 +99,15 @@ export default async function ReviewPage() {
   const fullServiceQuote = fullService ? await quoteForTidyPro(admin, draft.selected_tidy_pro_id, fullService, squareFootage) : null
   if (fullService && !fullServiceQuote) redirect('/book/schedule')
   const fullServiceDuration = fullService ? await fullServiceMinutes(fullService, squareFootage) : null
+  // Add-on tasks (inside the refrigerator, interior windows...) at the chosen
+  // Tidy Pro's own add-on prices. Same as above if they've stopped offering one.
+  const addOnPrices = hasAddOnTasks(tasks) ? await addOnPricesForTidyPro(admin, draft.selected_tidy_pro_id) : null
+  if (addOnPrices && !offersTaskAddOns(tasks, addOnPrices)) redirect('/book/schedule')
 
   let breakdown
   try {
     breakdown = combineWithFullService(
-      priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage),
+      priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage, addOnPrices),
       fullServiceQuote,
       bookingDurationMinutes(tasks, squareFootage, fullServiceDuration?.minutes ?? 0)
     )

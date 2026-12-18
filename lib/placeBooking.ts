@@ -31,6 +31,8 @@ import { bookingBlockedByPendingAmendment } from '@/lib/legal/amendmentRequireme
 export const QUOTE_NEEDED_MESSAGE = 'Some of your tasks need a quote from your Tidy Pro first. Send your request for a quote instead.'
 import type { ScheduledLocation } from '@/app/book/schedule/actions'
 import { bookingDurationMinutes, combineWithFullService, priceTasksPart } from '@/lib/bookingPricing'
+import { ADD_ON_UNAVAILABLE_MESSAGE, hasAddOnTasks, offersTaskAddOns } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPro } from '@/lib/taskAddOnPricing'
 import { requiredServiceForFullService, type FullServiceSelection } from '@/lib/fullService'
 import { respondWithinForSchedule } from '@/lib/requestResponseWindow'
 import {
@@ -132,9 +134,14 @@ export async function placeBooking(
   const squareFootage = await resolveLocationSquareFootage(admin, input.customerId, input.location)
   if (!squareFootage) return { error: HOME_SIZE_REQUIRED_MESSAGE }
 
+  // Add-on tasks (inside the refrigerator, interior windows...) are charged at
+  // this Tidy Pro's own add-on prices, never left pending.
+  const addOnPrices = hasAddOnTasks(tasks) ? await addOnPricesForTidyPro(admin, input.tidyProId) : null
+  if (addOnPrices && !offersTaskAddOns(tasks, addOnPrices)) return { error: ADD_ON_UNAVAILABLE_MESSAGE }
+
   let taskPart
   try {
-    taskPart = priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage)
+    taskPart = priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage, addOnPrices ?? {})
   } catch {
     return { error: 'Could not price one of your tasks.' }
   }

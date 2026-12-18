@@ -10,6 +10,8 @@ import { requiredServiceForFullService, selectionLabel } from '@/lib/fullService
 import { ensureFullServiceEstimate } from '@/lib/aiFullServiceEstimate'
 import { bookableSelection, quotesForTidyPros } from '@/lib/fullServiceBooking'
 import { servicePriceForCleaner } from '@/lib/pricingRules'
+import { hasAddOnTasks, offersTaskAddOns } from '@/lib/taskAddOns'
+import { addOnPricesForTidyPros } from '@/lib/taskAddOnPricing'
 import { closeUnmetSearch, recordUnmetSearch } from '@/lib/unmetBookingSearches'
 import { recordPricingView, taskLabel } from '@/lib/pricingQuotes'
 import { buildQuoteDetails } from '@/lib/quoteDetails'
@@ -198,7 +200,13 @@ export async function searchAvailableCleaners(
   // With Standard / Deep Cleaning, only Tidy Pros who've priced it and offer
   // every chosen add-on can take it, each at their own price.
   const quotes = fullService ? await quotesForTidyPros(admin, matched.map((c) => c.id), fullService, squareFootage) : null
-  const cleaners = quotes ? matched.filter((c) => quotes.has(c.id)) : matched
+  // Add-on Tidy Tasks (inside the refrigerator, interior windows...) are
+  // charged at each Tidy Pro's own add-on price, so only Tidy Pros who offer
+  // every one of them are shown.
+  const addOnPrices = hasAddOnTasks(tasks) ? await addOnPricesForTidyPros(admin, matched.map((c) => c.id)) : null
+  const cleaners = matched.filter(
+    (c) => (!quotes || quotes.has(c.id)) && (!addOnPrices || offersTaskAddOns(tasks, addOnPrices.get(c.id) ?? {}))
+  )
 
   // No one matched: tell the admin, and keep looking so the customer hears when someone's free.
   if (cleaners.length === 0) {
@@ -221,8 +229,8 @@ export async function searchAvailableCleaners(
         ...(fullService ? [{ name: selectionLabel(fullService), room: 'Full service' }] : []),
         ...tasks.map((t) => ({ name: t.name, room: t.room })),
       ],
-      // Standard / Deep Cleaning is priced by each Tidy Pro, so there's no one price to quote.
-      estimatedPrice: !fullService && basePrice > 0 ? basePrice : null,
+      // Standard / Deep Cleaning and add-on tasks are priced by each Tidy Pro, so there's no one price to quote.
+      estimatedPrice: !fullService && !addOnPrices && basePrice > 0 ? basePrice : null,
     }).catch((err) => {
       console.error('[Tydio] Saving unmet search failed:', err)
       return false
@@ -235,7 +243,8 @@ export async function searchAvailableCleaners(
   const quotePending = hasQuoteTasks(tasks)
   const pricedCleaners: PricedCleanerMatch[] = cleaners.map((cleaner) => {
     const quote = quotes?.get(cleaner.id) ?? null
-    const total = taskPart ? combineWithFullService(taskPart, quote).total_customer_charge : basePrice + (quote?.customer_total ?? 0)
+    const proTaskPart = taskPart && addOnPrices ? priceTasksPart(tasks, statePricing.state, statePricing.medianFourHourPrice, squareFootage, addOnPrices.get(cleaner.id) ?? {}) : taskPart
+    const total = proTaskPart ? combineWithFullService(proTaskPart, quote).total_customer_charge : basePrice + (quote?.customer_total ?? 0)
     return {
       ...cleaner,
       price: servicePriceForCleaner(total, cleaner),

@@ -8,6 +8,7 @@ import {
   machineLoadsFor,
   needsMachineLoads,
 } from '@/lib/laundry'
+import { hasBrokenAddOn, taskAddOn } from '@/lib/taskAddOns'
 import type { TidyTask } from './types'
 
 // Pure, dependency-free check — deliberately kept out of taskPricing.ts,
@@ -32,6 +33,9 @@ export function isTaskPriceable(task: TidyTask): boolean {
     )
   }
   if (task.laundryLoads) return true
+  // An add-on is priced at the Tidy Pro's add-on rate, once one is picked.
+  if (hasBrokenAddOn(task)) return false
+  if (taskAddOn(task)) return true
   if (typeof task.hasDishwasher === 'boolean') return true
   if (isEntireHomeRoom(task.room)) return entireHomeTier(task.name) != null
   // A pet task's photos were deleted (7 days after upload, unbooked): it

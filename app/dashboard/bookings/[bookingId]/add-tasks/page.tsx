@@ -6,6 +6,7 @@ import { getPendingTaskAddition, taskAdditionBlockedReason } from '@/lib/booking
 import type { TidyTask } from '@/app/dashboard/types'
 import AddTasksView from './AddTasksView'
 import { readSnapshot } from '@/lib/fullServiceBooking'
+import { convertLegacyAddOnTasks } from '@/lib/legacyAddOnTasks'
 
 export const metadata: Metadata = { title: 'Add Tasks — Tydio' }
 
@@ -40,13 +41,20 @@ export default async function AddTasksPage({ params }: { params: Promise<{ booki
     admin.from('profiles').select('custom_rooms').eq('id', session.profileId).maybeSingle(),
   ])
 
+  // Older unbooked add-on tasks (inside the refrigerator...) need a count first.
+  const converted = convertLegacyAddOnTasks((draft?.task_list as TidyTask[] | null) ?? [])
+  if (draft && converted.changed) {
+    const { error } = await admin.from('booking_drafts').update({ task_list: converted.tasks as never }).eq('id', draft.id)
+    if (error) console.error('Failed to save converted add-on tasks', error)
+  }
+
   return (
     <AddTasksView
       bookingId={booking.id}
       cleanerFirstName={(booking.tidy_pro_name ?? 'your Tidy Pro').split(' ')[0]}
       isRecurring={booking.recurring_booking_id != null}
       draftId={draft?.id ?? null}
-      dashboardTasks={(draft?.task_list as TidyTask[] | null) ?? []}
+      dashboardTasks={converted.tasks}
       bookingTaskIds={((booking.task_list as TidyTask[] | null) ?? []).map((t) => t.id)}
       savedRooms={(profile?.custom_rooms as string[] | null) ?? []}
       fullService={(() => {

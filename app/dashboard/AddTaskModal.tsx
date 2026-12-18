@@ -37,6 +37,8 @@ import {
   choiceForBaskets,
   type BasketChoice,
 } from './LaundryQuantityPicker'
+import AddOnQuantityPicker from './AddOnQuantityPicker'
+import { addOnForTaskName } from '@/lib/taskAddOns'
 import { litterOptionFromName, petTaskKindFromName, type PetTaskDetails } from '@/lib/petTasks'
 import { unsupportedTaskMessage } from '@/lib/unsupportedTasks'
 import { AI_UNAVAILABLE_TASK_MESSAGE } from '@/lib/taskQuotes'
@@ -90,7 +92,7 @@ function writeFlag(key: string) {
   }
 }
 
-type Step = 'create' | 'dishwasher' | 'laundry' | 'pet' | 'dirt' | 'unusual'
+type Step = 'create' | 'dishwasher' | 'addon' | 'laundry' | 'pet' | 'dirt' | 'unusual'
 
 type Props = {
   savedRooms: string[]
@@ -130,7 +132,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const [addedRooms, setAddedRooms] = useState<string[]>([])
   const allRooms = Array.from(new Set([...DEFAULT_ROOMS, ...savedRooms, ...existingRooms, ...addedRooms]))
 
-  const [step, setStep] = useState<Step>('create')
+  const [rawStep, setStep] = useState<Step>('create')
   const [name, setName] = useState(editTask?.name ?? '')
   const [notes, setNotes] = useState(editTask?.notes ?? '')
   // "+ Add notes" was tapped: the notes box stays open across steps.
@@ -147,7 +149,15 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   // Automatic pricing was down for exactly these inputs: offer to add the
   // task for the Tidy Pro to quote instead (lib/taskQuotes.ts).
   const [quoteOfferKey, setQuoteOfferKey] = useState<string | null>(null)
-  const [hasDishwasher, setHasDishwasher] = useState<boolean | null>(null)
+  const [hasDishwasher, setHasDishwasher] = useState<boolean | null>(editTask?.hasDishwasher ?? null)
+  // Add-on tasks (inside the refrigerator, interior windows, dishes...): how many.
+  // An older task converted to an add-on has a count of 0 until asked: start at 1.
+  const [addOnQuantity, setAddOnQuantity] = useState(Math.max(1, editTask?.addOn?.quantity ?? 1))
+  // The add-on whose count the customer last confirmed. Renaming the task to
+  // another add-on asks again.
+  const [confirmedAddOnKey, setConfirmedAddOnKey] = useState<string | null>(
+    editTask?.addOn && editTask.addOn.quantity >= 1 ? editTask.addOn.key : null
+  )
   // One laundry service per task, each with its own quantity. Kept in state
   // across Back so a customer going back and forth doesn't lose them.
   const [laundryService, setLaundryService] = useState<LaundryService | null>(null)
@@ -180,6 +190,12 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const petKind = petTaskKindFromName(name)
   const isDish = isDishTask(name)
   const isLaundry = isLaundryTaskName(name)
+  // One of the cleaning add-ons, priced by each Tidy Pro (lib/taskAddOns).
+  // Pet and laundry tasks have their own questions.
+  const addOnMatch = petKind || isLaundry ? null : addOnForTaskName(name)
+  const addOnQuantityValid = addOnMatch != null && addOnQuantity >= 1 && addOnQuantity <= addOnMatch.maxQty
+  // Renamed on the count step to a task that isn't an add-on: back to the first step.
+  const step: Step = rawStep === 'addon' && !addOnMatch ? 'create' : rawStep
   // The most recent unlinked Dry task for a new Wash task, or Wash for Dry.
   const linkCandidate = linkableLaundryTasks(laundryService, existingTasks).at(-1) ?? null
   const linkedTask = linkSameLaundry ? linkCandidate : null
@@ -287,6 +303,11 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       }
       return 'pet'
     }
+    if (addOnMatch) {
+      // A count from an earlier visit, kept within this add-on's limit.
+      setAddOnQuantity((prev) => Math.min(Math.max(1, prev), addOnMatch.maxQty))
+      return 'addon'
+    }
     if (isDish) return 'dishwasher'
     if (isLaundry) {
       // Pre-pick the service the task name points to; keep an earlier pick otherwise.
@@ -301,7 +322,10 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       case 'unusual':
         return isLaundry ? 'laundry' : 'dirt'
       case 'dirt':
-        return isDish ? 'dishwasher' : 'create'
+        return isDish ? 'dishwasher' : addOnMatch ? 'addon' : 'create'
+      // Dishes: how many sink loads, then the dishwasher.
+      case 'dishwasher':
+        return addOnMatch ? 'addon' : 'create'
       default:
         return 'create'
     }
@@ -376,6 +400,13 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     }
     setRoomError(null)
     setStep(nextStepAfterCreate())
+  }
+
+  function handleAddOnSave() {
+    if (!addOnQuantityValid || !addOnMatch) return
+    setConfirmedAddOnKey(addOnMatch.key)
+    // Dishes also ask about a dishwasher, so the Tidy Pro knows.
+    setStep(isDish ? 'dishwasher' : 'dirt')
   }
 
   function handleDishwasherSave() {
@@ -468,8 +499,10 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
     // Entire home tasks, which get a fixed tier scaled by square footage.
     let tier: Tier | null = isEntireHome ? entireHomeTier(name) : null
     let estimatedMinutes: number | null = null
-    const quoteTask = forQuote && quoteOffered && !isDish && !isLaundry && !isEntireHome
-    if (!isDish && !isLaundry && !isEntireHome && !quoteTask) {
+    // Add-ons are priced per one by each Tidy Pro, so they skip it too.
+    if (addOnMatch) tier = null
+    const quoteTask = forQuote && quoteOffered && !isDish && !isLaundry && !isEntireHome && !addOnMatch
+    if (!isDish && !isLaundry && !isEntireHome && !addOnMatch && !quoteTask) {
       setValidating(true)
       try {
         const res = await fetch('/api/validate-task', {
@@ -512,6 +545,14 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       setStep('laundry')
       return
     }
+    if (addOnMatch && (!addOnQuantityValid || confirmedAddOnKey !== addOnMatch.key)) {
+      setStep('addon')
+      return
+    }
+    if (isDish && hasDishwasher === null) {
+      setStep('dishwasher')
+      return
+    }
 
     const save = another && onSaveAndAddAnother ? onSaveAndAddAnother : onSave
     save({
@@ -524,6 +565,7 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       completed: false,
       hasDishwasher: isDish ? hasDishwasher : null,
       laundryLoads: null,
+      addOn: addOnMatch ? { key: addOnMatch.key, quantity: addOnQuantity } : null,
       laundryService: isLaundry ? laundryService : null,
       laundryBaskets: isLaundry && laundryService !== 'iron' ? laundryBaskets : null,
       machineLoads: isLaundry && needsMachineLoads(laundryService) ? machineLoads : null,
@@ -736,6 +778,28 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
       )}
 
       {/* Dishwashing — dishwasher availability */}
+      {step === 'addon' && addOnMatch && (
+        <>
+          {taskInputs()}
+
+          <AddOnQuantityPicker addOn={addOnMatch} quantity={addOnQuantity} onChange={setAddOnQuantity} />
+
+          <div className="flex gap-3">
+            <button onClick={handleClose} className="flex-1 py-3 rounded-xl bg-slate-100 text-sm font-semibold text-slate-600">
+              Cancel
+            </button>
+            <button
+              onClick={handleAddOnSave}
+              disabled={!addOnQuantityValid || !hasName}
+              className="flex-1 py-3 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
+              style={{ backgroundColor: '#1a2332' }}
+            >
+              Next
+            </button>
+          </div>
+        </>
+      )}
+
       {step === 'dishwasher' && (
         <>
           {taskInputs()}

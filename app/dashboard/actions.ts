@@ -13,6 +13,7 @@ import { validateCustomerAbout } from '@/lib/customerAbout'
 import { userFacingError } from '@/lib/userFacingError'
 import { ENTIRE_HOME_ROOM } from '@/lib/entireHome'
 import { DEFAULT_TASK_ROOMS } from '@/lib/fullService'
+import { sanitizeAddOnTasks } from '@/lib/legacyAddOnTasks'
 
 // Built-in rooms are never saved as custom rooms. 'Bathroom' was a built-in
 // before the full/half split, so older tasks using it aren't saved either.
@@ -126,6 +127,9 @@ export async function saveTasks(
   )
   // A Tidy Pro's quoted price is never taken from the browser.
   tasks = tasks.map(withoutTidyProQuote)
+  // An add-on only counts when the task's name is that add-on, so a task can't
+  // be saved as a cheaper one than it is; older add-on tasks are asked how many.
+  tasks = sanitizeAddOnTasks(tasks)
 
   // Persist any custom rooms (non-default) to the user's profile
   const taskRooms = [...new Set(tasks.map(t => t.room))]

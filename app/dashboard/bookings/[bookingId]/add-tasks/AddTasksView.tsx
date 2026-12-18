@@ -11,6 +11,7 @@ import { bookedTaskName } from '@/lib/laundry'
 import CardPayForm from '../CardPayForm'
 import { quoteTaskAdditionAction, requestTaskAdditionAction, type TaskAdditionQuoteView } from './actions'
 import type { FullServiceSelection } from '@/lib/fullService'
+import { needsAddOnCount } from '@/lib/legacyAddOnTasks'
 
 type Props = {
   bookingId: string
@@ -160,11 +161,11 @@ export default function AddTasksView({ bookingId, cleanerFirstName, isRecurring,
             <div className="flex flex-col gap-2">
               <SplitTasksNotice tasks={offered} />
               {offered.map((task) =>
-                task.needsReview ? (
+                task.needsReview || needsAddOnCount(task) ? (
                   <div key={task.id} className="flex items-center gap-3 rounded-xl border border-red-300 bg-red-50 px-3 py-3 text-sm">
                     <span className="flex-1 min-w-0">
                       <span className="block text-red-700">{bookedTaskName(task)}</span>
-                      <span className="block text-xs font-semibold text-red-600">Needs review</span>
+                      <span className="block text-xs font-semibold text-red-600">{task.needsReview ? 'Needs review' : 'Tap Edit to say how many'}</span>
                       <span className="block text-xs text-slate-400">{task.room}</span>
                     </span>
                     <button

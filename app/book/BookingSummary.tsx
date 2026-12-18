@@ -8,10 +8,12 @@ import { FULL_SERVICE_LABEL, type FullServiceSelection } from '@/lib/fullService
 import { RoomIcon } from '@/app/components/RoomIcon'
 import { WAITLISTED_BOOKING_MESSAGE } from '@/lib/waitlistMessage'
 import { formatPrice } from '@/lib/upfrontPrices'
+import { addOnQuantityLabel, taskAddOn } from '@/lib/taskAddOns'
 
 // price: the starting price of one of these tasks; 'quote' when the Tidy Pro
-// prices it; null when it has none to show.
-type GroupedTask = { name: string; detail: string | null; count: number; price: number | 'quote' | null }
+// quotes it; 'pending' for an add-on (inside the refrigerator...), which each
+// Tidy Pro prices at their own add-on rate; null when it has none to show.
+type GroupedTask = { name: string; detail: string | null; count: number; price: number | 'quote' | 'pending' | null }
 type RoomGroup = { room: string; tasks: GroupedTask[] }
 
 // Tasks grouped by the room they'll be done in, in the order each room was
@@ -27,9 +29,10 @@ function groupTasks(tasks: TidyTask[], startPrices: Record<string, number>): Roo
       rooms.push(group)
     }
     const name = task.name || task.room
-    // Laundry: service, baskets and machine loads.
-    const detail = laundryDetailLabel(task)
-    const price = task.needsQuote === true ? 'quote' : (startPrices[task.id] ?? null)
+    // Laundry: service, baskets and machine loads. Add-ons: how many.
+    const addOn = taskAddOn(task)
+    const detail = addOn ? addOnQuantityLabel(addOn.addOn, addOn.quantity) : laundryDetailLabel(task)
+    const price = task.needsQuote === true ? 'quote' : addOn ? 'pending' : (startPrices[task.id] ?? null)
     const same = group.tasks.find((t) => t.name === name && t.detail === detail && t.price === price)
     if (same) {
       same.count += 1
@@ -64,6 +67,7 @@ export default function BookingSummary({
 }) {
   const lines = groupTasks(tasks, taskStartPrices)
   const hasQuoteTasks = tasks.some((t) => t.needsQuote === true)
+  const hasAddOns = tasks.some((t) => taskAddOn(t) != null)
   const petStartPrices = Object.fromEntries(
     tasks.filter(isPetTask).map((t) => [t.id, t.needsQuote === true ? 'Quote' : t.id in taskStartPrices ? `From ${formatPrice(taskStartPrices[t.id])}` : null]),
   )
@@ -118,7 +122,11 @@ export default function BookingSummary({
                       </p>
                       {item.price != null && (
                         <p className="text-sm font-semibold text-slate-900 flex-shrink-0">
-                          {item.price === 'quote' ? 'Quote' : `From ${formatPrice(item.price)}${item.count > 1 ? ' each' : ''}`}
+                          {item.price === 'quote'
+                            ? 'Quote'
+                            : item.price === 'pending'
+                              ? <span className="font-medium text-slate-500">Price pending</span>
+                              : `From ${formatPrice(item.price)}${item.count > 1 ? ' each' : ''}`}
                         </p>
                       )}
                     </div>
@@ -138,6 +146,8 @@ export default function BookingSummary({
             Starting prices. Entire home and floor tasks cost more in a bigger home, and Top Tidy Pros and Tidy Pros farther
             away cost a little more. You&apos;ll see each Tidy Pro&apos;s total on the next step.
             {hasQuoteTasks && ' Tasks marked Quote are priced by your Tidy Pro before you pay.'}
+            {hasAddOns &&
+              ' Tasks marked Price pending, like inside the refrigerator or interior windows, are add-ons each Tidy Pro sets their own price for. You’ll see it in each Tidy Pro’s total on the next step.'}
           </p>
         )}
       </div>

@@ -11,6 +11,7 @@ import { canAddWithCleaning } from '@/lib/fullServiceScope'
 import type { TidyTask } from '@/app/dashboard/types'
 import BookingSummary from './BookingSummary'
 import { signedTaskPhotoUrls } from '@/lib/customerTaskPhotos'
+import { taskAddOn } from '@/lib/taskAddOns'
 
 export const metadata: Metadata = { title: 'Book a Cleaning — Tydio' }
 
@@ -90,10 +91,11 @@ export default async function BookPage() {
   // Each task's starting price: booked on its own, at the smallest home size
   // (unknown size prices the same), before a Tidy Pro's distance or Top Tidy
   // Pro charge. Home size only raises Entire home and floor tasks, and the
-  // address may not be picked yet, so it's "From". Quote tasks have no price.
+  // address may not be picked yet, so it's "From". Quote tasks have no price,
+  // and add-on tasks (inside the refrigerator...) none until a Tidy Pro is picked.
   const taskStartPrices: Record<string, number> = {}
   for (const task of tasks) {
-    if (task.needsQuote === true) continue
+    if (task.needsQuote === true || taskAddOn(task)) continue
     try {
       taskStartPrices[task.id] = priceTasksPart([task], statePricing.state, statePricing.medianFourHourPrice, null).total_customer_charge
     } catch {
