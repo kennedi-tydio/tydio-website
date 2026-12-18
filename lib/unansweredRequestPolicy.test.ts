@@ -148,6 +148,32 @@ describe('unanswered request policy', () => {
     expect(sent.email).toEqual([])
   })
 
+  it('counts the policy as agreed when their signed agreement already contains it', async () => {
+    tables.agreement_signatures = [
+      {
+        pro_id: 'pro-1',
+        agreement_version: '2026-11-04.2',
+        signed_at: '2026-12-01T00:00:00Z',
+        document_sha256: 'cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8',
+      },
+    ]
+    const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+    expect(outcome).toEqual({ recorded: true, streak: 1, action: 'warning' })
+  })
+
+  it('doesn’t count it from an agreement copy without the policy', async () => {
+    tables.agreement_signatures = [
+      {
+        pro_id: 'pro-1',
+        agreement_version: '2026-11-04.2',
+        signed_at: '2026-12-01T00:00:00Z',
+        document_sha256: 'b4cd10072822c815175cddcb08feda79623660fb999ca035cee5fd4a4eb70a1a',
+      },
+    ]
+    const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })
+    expect(outcome).toEqual({ recorded: false, reason: 'not_agreed' })
+  })
+
   it('treats a request received before signing as before the policy', async () => {
     tables.agreement_signatures[0].signed_at = '2026-12-15T12:00:00Z'
     const outcome = await handleUnansweredRequest(fakeAdmin(tables), { bookingId: 'b2', tidyProId: 'pro-1' })

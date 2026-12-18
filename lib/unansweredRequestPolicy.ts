@@ -3,6 +3,7 @@ import { TYDIO_ADMIN_EMAIL, emailShell, escapeHtml, sendEmail } from '@/lib/emai
 import { type NotificationPayload, notifyUnansweredRequestWarning } from '@/lib/notifications'
 import { sendPushForPayload } from '@/lib/push'
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
+import { AMENDMENT_REQUIREMENTS, signedCopyHasTerms } from '@/lib/legal/amendmentRequirements'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -19,7 +20,28 @@ export const UNANSWERED_REQUEST_EVENT = 'request_unanswered'
 export const BAN_AT_STREAK = 2
 
 // Amendment No. 2 (lib/legal/agreementAmendments), which adds this policy to the agreement.
+// Since 2026-12-17 the agreement itself contains it too, so a Tidy Pro who signed one of
+// those agreement files agreed to it when they signed the agreement.
 export const POLICY_AMENDMENT_VERSION = '2026-11-04.2+amendment-2'
+const POLICY_REQUIREMENT = AMENDMENT_REQUIREMENTS.find((r) => r.version === POLICY_AMENDMENT_VERSION)!
+
+// When this Tidy Pro agreed to the policy: signing Amendment No. 2, or signing an agreement
+// file that already contains it. Null if they haven't.
+export async function policyAgreedAt(admin: Admin, tidyProId: string): Promise<string | null> {
+  const { data } = await admin
+    .from('agreement_signatures')
+    .select('agreement_version, signed_at, document_sha256')
+    .eq('pro_id', tidyProId)
+    .in('agreement_version', [POLICY_AMENDMENT_VERSION, POLICY_REQUIREMENT.agreementVersion!])
+  const times = (data ?? [])
+    .filter(
+      (s) =>
+        s.agreement_version === POLICY_AMENDMENT_VERSION || signedCopyHasTerms(s.document_sha256, POLICY_REQUIREMENT.exceptDocuments)
+    )
+    .map((s) => s.signed_at as string)
+    .sort()
+  return times[0] ?? null
+}
 
 export type UnansweredAction = 'warning' | 'ban_threshold'
 
@@ -116,22 +138,17 @@ export async function handleUnansweredRequest(
       .order('created_at', { ascending: false })
     if ((earlier ?? []).some((e) => e.booking_id === input.bookingId)) return { recorded: false, reason: 'already_recorded' }
 
-    // The policy is Amendment No. 2 to their agreement, and covers only requests they got
-    // on or after signing it. An earlier one is still filed, so the admin sees it, but
-    // quietly: nothing is sent and it doesn't count.
-    const { data: agreed } = await admin
-      .from('agreement_signatures')
-      .select('signed_at')
-      .eq('pro_id', input.tidyProId)
-      .eq('agreement_version', POLICY_AMENDMENT_VERSION)
-      .maybeSingle()
-    if (!agreed || new Date(agreed.signed_at).getTime() > new Date(sentAt).getTime()) {
+    // The policy covers only requests they got on or after agreeing to it (Amendment No. 2,
+    // or an agreement that contains it). An earlier one is still filed, so the admin sees
+    // it, but quietly: nothing is sent and it doesn't count.
+    const agreedAt = await policyAgreedAt(admin, input.tidyProId)
+    if (!agreedAt || new Date(agreedAt).getTime() > new Date(sentAt).getTime()) {
       const { error: quietError } = await admin.from('risk_events').insert({
         event_type: UNANSWERED_REQUEST_EVENT,
         booking_id: input.bookingId,
         user_id: input.tidyProId,
         severity: 'low',
-        description: 'Unanswered request from before they signed Amendment No. 2 (the policy). Not sent to them and not counted.',
+        description: 'Unanswered request from before they agreed to the policy (Amendment No. 2). Not sent to them and not counted.',
         metadata: { streak: 0, action: 'warning', notified: false, request_sent_at: sentAt, expired_at: now.toISOString() },
         created_by: null,
       })

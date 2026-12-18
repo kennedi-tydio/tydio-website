@@ -39,7 +39,7 @@ export default function AmendmentView({ number, title, consentText, defaultName,
     <main id="main-content" className="min-h-svh bg-white flex flex-col px-6 pt-10 pb-10">
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
         <h1 className="text-[2rem] font-bold text-slate-900 leading-tight mb-4">Agreement update</h1>
-        {number === 1 ? <Amendment1Summary /> : <Amendment2Summary />}
+        {number === 1 ? <Amendment1Summary /> : number === 2 ? <Amendment2Summary /> : <Amendment3Summary />}
 
         <a href={DOCUMENT_HREF} target="_blank" rel="noopener noreferrer" className={`text-sm mb-8 ${LINK_CLASS}`}>
           Read the full amendment (PDF)
@@ -181,6 +181,40 @@ function Amendment2Summary() {
         <p className="text-sm text-slate-700 leading-relaxed mt-3">
           You still choose your availability and which jobs you take, with no minimum number of bookings. Everything
           else in your agreement stays the same.
+        </p>
+      </div>
+    </>
+  )
+}
+
+function Amendment3Summary() {
+  return (
+    <>
+      <p className={INTRO_CLASS}>
+        We&apos;ve added Amendment No. 3 to your contractor agreement. It&apos;s about customers who cancel close to
+        the start time. Please review and sign it to keep using the app.
+      </p>
+      <div className={BOX_CLASS}>
+        <p className="text-sm font-bold text-slate-900 mb-1">What&apos;s changing</p>
+        <p className="text-sm font-semibold text-slate-900 mt-2">Late customer cancellations</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          A cancellation counts as late when the customer cancels less than <strong>2 hours</strong> before the start
+          (instead of 12 hours). When that happens, you&apos;re still paid <strong>50% of what you would have earned</strong>{' '}
+          for the booking, the same as before. For example, if you would have earned $100, you&apos;re paid $50.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Cancellations 2 to 12 hours ahead</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          If a customer cancels 2 hours or more before the start, it&apos;s no longer a late cancellation, so
+          you&apos;re not paid for that booking.
+        </p>
+        <p className="text-sm font-semibold text-slate-900 mt-3">Until you sign</p>
+        <p className="text-sm text-slate-700 leading-relaxed">
+          You won&apos;t get new booking requests until you sign. Bookings you&apos;ve already accepted aren&apos;t
+          affected.
+        </p>
+        <p className="text-sm text-slate-700 leading-relaxed mt-3">
+          This applies to bookings you accept after you sign. Your 80% on completed bookings, your pay for no-access
+          bookings, and everything else in your agreement stay the same.
         </p>
       </div>
     </>

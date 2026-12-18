@@ -31,10 +31,17 @@ export type AgreementAmendment = {
   //   date lines are in that copy.
   // - `everyone`: every Tidy Pro who signed the agreement version given, except those
   //   whose signed copy already contains its terms (`exceptDocuments`, the SHA-256 of
-  //   those agreement files), all shown one document whose Provider block is blank and filled in at
-  //   signing, like the agreement itself (so each signed copy still names only them).
+  //   those agreement files) and those who agreed to them another way (`exceptSigners`),
+  //   all shown one document whose Provider block is blank and filled in at signing, like
+  //   the agreement itself (so each signed copy still names only them).
   signers?: Record<string, NamedSigner>
-  everyone?: { agreementVersion: string; exceptDocuments?: readonly string[]; file: string; layout: PartialSignatureLayout }
+  everyone?: {
+    agreementVersion: string
+    exceptDocuments?: readonly string[]
+    exceptSigners?: readonly string[]
+    file: string
+    layout: PartialSignatureLayout
+  }
 }
 
 type NamedSigner = { legalName: string; file: string; layout: PartialSignatureLayout; test?: boolean }
@@ -102,7 +109,8 @@ const AMENDMENT_2_LAYOUT: PartialSignatureLayout = {
 // agreement. Until a Tidy Pro signs it they get no new booking requests (see
 // ./amendmentRequirements). It applies to everyone who signed agreement version
 // 2026-11-04.2. On 2026-12-17 its terms were added to that agreement's Schedule A
-// (scripts/build-ica-response-terms.mjs), so Tidy Pros who sign that file don't sign it.
+// (scripts/build-ica-response-terms.mjs), so Tidy Pros who sign that file (or the later
+// one with the 2-hour cutoff) don't sign it.
 export const AMENDMENT_2: AgreementAmendment = {
   version: '2026-11-04.2+amendment-2',
   number: 2,
@@ -112,13 +120,41 @@ export const AMENDMENT_2: AgreementAmendment = {
     'I intend to sign this Amendment electronically.',
   everyone: {
     agreementVersion: '2026-11-04.2',
-    exceptDocuments: ['a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539'],
+    exceptDocuments: ['a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539', 'cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
     file: legalFile('amendment-2.pdf'),
     layout: AMENDMENT_2_LAYOUT,
   },
 }
 
-export const AMENDMENTS: AgreementAmendment[] = [AMENDMENT_1, AMENDMENT_2]
+const AMENDMENT_3_TITLE = `Amendment No. 3 to the ${ICA_TITLE}`
+
+// Same signature page as Amendment No. 2: scripts/build-amendment-3-pdf.mjs lays it out at
+// the same fixed positions. Change both together.
+const AMENDMENT_3_LAYOUT: PartialSignatureLayout = { ...AMENDMENT_2_LAYOUT }
+
+// Late customer cancellations, 2026-12-17: the cutoff moves from 12 hours to 2 hours
+// (LATE_CANCEL_WINDOW_HOURS), with the Tidy Pro's late-cancel pay unchanged. Amendment
+// No. 1 made this change for the Tidy Pros named in it, so they don't sign this one. On
+// the same day the agreement's Schedule A was changed to 2 hours
+// (scripts/build-ica-two-hour-cancel.mjs), so Tidy Pros who sign that file don't either.
+// Until a Tidy Pro signs it they get no new booking requests (./amendmentRequirements).
+export const AMENDMENT_3: AgreementAmendment = {
+  version: '2026-11-04.2+amendment-3',
+  number: 3,
+  title: AMENDMENT_3_TITLE,
+  consentText:
+    `I have read and agree to ${AMENDMENT_3_TITLE}. By checking this box and selecting Agree and Continue, ` +
+    'I intend to sign this Amendment electronically.',
+  everyone: {
+    agreementVersion: '2026-11-04.2',
+    exceptDocuments: ['cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
+    exceptSigners: Object.keys(AMENDMENT_1.signers ?? {}),
+    file: legalFile('amendment-3.pdf'),
+    layout: AMENDMENT_3_LAYOUT,
+  },
+}
+
+export const AMENDMENTS: AgreementAmendment[] = [AMENDMENT_1, AMENDMENT_2, AMENDMENT_3]
 
 // The agreement versions each Tidy Pro has signed (the agreement itself, not amendments),
 // each with the SHA-256 of the copy they signed.
@@ -145,6 +181,7 @@ function appliesTo(amendment: AgreementAmendment, proId: string, signedVersions:
   if (amendment.signers?.[proId]) return true
   const everyone = amendment.everyone
   if (!everyone || !signedVersions?.has(everyone.agreementVersion)) return false
+  if (everyone.exceptSigners?.includes(proId)) return false
   return !signedCopyHasTerms(signedVersions.get(everyone.agreementVersion) ?? null, everyone.exceptDocuments)
 }
 
@@ -157,7 +194,7 @@ export async function amendmentSigner(
 ): Promise<{ legalName: string; file: string; layout: PartialSignatureLayout; test: boolean } | null> {
   const named = amendment.signers?.[profileId]
   if (named) return { ...named, test: !!named.test }
-  if (!amendment.everyone) return null
+  if (!amendment.everyone || amendment.everyone.exceptSigners?.includes(profileId)) return null
   const { data } = await admin
     .from('agreement_signatures')
     .select('signed_name, document_sha256')
@@ -417,6 +454,7 @@ export async function notifyAdminAmendmentSigned(
     for (const a of agreements ?? []) {
       if (!a.pro_id || a.pro_id === signature.pro_id || isTestAccount(a.pro_id) || done.has(a.pro_id)) continue
       if (signedCopyHasTerms(a.document_sha256, amendment.everyone.exceptDocuments)) continue
+      if (amendment.everyone.exceptSigners?.includes(a.pro_id)) continue
       outstanding.push(a.signed_name)
     }
   }

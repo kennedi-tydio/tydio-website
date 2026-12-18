@@ -23,14 +23,18 @@ function fakeAdmin(signatures: Row[]) {
 const ICA = '2026-11-04.2'
 const A1 = '2026-11-04.2+amendment-1'
 const A2 = '2026-11-04.2+amendment-2'
+const A3 = '2026-11-04.2+amendment-3'
 const NAMED = '160e087e-70f6-4d2b-8876-ea9d59367c90'
-// The agreement file Tidy Pros signed from 2026-11-16 to 2026-12-17, and today's.
+// The agreement file Tidy Pros signed from 2026-11-16 to 2026-12-17, the one briefly live
+// on 2026-12-17 with the response terms but the 12-hour cutoff, and today's.
 const OLD_ICA = 'b4cd10072822c815175cddcb08feda79623660fb999ca035cee5fd4a4eb70a1a'
+const RESPONSE_TERMS_ICA = 'a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539'
 const CURRENT_ICA = sha256Hex(readFileSync(ICA_FILE))
 
 describe('amendment requirements', () => {
-  it('exempt the agreement file as it is now from Amendment No. 2', () => {
+  it('exempt the agreement file as it is now from Amendments No. 2 and No. 3', () => {
     expect(AMENDMENT_REQUIREMENTS.find((r) => r.version === A2)?.exceptDocuments).toContain(CURRENT_ICA)
+    expect(AMENDMENT_REQUIREMENTS.find((r) => r.version === A3)?.exceptDocuments).toContain(CURRENT_ICA)
   })
 
   it('match the amendments themselves', () => {
@@ -40,6 +44,7 @@ describe('amendment requirements', () => {
       expect([...(r.signerIds ?? [])].sort()).toEqual(Object.keys(a.signers ?? {}).sort())
       expect(r.agreementVersion).toEqual(a.everyone?.agreementVersion)
       expect(r.exceptDocuments).toEqual(a.everyone?.exceptDocuments)
+      expect(r.exceptSignerIds).toEqual(a.everyone?.exceptSigners)
     }
   })
 
@@ -53,6 +58,7 @@ describe('amendment requirements', () => {
       fakeAdmin([
         { pro_id: 'p1', agreement_version: ICA },
         { pro_id: 'p1', agreement_version: A2 },
+        { pro_id: 'p1', agreement_version: A3 },
       ]),
       ['p1']
     )
@@ -86,6 +92,35 @@ describe('amendment requirements', () => {
 
   it('doesn’t apply to someone who signed the agreement with its terms in Schedule A', async () => {
     const pending = await proIdsWithPendingAmendment(fakeAdmin([{ pro_id: 'p3', agreement_version: ICA, document_sha256: CURRENT_ICA }]), ['p3'])
+    expect(pending.size).toBe(0)
+  })
+
+  it('holds back someone who signed Amendment No. 2 but not No. 3', async () => {
+    const pending = await proIdsWithPendingAmendment(
+      fakeAdmin([
+        { pro_id: 'p5', agreement_version: ICA, document_sha256: OLD_ICA },
+        { pro_id: 'p5', agreement_version: A2 },
+      ]),
+      ['p5']
+    )
+    expect([...pending]).toEqual(['p5'])
+  })
+
+  it('asks for only Amendment No. 3 from someone whose agreement had the response terms but 12 hours', async () => {
+    const rows = [{ pro_id: 'p6', agreement_version: ICA, document_sha256: RESPONSE_TERMS_ICA }]
+    expect([...(await proIdsWithPendingAmendment(fakeAdmin(rows), ['p6']))]).toEqual(['p6'])
+    expect((await proIdsWithPendingAmendment(fakeAdmin([...rows, { pro_id: 'p6', agreement_version: A3 }]), ['p6'])).size).toBe(0)
+  })
+
+  it('doesn’t ask Amendment No. 1’s signers for Amendment No. 3', async () => {
+    const pending = await proIdsWithPendingAmendment(
+      fakeAdmin([
+        { pro_id: NAMED, agreement_version: ICA, document_sha256: OLD_ICA },
+        { pro_id: NAMED, agreement_version: A1 },
+        { pro_id: NAMED, agreement_version: A2 },
+      ]),
+      [NAMED]
+    )
     expect(pending.size).toBe(0)
   })
 

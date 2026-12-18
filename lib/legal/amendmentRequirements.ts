@@ -7,22 +7,32 @@ type Admin = ReturnType<typeof createAdminClient>
 // it. Keep in step with AMENDMENTS in lib/legal/agreementAmendments.ts: its test checks.
 // An amendment applies to the named Tidy Pros, or to everyone who signed an agreement
 // version, except those whose signed copy already contains its terms (exceptDocuments:
-// the SHA-256 of those agreement files, as agreement_signatures.document_sha256 records).
+// the SHA-256 of those agreement files, as agreement_signatures.document_sha256 records)
+// and those who agreed to its terms another way (exceptSignerIds).
+const AMENDMENT_1_SIGNERS = ['160e087e-70f6-4d2b-8876-ea9d59367c90', '478e7d80-f3b7-4668-a891-2e9290573bd8', '853ac2a7-a148-4521-bf4a-b250319abc8e']
+
 export const AMENDMENT_REQUIREMENTS: {
   version: string
   signerIds?: readonly string[]
   agreementVersion?: string
   exceptDocuments?: readonly string[]
+  exceptSignerIds?: readonly string[]
 }[] = [
-  {
-    version: '2026-11-04.2+amendment-1',
-    signerIds: ['160e087e-70f6-4d2b-8876-ea9d59367c90', '478e7d80-f3b7-4668-a891-2e9290573bd8', '853ac2a7-a148-4521-bf4a-b250319abc8e'],
-  },
+  { version: '2026-11-04.2+amendment-1', signerIds: AMENDMENT_1_SIGNERS },
   {
     version: '2026-11-04.2+amendment-2',
     agreementVersion: '2026-11-04.2',
-    // The agreement with these terms in Schedule A (scripts/build-ica-response-terms.mjs).
-    exceptDocuments: ['a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539'],
+    // The agreement files with these terms in Schedule A (scripts/build-ica-response-terms.mjs,
+    // then scripts/build-ica-two-hour-cancel.mjs).
+    exceptDocuments: ['a7852ab3c737a31ac8143f378b1294bb6423c32191d4fd0d0895adf59b698539', 'cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
+  },
+  {
+    version: '2026-11-04.2+amendment-3',
+    agreementVersion: '2026-11-04.2',
+    // The agreement file with the 2-hour cutoff (scripts/build-ica-two-hour-cancel.mjs).
+    exceptDocuments: ['cc8bd082d68af2e0446c0e5037681cba0f85f7608c0fadb5f93186011191c9e8'],
+    // Amendment No. 1 already moved them to 2 hours.
+    exceptSignerIds: AMENDMENT_1_SIGNERS,
   },
 ]
 
@@ -51,7 +61,10 @@ export async function proIdsWithPendingAmendment(admin: Admin, proIds: (string |
       const key = `${id}|${r.agreementVersion}`
       const applies =
         r.signerIds?.includes(id) ||
-        (!!r.agreementVersion && signed.has(key) && !signedCopyHasTerms(signed.get(key) ?? null, r.exceptDocuments))
+        (!!r.agreementVersion &&
+          signed.has(key) &&
+          !r.exceptSignerIds?.includes(id) &&
+          !signedCopyHasTerms(signed.get(key) ?? null, r.exceptDocuments))
       return applies && !signed.has(`${id}|${r.version}`)
     })
     if (owes) pending.add(id)
