@@ -2,7 +2,8 @@ import BookingFeesRow from "./BookingFeesRow";
 import { STANDARD_FROM_PRICE } from "./Services";
 import { FULL_SERVICE_CUSTOMER_ENABLED } from "@/lib/fullService";
 
-const money = (n: number) => `$${n.toFixed(2)}`;
+// Whole dollars, cents dropped, as in the Services section.
+const money = (n: number) => `$${Math.floor(n)}`;
 
 // Mirrors the live price model in lib/pricingRules.ts. The example is a real
 // quote: Georgia's $215 median 4-hour clean, and the AI estimator's times for

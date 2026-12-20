@@ -9,7 +9,8 @@ import { FULL_SERVICE_CUSTOMER_ENABLED } from '@/lib/fullService';
 export const STANDARD_FROM_PRICE = 187.5;
 export const DEEP_FROM_PRICE = 312.5;
 
-const money = (n: number) => `$${n.toFixed(2)}`;
+// Whole dollars, cents dropped: $187.50 shows as $187.
+const money = (n: number) => `$${Math.floor(n)}`;
 
 const services = [
   {
