@@ -420,6 +420,44 @@ const OTHER_VERB_START = new RegExp(`^(?:${alt(OTHER_VERBS)})\\b`, 'i')
 // before it, written with a pronoun.
 const PRONOUN_FINISH = /^(put|hang)(?: (?:them|it|those|these|everything))? (away|up)$/i
 
+// "Cleaning", "Scrubbing": the -ing form of a task verb at the start of a job.
+const GERUNDS: Record<string, string> = {
+  cleaning: 'clean', wiping: 'wipe', scrubbing: 'scrub', washing: 'wash', dusting: 'dust', polishing: 'polish',
+  sweeping: 'sweep', mopping: 'mop', vacuuming: 'vacuum', scouring: 'scour', sanitizing: 'sanitize',
+  sanitising: 'sanitise', disinfecting: 'disinfect', shining: 'shine', emptying: 'empty', organizing: 'organize',
+  organising: 'organise',
+}
+const GERUND_START = new RegExp(String.raw`^(${Object.keys(GERUNDS).join('|')})((?: down| out)?)\b`, 'i')
+// Words between the verb and the things it's done to: "Clean including the
+// stove and fridge", "Cleaning of the oven", "Wipe e.g. the counters".
+const LEAD_IN = /^(?:including|includes|include|incl|such as|like|especially|of|for|eg|e g)\s+/i
+
+// "Cleaning including stove" → "clean stove": the verb in its plain form and
+// any lead-in word dropped, so the things after it are read as separate jobs.
+function plainJobPiece(piece: string): string {
+  const m = piece.match(GERUND_START)
+  if (!m) {
+    // "Clean including the stove": the plain verb with a lead-in word.
+    const v = piece.match(new RegExp(`^(${alt(TASK_VERBS)})\\s+(.*)$`, 'i'))
+    return v && LEAD_IN.test(v[2]) ? `${v[1]} ${v[2].replace(LEAD_IN, '')}` : piece
+  }
+  const verb = GERUNDS[m[1].toLowerCase()] + m[2].toLowerCase()
+  const rest = piece.slice(m[0].length).trim().replace(LEAD_IN, '')
+  return rest ? `${verb} ${rest}` : verb
+}
+
+// "Stove and fridge cleaning" → "clean Stove and fridge", only when every
+// thing before the verb is its own fixture (so "Kitchen cleaning" is left as
+// typed for the broad-task check).
+function verbFirst(name: string): string {
+  const m = name.trim().match(new RegExp(String.raw`^(.+?)\s+(${Object.keys(GERUNDS).join('|')}|clean)$`, 'i'))
+  if (!m) return name
+  const things = m[1].split(/\s*(?:,|&|\+|\/|\band\b)\s*/i).map((s) => s.trim().replace(/^(?:the|my|a|an|all|both) /i, '')).filter(Boolean)
+  if (things.length < 2 || !things.every((t) => SEPARATE_ITEM_PART.test(t.toLowerCase()))) return name
+  const verb = GERUNDS[m[2].toLowerCase()] ?? 'clean'
+  return `${verb} ${m[1].charAt(0).toLowerCase()}${m[1].slice(1)}`
+}
+
 function joinVerbs(verbs: string[]): string {
   return verbs.length <= 2 ? verbs.join(' and ') : `${verbs.slice(0, -1).join(', ')} and ${verbs[verbs.length - 1]}`
 }
@@ -446,7 +484,8 @@ export function splitCombinedTask(name: string): string[] | null {
   // A group with no verbs is a piece kept as typed (its own verb, if any, is
   // part of `object`).
   const groups: { verbs: string[]; object: string }[] = []
-  for (const piece of taskSegments(name)) {
+  for (const rawPiece of taskSegments(verbFirst(name))) {
+    const piece = plainJobPiece(rawPiece)
     const last = groups[groups.length - 1]
     const pronounFinish = piece.match(PRONOUN_FINISH)
     if (pronounFinish && last && last.verbs.length) {

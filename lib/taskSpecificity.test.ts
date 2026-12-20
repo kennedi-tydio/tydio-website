@@ -240,6 +240,13 @@ describe('splitCombinedTask', () => {
     ['Scrub tub wipe mirror, mop floor and empty trash', ['Scrub tub', 'Wipe mirror', 'Mop floor', 'Empty trash']],
     ['Organize shoes sort mail', ['Organize shoes', 'Sort mail']],
     ['Clean microwave clean oven', ['Clean microwave', 'Clean oven']],
+    // "Cleaning", "including", "X and Y cleaning": still separate fixtures.
+    ['Cleaning including stove and refrigerator', ['Clean stove', 'Clean refrigerator']],
+    ['Cleaning the stove and fridge', ['Clean stove', 'Clean fridge']],
+    ['Clean including the oven and microwave', ['Clean oven', 'Clean microwave']],
+    ['Cleaning of the toilet, sink and tub', ['Clean toilet', 'Clean sink', 'Clean tub']],
+    ['Scrubbing the toilet and wiping the mirror', ['Scrub toilet', 'Wipe mirror']],
+    ['Stove and fridge cleaning', ['Clean stove', 'Clean fridge']],
   ])('keeps every task in "%s"', (name, expected) => {
     expect(splitCombinedTask(name)).toEqual(expected)
   })
