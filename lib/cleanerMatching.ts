@@ -4,6 +4,7 @@ import { providesServices, type TidyProService } from '@/lib/tidyProServices'
 import { withPushStatus } from '@/lib/pushRequirement'
 import { blockedIdsFor } from '@/lib/userBlocks'
 import { isHiddenFromCustomer } from '@/lib/privateTidyPros'
+import { travelReachMiles } from '@/lib/travelExceptions'
 import { isDateInTimeOff, overlapsTimeOff, parseTimeOff } from '@/lib/timeOff'
 import { datesInRange, hasStartInWindowOnSomeWeekday, openStartTimes, startTimesOnEveryWeekday, type Busy, type StartWindow } from '@/lib/bookingSlots'
 import { isRecurrenceFrequency, recurrenceWeekdays } from '@/lib/recurrence'
@@ -241,7 +242,11 @@ export async function findAvailableCleaners(
         { latitude: c.latitude as number, longitude: c.longitude as number }
       ),
     }))
-    .filter((c) => c.distanceMiles <= Math.min(c.travel_radius_miles as number, MAX_TRAVEL_RADIUS_MILES))
+    .filter(
+      (c) =>
+        c.distanceMiles <=
+        travelReachMiles(c.id, params.customerId, Math.min(c.travel_radius_miles as number, MAX_TRAVEL_RADIUS_MILES))
+    )
 
   if (nearby.length === 0) return []
 
