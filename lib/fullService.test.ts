@@ -10,6 +10,9 @@ import {
   roomPriceForPercent,
   isCompleteSelection,
   normalizeFullServiceSelection,
+  restoredFullService,
+  setAsideFullService,
+  setAsideSelection,
   selectionLabel,
 } from './fullService'
 import { CLEANER_PAYOUT_RATE } from './pricingRules'
@@ -128,5 +131,27 @@ describe('room prices in dollars', () => {
     const pct = roomPercentForPrice(160, 50)
     expect(pct).toBe(31.25)
     expect(roomPriceForPercent(200, pct)).toBe(62.5)
+  })
+})
+
+describe('cleaning set aside for a Tidy Tasks booking', () => {
+  const stored = { ...emptySelection('standard'), scope: 'rooms', rooms: { kitchen: 1 }, step: 'notes' }
+
+  it('hides the cleaning from the booking flow but keeps it for Home', () => {
+    const setAside = setAsideFullService(stored)
+    expect(setAside).toEqual({ setAside: stored })
+    expect(normalizeFullServiceSelection(setAside)).toBeNull()
+    expect(setAsideSelection(setAside)?.rooms).toEqual({ kitchen: 1 })
+  })
+
+  it('puts the stored cleaning back as it was', () => {
+    expect(restoredFullService(setAsideFullService(stored))).toBe(stored)
+  })
+
+  it('leaves drafts without a cleaning alone', () => {
+    expect(setAsideFullService(null)).toBeNull()
+    expect(setAsideSelection(null)).toBeNull()
+    expect(setAsideSelection(stored)).toBeNull()
+    expect(restoredFullService(stored)).toBeNull()
   })
 })

@@ -11,6 +11,8 @@ import {
   canPrepareFullService,
   isCompleteSelection,
   normalizeFullServiceSelection,
+  restoredFullService,
+  setAsideSelection,
   type FullServiceSelection,
   type WizardStep,
 } from '@/lib/fullService'
@@ -53,7 +55,15 @@ export async function loadWizardDraft(step: WizardStep): Promise<WizardDraft> {
   ])
   if (!canPrepareFullService(profile?.booking_access_status)) redirect('/dashboard')
 
-  const selection = normalizeFullServiceSelection(draft?.full_service, { keepEstimate: true })
+  let selection = normalizeFullServiceSelection(draft?.full_service, { keepEstimate: true })
+  // Set aside while Tidy Tasks were booked on their own (Hire Tidy Pro on Home):
+  // continuing it puts it back on the draft.
+  if (draft && !selection && setAsideSelection(draft.full_service)) {
+    const restored = restoredFullService(draft.full_service)
+    const { error } = await admin.from('booking_drafts').update({ full_service: restored as never }).eq('id', draft.id)
+    if (error) throw new Error(`Failed to restore the cleaning in progress: ${error.message}`)
+    selection = normalizeFullServiceSelection(restored, { keepEstimate: true })
+  }
   if (!draft || !selection) redirect('/dashboard')
   if (step !== 'scope' && !isCompleteSelection(selection)) redirect('/book/full-service/scope')
 

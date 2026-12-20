@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from '@/app/components/NavigationSpinner'
-import { saveTasks, deleteDraft, removeTaskPhotoAction } from './actions'
+import { saveTasks, deleteDraft, removeTaskPhotoAction, setAsideCleaningForTasks } from './actions'
 import AddTaskModal from './AddTaskModal'
 import TidyTaskList from './TidyTaskList'
 import SplitTasksNotice from './SplitTasksNotice'
@@ -334,6 +334,15 @@ export default function DashboardHome({
       return
     }
     setNoTasksError(false)
+    // The selected tasks book on their own. A Standard / Deep Cleaning in
+    // progress is set aside first, so it isn't bundled in; it stays on Home.
+    if (fullService && draftId) {
+      startTransition(async () => {
+        await setAsideCleaningForTasks(draftId)
+        router.push('/book')
+      })
+      return
+    }
     router.push('/book')
   }
 

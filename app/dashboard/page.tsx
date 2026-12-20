@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { hasBookingStarted, shiftDateISO, todayInZone } from '@/lib/bookingTime'
 import DashboardHome, { type UpcomingBooking } from './DashboardHome'
 import type { TidyTask } from './types'
-import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, normalizeFullServiceSelection } from '@/lib/fullService'
+import { FULL_SERVICE_CUSTOMER_ENABLED, canPrepareFullService, normalizeFullServiceSelection, setAsideSelection } from '@/lib/fullService'
 import { loadFullServiceCardPrices } from '@/lib/fullServiceCardPrices'
 import { typicalTaskDollars } from '@/lib/upfrontPrices'
 import { resolveStatePricing } from './taskPricing'
@@ -289,7 +289,7 @@ export default async function DashboardPage({
       firstName={profile.first_name ?? 'Your'}
       initialTasks={(draft?.task_list as TidyTask[] | null) ?? []}
       draftId={draft?.id ?? null}
-      fullService={normalizeFullServiceSelection(draft?.full_service)}
+      fullService={normalizeFullServiceSelection(draft?.full_service) ?? setAsideSelection(draft?.full_service)}
       fullServiceCardPrices={fullServiceCardPrices}
       typicalChoreDollars={typicalChoreDollars}
       bookingAccessStatus={profile.booking_access_status ?? 'waitlisted'}

@@ -375,6 +375,26 @@ export function normalizeFullServiceSelection(
   }
 }
 
+// A Standard / Deep Cleaning set aside while the customer books Tidy Tasks on
+// their own (Hire Tidy Pro on Home). The draft stores it as { setAside: selection },
+// which normalizeFullServiceSelection doesn't read, so every booking step sees a
+// Tidy Tasks booking. Home still shows it in progress, and it comes back when they
+// continue it, or on the fresh draft once the tasks are booked.
+export function setAsideFullService(raw: unknown): { setAside: unknown } | null {
+  return normalizeFullServiceSelection(raw, { keepEstimate: true }) ? { setAside: raw } : null
+}
+
+// The selection inside a set-aside cleaning, or null if it isn't one.
+export function setAsideSelection(raw: unknown): FullServiceSelection | null {
+  if (!raw || typeof raw !== 'object' || !('setAside' in raw)) return null
+  return normalizeFullServiceSelection((raw as { setAside: unknown }).setAside, { keepEstimate: true })
+}
+
+// The stored cleaning to put back on a draft: the set-aside one, unwrapped.
+export function restoredFullService(raw: unknown): unknown {
+  return setAsideSelection(raw) ? (raw as { setAside: unknown }).setAside : null
+}
+
 // Ready to price: the whole home, or at least one room.
 export function isCompleteSelection(sel: FullServiceSelection | null | undefined): sel is FullServiceSelection {
   if (!sel) return false

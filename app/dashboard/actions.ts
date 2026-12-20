@@ -9,6 +9,7 @@ import type { TidyTask } from './types'
 import { extensionForType } from '@/lib/uploadExtension'
 import { CUSTOMER_TASK_PHOTOS_BUCKET, isOwnTaskPhotoPath } from '@/lib/petTasks'
 import { withoutTidyProQuote } from '@/lib/taskQuotes'
+import { setAsideFullService } from '@/lib/fullService'
 import { validateCustomerAbout } from '@/lib/customerAbout'
 import { userFacingError } from '@/lib/userFacingError'
 import { ENTIRE_HOME_ROOM } from '@/lib/entireHome'
@@ -74,6 +75,28 @@ export async function deleteDraft(draftId: string): Promise<void> {
     await admin.from('booking_drafts').delete().eq('id', draftId).eq('customer_user_id', session.profileId)
   }
   revalidatePath('/dashboard')
+}
+
+// Hire Tidy Pro on Home books the selected Tidy Tasks on their own: a Standard /
+// Deep Cleaning in progress on the same draft is set aside (lib/fullService
+// setAsideFullService) rather than bundled in, and stays on Home to finish later.
+export async function setAsideCleaningForTasks(draftId: string): Promise<void> {
+  const session = await getSession()
+  if (!session) return
+  const admin = createAdminClient()
+  const { data: draft } = await admin
+    .from('booking_drafts')
+    .select('full_service')
+    .eq('id', draftId)
+    .eq('customer_user_id', session.profileId)
+    .maybeSingle()
+  const setAside = setAsideFullService(draft?.full_service)
+  if (!setAside) return
+  await admin
+    .from('booking_drafts')
+    .update({ full_service: setAside as never })
+    .eq('id', draftId)
+    .eq('customer_user_id', session.profileId)
 }
 
 // Not exported: a 'use server' file may only export async functions.

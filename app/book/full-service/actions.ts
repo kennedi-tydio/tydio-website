@@ -10,6 +10,7 @@ import {
   isFullServiceType,
   isWizardStep,
   normalizeFullServiceSelection,
+  setAsideSelection,
   type FullServiceSelection,
   type WizardStep,
 } from '@/lib/fullService'
@@ -47,7 +48,9 @@ export async function startFullServiceAction(type: string): Promise<{ error?: st
   if (!(await canPrepare(admin, session.profileId))) return { error: 'You can’t book Tidy Pros yet.' }
 
   const draft = await latestDraft(admin, session.profileId)
-  const current = normalizeFullServiceSelection(draft?.full_service, { keepEstimate: true })
+  // A cleaning set aside while Tidy Tasks were booked on their own picks up where it left off.
+  const current =
+    normalizeFullServiceSelection(draft?.full_service, { keepEstimate: true }) ?? setAsideSelection(draft?.full_service)
   const selection: FullServiceSelection = current
     ? { ...normalizeFullServiceSelection({ ...current, type })!, ...(current.estimate ? { estimate: current.estimate } : {}) }
     : emptySelection(type)

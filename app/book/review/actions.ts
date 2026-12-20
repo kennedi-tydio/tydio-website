@@ -34,24 +34,34 @@ import { createQuoteRequest } from '@/lib/quoteRequests'
 import { findPromoForCustomer } from '@/lib/promoCodesData'
 import { PROMO_UNFUNDED_MESSAGE } from '@/lib/promoCodes'
 import { ensurePromoFunded, quoteDraftServicePrice } from '@/lib/promoFunding'
+import { restoredFullService } from '@/lib/fullService'
 
 // After a booking is placed, only the tasks it took leave the dashboard; the ones the
 // customer didn't select stay on their list. The booked ones come back if the booking
 // is canceled (see restoreBookingTasks). The booked-from draft is replaced with a fresh
 // one so its schedule, cleaner, notes and card don't carry into the next booking.
+// A Standard / Deep Cleaning set aside while these Tidy Tasks were booked on their
+// own (lib/fullService setAsideFullService) moves to the fresh draft, still in progress.
 async function keepUnbookedTasks(
   admin: ReturnType<typeof createAdminClient>,
   profileId: string,
   draftId: string,
-  taskList: TidyTask[]
+  taskList: TidyTask[],
+  fullService: unknown
 ): Promise<void> {
   const bookedIds = new Set(taskList.filter((t) => t.completed).map((t) => t.id))
   const withoutBooked = (tasks: TidyTask[]) => dropUnmatchedLaundryLinks(tasks.filter((t) => !bookedIds.has(t.id)))
 
   await admin.from('booking_drafts').delete().eq('id', draftId)
   const remaining = withoutBooked(taskList)
-  if (remaining.length > 0) {
-    await admin.from('booking_drafts').insert({ customer_user_id: profileId, task_list: remaining as never, last_step_reached: 1 })
+  const cleaningInProgress = restoredFullService(fullService)
+  if (remaining.length > 0 || cleaningInProgress) {
+    await admin.from('booking_drafts').insert({
+      customer_user_id: profileId,
+      task_list: remaining as never,
+      last_step_reached: 1,
+      ...(cleaningInProgress ? { full_service: cleaningInProgress as never } : {}),
+    })
   }
 
   // Any older list is cleared of the booked tasks too, so they can't resurface from it.
@@ -346,7 +356,7 @@ export async function confirmBookingAction(
   if (followUp.startedSeries) revalidatePath('/dashboard/bookings')
   if (followUp.savedEntryInstructions) revalidatePath('/dashboard/profile/addresses')
 
-  await keepUnbookedTasks(admin, session.profileId, draftId, taskList)
+  await keepUnbookedTasks(admin, session.profileId, draftId, taskList, draft.full_service)
 
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/messages')
@@ -427,7 +437,7 @@ export async function requestQuoteAction(
     .eq('draft_id', draftId)
     .is('booked_at', null)
 
-  await keepUnbookedTasks(admin, session.profileId, draftId, taskList)
+  await keepUnbookedTasks(admin, session.profileId, draftId, taskList, draft.full_service)
 
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/messages')
