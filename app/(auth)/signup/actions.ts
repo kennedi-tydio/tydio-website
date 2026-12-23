@@ -23,6 +23,8 @@ import { PETS_ONBOARDING_PATH } from '@/lib/customerPets'
 import { waitlistPath } from '@/lib/waitlistLanding'
 import { recordLegalAcceptances } from '@/lib/legal/legalAcceptances'
 import { headers } from 'next/headers'
+import { EMAIL_DOMAIN_MESSAGE, emailFormatError } from '@/lib/emailValidation'
+import { emailDomainHasMail } from '@/lib/emailDomainCheck'
 
 export type SignupState = {
   error?: string
@@ -142,6 +144,9 @@ export async function signupAction(
   if (!email || (!google && !password) || !firstName || !lastName || !zip) {
     return { error: 'Please fill in all required fields.' }
   }
+  const emailError = emailFormatError(email)
+  if (emailError) return { error: emailError }
+  if (!(await emailDomainHasMail(email))) return { error: EMAIL_DOMAIN_MESSAGE }
   if (!/^\d{5}$/.test(zip)) {
     return { error: 'Please enter a valid 5-digit zip code.' }
   }

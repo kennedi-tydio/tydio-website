@@ -1,6 +1,7 @@
 'use client'
 
-import { useActionState } from 'react'
+import { startTransition, useActionState, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useFormStatus } from 'react-dom'
 import { useSearchParams } from 'next/navigation'
 import { BANNED_MESSAGE } from '@/lib/bannedUsers'
@@ -9,12 +10,11 @@ import { loginAction, resendVerificationAction, type LoginState } from './action
 import { GoogleButton, OrDivider } from '../GoogleButton'
 import { GOOGLE_ERROR_MESSAGES } from '@/lib/auth/googleMessages'
 
-function SubmitButton() {
-  const { pending } = useFormStatus()
+function SubmitButton({ pending, blocked }: { pending: boolean; blocked: boolean }) {
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || blocked}
       className="w-full bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition-colors"
     >
       {pending ? 'Signing in…' : 'Sign in'}
@@ -36,7 +36,19 @@ function ResendButton() {
 }
 
 export default function LoginForm({ next, googleEnabled = false }: { next?: string; googleEnabled?: boolean }) {
-  const [state, action] = useActionState<LoginState, FormData>(loginAction, {})
+  const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, {})
+  // The state whose error the person has since edited a field after. Until
+  // they do, the button stays off so the same details aren't resent.
+  const [editedAfter, setEditedAfter] = useState<LoginState | null>(null)
+  const blockedByError = !!state.error && editedAfter !== state
+
+  // Submit by hand: a plain form action makes React clear every field once
+  // the action returns, so an error would wipe what they typed.
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const formData = new FormData(e.currentTarget)
+    startTransition(() => action(formData))
+  }
   const [resendState, resendAction] = useActionState<LoginState, FormData>(resendVerificationAction, {})
   const searchParams = useSearchParams()
   const isPro = searchParams.get('role') === 'pro'
@@ -77,7 +89,12 @@ export default function LoginForm({ next, googleEnabled = false }: { next?: stri
   }
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form
+      action={action}
+      onSubmit={handleSubmit}
+      onInput={() => setEditedAfter(state)}
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="role" value={isPro ? 'TIDYPRO' : 'USER'} />
       {next && <input type="hidden" name="next" value={next} />}
 
@@ -144,7 +161,7 @@ export default function LoginForm({ next, googleEnabled = false }: { next?: stri
         </div>
       </div>
 
-      <SubmitButton />
+      <SubmitButton pending={pending} blocked={blockedByError} />
 
       <p className="text-center text-sm text-slate-500">
         <a

@@ -1,16 +1,15 @@
 'use client'
 
-import { useActionState, useState } from 'react'
-import { useFormStatus } from 'react-dom'
+import { startTransition, useActionState, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { signupAction, type SignupState } from './actions'
 import type { FormEvent } from 'react'
 import { GoogleButton, OrDivider } from '../GoogleButton'
 import { withoutCountryCode } from '@/lib/phoneParts'
+import { emailFormatError } from '@/lib/emailValidation'
 
-function SubmitButton({ isPro, ready }: { isPro: boolean; ready: boolean }) {
-  const { pending } = useFormStatus()
+function SubmitButton({ isPro, ready, pending }: { isPro: boolean; ready: boolean; pending: boolean }) {
   return (
     <button
       type="submit"
@@ -61,7 +60,7 @@ export default function SignupForm({
   // They tried to sign in with Google from the login page and had no account.
   googleNoAccount?: boolean
 }) {
-  const [state, action] = useActionState<SignupState, FormData>(signupAction, {})
+  const [state, action, pending] = useActionState<SignupState, FormData>(signupAction, {})
   const searchParams = useSearchParams()
   const isPro = searchParams.get('role') === 'pro'
   const [agreed, setAgreed] = useState(false)
@@ -71,6 +70,14 @@ export default function SignupForm({
   // Tracks whether every required field passes native validation, so the
   // submit button stays disabled until the form is complete.
   const [fieldsValid, setFieldsValid] = useState(false)
+  // The state whose error the person has since edited a field after. Until
+  // they do, the button stays off so the same details aren't resent.
+  const [editedAfter, setEditedAfter] = useState<SignupState | null>(null)
+  const blockedByError = !!state.error && editedAfter !== state
+  // Bad-format or mistyped email. Shown once they leave the field, so it doesn't
+  // flash up mid-typing; it keeps the button off either way.
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [emailTouched, setEmailTouched] = useState(false)
 
   function toggleAgreed() {
     const next = !agreed
@@ -78,11 +85,17 @@ export default function SignupForm({
     if (next) setTermsError(false)
   }
 
+  // Submit by hand: a plain form action makes React clear every field once
+  // the action returns, so an error would wipe what they typed and leave the
+  // button off until the whole form was filled in again.
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
     if (!agreed) {
-      e.preventDefault()
       setTermsError(true)
+      return
     }
+    const formData = new FormData(e.currentTarget)
+    startTransition(() => action(formData))
   }
 
   if (state.needsVerification) {
@@ -127,7 +140,10 @@ export default function SignupForm({
     <form
       action={action}
       onSubmit={handleSubmit}
-      onInput={e => setFieldsValid(e.currentTarget.checkValidity())}
+      onInput={e => {
+        setFieldsValid(e.currentTarget.checkValidity())
+        setEditedAfter(state)
+      }}
       onReset={() => setFieldsValid(false)}
       className="flex flex-col gap-4"
     >
@@ -204,7 +220,21 @@ export default function SignupForm({
           <>
             <label className="text-sm font-medium text-slate-700" htmlFor="email">Email</label>
             <input id="email" name="email" type="email" autoComplete="email" required
-              className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400" />
+              aria-invalid={emailTouched && !!emailError}
+              aria-describedby={emailTouched && emailError ? 'email-error' : undefined}
+              onChange={(e) => {
+                // Runs before the form's onInput, so checkValidity() sees it.
+                const message = emailFormatError(e.currentTarget.value)
+                e.currentTarget.setCustomValidity(message ?? '')
+                setEmailError(message)
+              }}
+              onBlur={() => setEmailTouched(true)}
+              className={`w-full border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 ${
+                emailTouched && emailError ? 'border-red-400 focus:ring-red-300' : 'border-slate-200 focus:ring-sky-400'
+              }`} />
+            {emailTouched && emailError && (
+              <p id="email-error" role="alert" className="text-sm text-red-600">{emailError}</p>
+            )}
           </>
         )}
       </div>
@@ -261,7 +291,7 @@ export default function SignupForm({
         </span>
       </label>
 
-      <SubmitButton isPro={isPro} ready={fieldsValid && agreed} />
+      <SubmitButton isPro={isPro} ready={fieldsValid && agreed && !blockedByError} pending={pending} />
 
       {isPro && (
         <p className="text-xs text-slate-400 text-center leading-relaxed">
