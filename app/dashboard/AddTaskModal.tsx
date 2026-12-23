@@ -589,15 +589,19 @@ export default function AddTaskModal({ savedRooms, existingRooms, existingTasks 
   const notesOpen = showNotes || notes.length > 0
   const taskInputs = (notesLabel = 'Notes') => (
     <>
-    <label htmlFor="task-name" className="block text-sm font-semibold text-slate-900 mb-2">
-      What do you need help with?<span className="text-brand">*</span>
+    <label htmlFor="task-name" className="block text-sm font-semibold text-slate-900">
+      What is one task you need help with?<span className="text-brand">*</span>
     </label>
+    {/* One task per entry, but as many tasks as they like overall. */}
+    <p id="task-name-hint" className="text-xs text-slate-500 mt-1 mb-2">
+      You can add more tasks separately.
+    </p>
     <input
       id="task-name"
       aria-invalid={nameError || undefined}
-      aria-describedby={nameError ? 'task-name-error' : undefined}
+      aria-describedby={nameError ? 'task-name-hint task-name-error' : 'task-name-hint'}
       type="text"
-      placeholder="e.g. Wipe counters, sweep floor, clean bathtub"
+      placeholder="e.g. Wipe counters"
       value={name}
       onChange={e => { setName(e.target.value); setRoomError(null); setNameError(false) }}
       className={`w-full rounded-xl border px-4 py-3 text-sm text-slate-800 placeholder-slate-400 field-midnight focus:outline-none ${nameError ? 'border-red-300' : 'border-slate-200'}`}

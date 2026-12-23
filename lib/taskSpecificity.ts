@@ -293,6 +293,8 @@ const TOOL_AFTER_VERB = new Set([
 // Verbs that can follow one another with the object named once: "Sweep mop
 // floor", "Dust polish table", "Wash dry fold laundry". Not "clean", "make"
 // or "change", which come before a thing in "Clean vacuum filter".
+// Jobs done to the floor when nothing else is named: "Mop" means "Mop floor".
+const FLOOR_VERBS = new Set(['sweep', 'mop', 'vacuum'])
 const CHAINABLE_VERBS = new Set(['sweep', 'mop', 'vacuum', 'dust', 'polish', 'wipe', 'wipe down', 'scrub', 'wash', 'dry', 'rinse', 'fold', 'sanitize', 'sanitise', 'disinfect'])
 
 // A piece with no separators that names several jobs one after another:
@@ -304,14 +306,21 @@ const CHAINABLE_VERBS = new Set(['sweep', 'mop', 'vacuum', 'dust', 'polish', 'wi
 function splitAtVerbs(piece: string): string[] {
   const words = piece.split(' ')
   const verbs = [...TASK_VERBS].sort((a, b) => b.split(' ').length - a.split(' ').length)
-  const verbAt = (i: number): string | null =>
-    verbs.find((v) => {
-      const vw = v.split(' ')
-      return vw.every((w, k) => words[i + k]?.toLowerCase() === w)
-    }) ?? null
+  // The verb starting at word i, and how many words it takes. "Mopping",
+  // "Wiping down" count as their plain verb.
+  const verbFormAt = (i: number): { verb: string; len: number } | null => {
+    const v = verbs.find((v) => v.split(' ').every((w, k) => words[i + k]?.toLowerCase() === w))
+    if (v) return { verb: v, len: v.split(' ').length }
+    const g = GERUNDS[words[i]?.toLowerCase() ?? '']
+    if (!g) return null
+    const particle = words[i + 1]?.toLowerCase()
+    if ((particle === 'down' || particle === 'out') && TASK_VERBS.includes(`${g} ${particle}`)) return { verb: `${g} ${particle}`, len: 2 }
+    return { verb: g, len: 1 }
+  }
+  const verbAt = (i: number): string | null => verbFormAt(i)?.verb ?? null
   const startsWithVerb = (ws: string[]) => {
     const s = ws.join(' ').toLowerCase()
-    return verbs.some((v) => s === v || s.startsWith(`${v} `)) || OTHER_VERB_START.test(s)
+    return verbs.some((v) => s === v || s.startsWith(`${v} `)) || OTHER_VERB_START.test(s) || GERUND_START.test(s)
   }
 
   const pieces: string[][] = []
@@ -319,14 +328,20 @@ function splitAtVerbs(piece: string): string[] {
   let currentVerb: string | null = null
   let objectWords = 0
   for (let i = 0; i < words.length; i++) {
-    const verb = i > 0 ? verbAt(i) : null
-    const len = verb ? verb.split(' ').length : 1
+    const form = i > 0 ? verbFormAt(i) : null
+    const verb = form?.verb ?? null
+    const len = form?.len ?? 1
     const next = words[i + len]?.toLowerCase()
     const prev = words[i - 1]?.toLowerCase() ?? ''
+    // "Wash dishes mop sweep": a floor job needs nothing after it, but only
+    // after a job with its own thing or another floor job ("Rinse mop" is
+    // one job: the mop is rinsed).
+    const lastFloorJob =
+      verb != null && next == null && FLOOR_VERBS.has(verb) && (objectWords > 0 || (currentVerb != null && FLOOR_VERBS.has(currentVerb)))
     const canStart =
       verb != null &&
-      next != null &&
-      !TOOL_AFTER_VERB.has(next) &&
+      (next != null || lastFloorJob) &&
+      !(next != null && TOOL_AFTER_VERB.has(next)) &&
       !NO_SPLIT_AFTER.has(prev) &&
       startsWithVerb(current) &&
       // "Scrub toilet wipe mirror", or "Sweep mop floor" for verbs that chain.
@@ -335,7 +350,7 @@ function splitAtVerbs(piece: string): string[] {
           CHAINABLE_VERBS.has(currentVerb) &&
           CHAINABLE_VERBS.has(verb) &&
           // "Wipe dust off shelves": dust is the thing wiped.
-          !NO_SPLIT_AFTER.has(next) &&
+          !(next != null && NO_SPLIT_AFTER.has(next)) &&
           // "Fold dry towels": dry describes the towels.
           (verb !== 'dry' || ['wash', 'rinse', 'wipe', 'wipe down'].includes(currentVerb))))
     if (canStart) {
@@ -347,11 +362,11 @@ function splitAtVerbs(piece: string): string[] {
       continue
     }
     if (current.length === 0) {
-      const first = verbAt(0)
+      const first = verbFormAt(0)
       if (first) {
-        current = words.slice(0, first.split(' ').length)
-        currentVerb = first
-        i += first.split(' ').length - 1
+        current = words.slice(0, first.len)
+        currentVerb = first.verb
+        i += first.len - 1
         continue
       }
     }
@@ -425,7 +440,7 @@ const GERUNDS: Record<string, string> = {
   cleaning: 'clean', wiping: 'wipe', scrubbing: 'scrub', washing: 'wash', dusting: 'dust', polishing: 'polish',
   sweeping: 'sweep', mopping: 'mop', vacuuming: 'vacuum', scouring: 'scour', sanitizing: 'sanitize',
   sanitising: 'sanitise', disinfecting: 'disinfect', shining: 'shine', emptying: 'empty', organizing: 'organize',
-  organising: 'organise',
+  organising: 'organise', folding: 'fold', ironing: 'iron', loading: 'load', unloading: 'unload', tidying: 'tidy',
 }
 const GERUND_START = new RegExp(String.raw`^(${Object.keys(GERUNDS).join('|')})((?: down| out)?)\b`, 'i')
 // Words between the verb and the things it's done to: "Clean including the
@@ -527,7 +542,15 @@ export function splitCombinedTask(name: string): string[] | null {
 
   return groups.map((g, i) => {
     if (!g.verbs.length) return capitalize(g.object)
-    const object = g.object || groups.slice(i + 1).find((later) => later.verbs.length && later.object)?.object || [...groups].reverse().find((o) => o.verbs.length && o.object)?.object || ''
+    // "Wash dishes, mop, sweep" → "Mop floor", "Sweep floor": a floor job
+    // takes the thing of a later floor job ("Sweep and mop the kitchen
+    // floor"), or the floor, never the dishes.
+    const floorJob = g.verbs.every((v) => FLOOR_VERBS.has(v))
+    const object = floorJob
+      ? g.object ||
+        groups.slice(i + 1).find((later) => later.verbs.length && later.object && later.verbs.every((v) => FLOOR_VERBS.has(v)))?.object ||
+        (groups.some((o) => o.object) ? 'floor' : '')
+      : g.object || groups.slice(i + 1).find((later) => later.verbs.length && later.object)?.object || [...groups].reverse().find((o) => o.verbs.length && o.object)?.object || ''
     return capitalize([joinVerbs(g.verbs), object].filter(Boolean).join(' '))
   })
 }

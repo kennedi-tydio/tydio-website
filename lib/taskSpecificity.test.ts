@@ -247,6 +247,15 @@ describe('splitCombinedTask', () => {
     ['Cleaning of the toilet, sink and tub', ['Clean toilet', 'Clean sink', 'Clean tub']],
     ['Scrubbing the toilet and wiping the mirror', ['Scrub toilet', 'Wipe mirror']],
     ['Stove and fridge cleaning', ['Clean stove', 'Clean fridge']],
+    // Floor jobs with nothing after them are the floor, never the dishes.
+    ['wash dishes mopping sweeping', ['Wash dishes', 'Mop floor', 'Sweep floor']],
+    ['wash dishes, mopping, sweeping', ['Wash dishes', 'Mop floor', 'Sweep floor']],
+    ['wash dishes and mopping and sweeping', ['Wash dishes', 'Mop floor', 'Sweep floor']],
+    ['Wash dishes mop sweep', ['Wash dishes', 'Mop floor', 'Sweep floor']],
+    ['Washing dishes, vacuuming', ['Wash dishes', 'Vacuum floor']],
+    ['Scrub toilet mopping', ['Scrub toilet', 'Mop floor']],
+    ['Wipe counters, sweep and mop the kitchen floor', ['Wipe counters', 'Sweep kitchen floor', 'Mop kitchen floor']],
+    ['Wiping down counters washing dishes', ['Wipe down counters', 'Wash dishes']],
   ])('keeps every task in "%s"', (name, expected) => {
     expect(splitCombinedTask(name)).toEqual(expected)
   })
@@ -280,6 +289,7 @@ describe('splitCombinedTask', () => {
     'Change the bed sheets', 'Vacuum the dust bunnies', 'Wash windows clean', 'Dry clean suit', 'Wipe the dust from the fan',
     'Scrub grout clean', 'Sweep up dust', 'Clean the mop', 'Clean out the fridge', 'Wipe fingerprints off fridge',
     'Hand wash delicates', 'Steam clean the couch', 'Polish wood table', 'Wash dishes dry them',
+    'Rinse mop', 'Fold washing', 'Clean washing machine', 'Wipe cleaning supplies', 'Put away cleaning supplies',
   ])('does not split "%s" without commas', (name) => {
     expect(splitCombinedTask(name)).toBeNull()
     expect(combinedTaskMessage(name)).toBeNull()
