@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import { startBackgroundCheckAction } from '../../actions'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 export default function StartBackgroundCheckButton({ label, feeCents }: { label: string; feeCents: number }) {
   const router = useRouter()
@@ -19,7 +20,7 @@ export default function StartBackgroundCheckButton({ label, feeCents }: { label:
       } else if ('error' in result) {
         setError(result.error)
       } else {
-        router.push('/pro/onboarding/almost-there')
+        router.push(ONBOARDING_HOME_PATH)
       }
     })
   }

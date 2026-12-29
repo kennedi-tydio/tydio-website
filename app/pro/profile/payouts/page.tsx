@@ -5,10 +5,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getUnreadMessageCountForTidyPro } from '@/lib/bookings'
 import { hasOutstandingPayoutRequirements, refreshPayoutOnboardingStatus, listPayoutMethods, type PayoutMethodSummary } from '@/lib/stripe/connect'
 import PayoutMethodView from './PayoutMethodView'
+import { isFromOnboarding } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Payout Methods — Tydio' }
 
-export default async function PayoutMethodPage() {
+export default async function PayoutMethodPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')
 
@@ -51,6 +52,7 @@ export default async function PayoutMethodPage() {
       payoutMethods={payoutMethods}
       needsMoreInfo={needsMoreInfo}
       unreadMessageCount={unreadMessageCount}
+      fromOnboarding={isFromOnboarding((await searchParams).from)}
     />
   )
 }

@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { normalizeServices } from '@/lib/tidyProServices'
 import { loadRatesRow, resolveAddOns, resolveRoomPercents } from '@/lib/fullServiceRates'
 import PricingView from './PricingView'
+import { isFromOnboarding } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Standard & Deep Cleaning Prices — Tydio' }
 
@@ -14,7 +15,7 @@ export default async function FullServicePricingPage({
   // service: which tab to open on (the card's Edit / Set prices button).
   // add=1: that service was just ticked on Services Provided; saving its
   // prices adds it to their services.
-  searchParams: Promise<{ service?: string; add?: string }>
+  searchParams: Promise<{ service?: string; add?: string; from?: string }>
 }) {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')
@@ -37,6 +38,7 @@ export default async function FullServicePricingPage({
     <PricingView
       initialTab={tab}
       adding={adding}
+      fromOnboarding={isFromOnboarding(params.from)}
       offers={{
         standard: services.includes('standardCleaning') || adding === 'standard',
         deep: services.includes('deepCleaning') || adding === 'deep',

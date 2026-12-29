@@ -4,8 +4,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { isBackgroundCheckStepDone, shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
+import { shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
 import { hasSignedCurrentAgreement } from '@/lib/legal/contractorAgreement'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Get Started — Tydio' }
 
@@ -29,9 +30,10 @@ export default async function OnboardingPage() {
   }
 
   // Accepted the old checklist but hasn't signed the current agreement: straight to signing.
+  // Otherwise to the dashboard, whose onboarding card leads on to the background check.
   if (tidyPro?.terms_accepted) {
     if (!(await hasSignedCurrentAgreement(admin, session.profileId))) redirect('/pro/onboarding/agreements')
-    redirect(isBackgroundCheckStepDone(tidyPro.cleaner_status, backgroundCheck) ? '/pro/dashboard' : '/pro/onboarding/setup')
+    redirect(ONBOARDING_HOME_PATH)
   }
 
   return (
@@ -50,12 +52,11 @@ export default async function OnboardingPage() {
           Here&apos;s what you&apos;ll need to complete:
         </p>
         <ul className="text-sm text-slate-700 leading-relaxed mb-6 list-disc pl-5 space-y-1">
+          <li>Build your profile and set up your payout method</li>
           <li>Complete your background check</li>
           <li>
             Purchase liability insurance <em className="text-slate-400">(Optional)</em>
           </li>
-          <li>Build your profile</li>
-          <li>Set up your payout method</li>
         </ul>
 
         <p className="text-sm text-slate-500 leading-relaxed mb-10">

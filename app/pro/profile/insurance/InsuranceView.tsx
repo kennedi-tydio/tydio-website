@@ -1,6 +1,8 @@
 'use client'
 
 import { useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 import { useRouter } from '@/app/components/NavigationSpinner'
 import { uploadInsuranceDocumentAction } from './actions'
 
@@ -26,9 +28,12 @@ type Props = {
   status: string | null
   denialReason: string | null
   nextInsuranceUrl: string
+  // Opened from the dashboard's onboarding card: going back, or continuing once
+  // proof is uploaded, returns there.
+  fromOnboarding?: boolean
 }
 
-export default function InsuranceView({ status, denialReason, nextInsuranceUrl }: Props) {
+export default function InsuranceView({ status, denialReason, nextInsuranceUrl, fromOnboarding = false }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [showUpload, setShowUpload] = useState(false)
@@ -74,14 +79,25 @@ export default function InsuranceView({ status, denialReason, nextInsuranceUrl }
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col px-6 pt-6 pb-10">
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          aria-label="Back"
-          className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
-        >
-          <IconBack />
-        </button>
+        {fromOnboarding ? (
+          <Link
+            href={ONBOARDING_HOME_PATH}
+            aria-label="Back to dashboard"
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
+          >
+            <IconBack />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => router.back()}
+            aria-label="Back"
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
+          >
+            <IconBack />
+          </button>
+        )}
+
 
         {submittedStatus === 'approved' ? (
           <>
@@ -223,6 +239,18 @@ export default function InsuranceView({ status, denialReason, nextInsuranceUrl }
                 Upload Proof of Insurance
               </button>
             )}
+          </>
+        )}
+
+        {fromOnboarding && (submittedStatus === 'approved' || submittedStatus === 'pending') && (
+          <>
+            <div className="flex-1" />
+            <Link
+              href={ONBOARDING_HOME_PATH}
+              className="w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide text-center block mt-8 bg-brand"
+            >
+              Continue
+            </Link>
           </>
         )}
       </div>

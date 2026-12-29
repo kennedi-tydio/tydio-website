@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { startPayoutSetupAction, getPayoutDashboardLinkAction } from './actions'
 import type { PayoutMethodSummary } from '@/lib/stripe/connect'
 import { useRefreshOnReturn } from '@/app/components/useRefreshOnReturn'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 function IconBack() {
   return (
@@ -89,14 +90,18 @@ export default function PayoutMethodView({
   payoutMethods,
   needsMoreInfo,
   unreadMessageCount,
+  fromOnboarding = false,
 }: {
   hasPayoutMethod: boolean
   payoutMethods: PayoutMethodSummary[]
   // Stripe still needs details (e.g. date of birth) before payouts can continue.
   needsMoreInfo: boolean
   unreadMessageCount: number
+  // Opened from onboarding's "Build your profile" step: going back returns there.
+  fromOnboarding?: boolean
 }) {
   const router = useRouter()
+  const returnHref = fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'
   // Payout methods are added on Stripe's hosted pages; coming back from there
   // (often with the browser's back button) must show what was just added.
   useRefreshOnReturn()
@@ -106,7 +111,7 @@ export default function PayoutMethodView({
   async function handleAddPayoutMethod() {
     setSubmitting(true)
     setError(null)
-    const result = await startPayoutSetupAction()
+    const result = await startPayoutSetupAction(fromOnboarding)
     if ('error' in result) {
       setSubmitting(false)
       setError(result.error)
@@ -134,7 +139,7 @@ export default function PayoutMethodView({
       <div className="flex-1 overflow-y-auto px-5 pt-6 pb-40 max-w-sm mx-auto w-full safe-area-inset-bottom">
         <button
           type="button"
-          onClick={() => router.push('/pro/profile')}
+          onClick={() => router.push(returnHref)}
           aria-label="Back"
           className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
         >
@@ -212,6 +217,14 @@ export default function PayoutMethodView({
             <p role="alert" className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-3 leading-relaxed text-center">
               {error}
             </p>
+          )}
+          {fromOnboarding && hasPayoutMethod && (
+            <Link
+              href={ONBOARDING_HOME_PATH}
+              className="w-full py-4 rounded-2xl text-white font-semibold text-base tracking-wide text-center block mb-3 bg-brand"
+            >
+              Continue
+            </Link>
           )}
           <button
             type="button"

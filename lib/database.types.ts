@@ -135,6 +135,8 @@ export interface Database {
           paid_earnings: number
           total_tips: number
           insurance_status: string | null
+          insurance_step_skipped_at: string | null
+          onboarding_complete_seen_at: string | null
           insurance_provider: string | null
           insurance_policy_expiration_date: string | null
           insurance_expiry_reminder_sent_at: string | null
@@ -207,6 +209,8 @@ export interface Database {
           paid_earnings?: number
           total_tips?: number
           insurance_status?: string | null
+          insurance_step_skipped_at?: string | null
+          onboarding_complete_seen_at?: string | null
           insurance_provider?: string | null
           insurance_policy_expiration_date?: string | null
           insurance_expiry_reminder_sent_at?: string | null

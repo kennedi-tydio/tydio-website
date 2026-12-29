@@ -6,10 +6,11 @@ import { getUnreadMessageCountForTidyPro } from '@/lib/bookings'
 import { loadPortfolio, PORTFOLIO_MAX_ITEMS } from '@/lib/tidyProPortfolio'
 import { localPhone } from '@/lib/phoneParts'
 import EditProfileView from './EditProfileView'
+import { isFromOnboarding } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Your Profile — Tydio' }
 
-export default async function ProEditProfilePage() {
+export default async function ProEditProfilePage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')
 
@@ -51,6 +52,7 @@ export default async function ProEditProfilePage() {
       {...values}
       cleaningPhotos={cleaningPhotos}
       unreadMessageCount={unreadMessageCount}
+      fromOnboarding={isFromOnboarding((await searchParams).from)}
     />
   )
 }

@@ -10,6 +10,7 @@ import ModalShell from '@/app/components/ModalShell'
 import AddToHomeScreenGuide from '@/app/components/AddToHomeScreenGuide'
 import PhoneWithCountryInput from '@/app/components/form/PhoneWithCountryInput'
 import { joinPhone, splitPhone } from '@/lib/phoneParts'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 function IconBack() {
   return (
@@ -27,9 +28,11 @@ type Props = {
   initialEmailEnabled: boolean
   // Temporary push requirement (lib/pushRequirement) and this account has no device on yet.
   pushRequired: boolean
+  // Opened from onboarding's "Build your profile" step: going back returns there.
+  fromOnboarding?: boolean
 }
 
-export default function NotificationsView({ initialPhone, initialSmsConsent, initialPushConsent, initialEmailEnabled, pushRequired }: Props) {
+export default function NotificationsView({ initialPhone, initialSmsConsent, initialPushConsent, initialEmailEnabled, pushRequired, fromOnboarding = false }: Props) {
   const router = useRouter()
   const [smsConsent, setSmsConsent] = useState(initialSmsConsent)
   const [pushConsent, setPushConsent] = useState(initialPushConsent)
@@ -121,8 +124,8 @@ export default function NotificationsView({ initialPhone, initialSmsConsent, ini
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
         <Link
-          href="/pro/profile"
-          aria-label="Back to Profile"
+          href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'}
+          aria-label="Back"
           className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
         >
           <IconBack />
@@ -142,7 +145,9 @@ export default function NotificationsView({ initialPhone, initialSmsConsent, ini
         {pushRequired && pushOn && (
           <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 mb-4">
             <p className="font-semibold mb-1">Push notifications are on</p>
-            <Link href="/pro/dashboard" className="font-semibold underline underline-offset-2">Back to dashboard</Link>
+            <Link href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/dashboard'} className="font-semibold underline underline-offset-2">
+              {fromOnboarding ? 'Back to dashboard' : 'Back to dashboard'}
+            </Link>
           </div>
         )}
 

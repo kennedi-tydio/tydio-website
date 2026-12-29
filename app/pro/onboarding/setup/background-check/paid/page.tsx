@@ -4,10 +4,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { stripe } from '@/lib/stripe'
 import { hasPaidFee } from '@/lib/backgroundCheckFee'
 import { recordFeePaymentIfPaid } from '@/lib/stripe/backgroundCheckFee'
+import { ONBOARDING_BACKGROUND_CHECK_PATH, ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 // Where Stripe Checkout returns a cleaner to after paying. Has no UI of its own: it
 // confirms the payment with Stripe, which queues them to be sent their form, then
-// shows them the next step. Trusts only the session id stored against this cleaner,
+// takes them back to the dashboard's onboarding card. Trusts only the session id stored against this cleaner,
 // never anything in the URL, so visiting this page can't stand in for paying.
 export default async function BackgroundCheckPaidPage() {
   const session = await getSession()
@@ -27,5 +28,5 @@ export default async function BackgroundCheckPaidPage() {
   }
 
   // A payment that hasn't gone through goes back to the fee screen, which says why.
-  redirect(paid ? '/pro/onboarding/almost-there' : '/pro/onboarding/setup/background-check')
+  redirect(paid ? ONBOARDING_HOME_PATH : ONBOARDING_BACKGROUND_CHECK_PATH)
 }

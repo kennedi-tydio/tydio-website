@@ -4,14 +4,18 @@ import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getOrCreateConnectedAccountId, createPayoutOnboardingLink, createExpressDashboardLoginLink } from '@/lib/stripe/connect'
 import { userFacingError } from '@/lib/userFacingError'
+import { withFromOnboarding } from '@/lib/onboardingFlow'
 
-export async function startPayoutSetupAction(): Promise<{ url: string } | { error: string }> {
+// fromOnboarding: started from onboarding's "Build your profile" step, so Stripe
+// returns them to the payouts page in that mode, which leads back to the step.
+export async function startPayoutSetupAction(fromOnboarding = false): Promise<{ url: string } | { error: string }> {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') return { error: 'Not authorized' }
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
-  const returnUrl = `${siteUrl}/pro/profile/payouts`
-  const refreshUrl = `${siteUrl}/pro/profile/payouts`
+  const payoutsPath = fromOnboarding === true ? withFromOnboarding('/pro/profile/payouts') : '/pro/profile/payouts'
+  const returnUrl = `${siteUrl}${payoutsPath}`
+  const refreshUrl = `${siteUrl}${payoutsPath}`
 
   try {
     const accountId = await getOrCreateConnectedAccountId(session.profileId)

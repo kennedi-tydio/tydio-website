@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getRatingVisibleToTidyPro, getUnreadMessageCountForTidyPro } from '@/lib/bookings'
-import { backgroundCheckStage, isBackgroundCheckStepDone, shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
+import { backgroundCheckStage, shouldShowVerifiedScreen } from '@/lib/backgroundCheck'
 import { PROFILE_STEP_COUNT, fullServicePricingSteps, missingOnboardingSteps } from '@/lib/cleanerOnboarding'
 import { onboardingStepper } from '@/lib/onboardingStepper'
 import { loadRatesForDisplay, unpricedFullServices } from '@/lib/fullServiceRates'
@@ -40,7 +40,7 @@ export default async function ProDashboardPage() {
 
   const { data: tidyPro } = await admin
     .from('tidypro_profiles')
-    .select('time_zone, rating, review_count, availability, profile_photo_url, bio, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude, terms_accepted, cleaner_status, verified_ack_at')
+    .select('time_zone, rating, review_count, availability, profile_photo_url, bio, stripe_onboarding_completed, travel_radius_miles, services_provided, latitude, longitude, terms_accepted, cleaner_status, verified_ack_at, insurance_status, insurance_step_skipped_at, onboarding_complete_seen_at')
     .eq('id', session.profileId)
     .maybeSingle()
 
@@ -50,7 +50,8 @@ export default async function ProDashboardPage() {
     .eq('pro_id', session.profileId)
     .maybeSingle()
 
-  if (!tidyPro?.terms_accepted || !isBackgroundCheckStepDone(tidyPro.cleaner_status, backgroundCheck)) redirect('/pro/onboarding')
+  // The background check needn't be started: the onboarding card leads to it as its last step.
+  if (!tidyPro?.terms_accepted) redirect('/pro/onboarding')
   if (shouldShowVerifiedScreen(tidyPro, backgroundCheck)) redirect('/pro/onboarding')
 
   const unreadMessageCount = await getUnreadMessageCountForTidyPro(admin, session.profileId)
@@ -75,6 +76,8 @@ export default async function ProDashboardPage() {
     profileSteps,
     profileStepTotal: PROFILE_STEP_COUNT,
     pricingSteps,
+    // Optional, after the background check: offered until they upload proof or skip it.
+    offerInsurance: !tidyPro.insurance_status && !tidyPro.insurance_step_skipped_at,
   })
 
   // A cleaner still waiting on their check gets the regular dashboard, with the
@@ -246,7 +249,8 @@ export default async function ProDashboardPage() {
       upcomingJobs={upcomingJobs}
       bookingRequests={bookingRequests}
       unreadMessageCount={unreadMessageCount}
-      onboarding={onboardingSteps.length > 0 ? stepper : null}
+      // Shown while there's anything left, then once more at 100% when they finish.
+      onboarding={onboardingSteps.length > 0 || !tidyPro.onboarding_complete_seen_at ? stepper : null}
     />
   )
 }

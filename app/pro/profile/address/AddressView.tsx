@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { removeAddressAction, type SavedAddress } from './actions'
 import AddressForm from './AddressForm'
 import ModalShell from '@/app/components/ModalShell'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 function addressLine(a: SavedAddress): string {
   return `${[a.street_address, a.unit_number].filter(Boolean).join(' ')}, ${a.city}, ${a.state} ${a.zip_code}`
@@ -46,7 +47,7 @@ export default function AddressView({
   function handleSaved(saved: SavedAddress) {
     setAddress(saved)
     setShowForm(false)
-    // Arrived from editing their profile, so take them back to finish it.
+    // Arrived from editing their profile or from onboarding, so take them back to finish it.
     if (returnHref !== '/pro/profile') router.push(returnHref)
   }
 
@@ -57,7 +58,7 @@ export default function AddressView({
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
             <path d="M10 12L6 8l4-4" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {returnHref === '/pro/profile' ? 'Back to Profile' : 'Back to editing profile'}
+          {returnHref === '/pro/profile' ? 'Back to Profile' : returnHref === ONBOARDING_HOME_PATH ? 'Back to dashboard' : 'Back to editing profile'}
         </Link>
 
         <h1 className="text-2xl font-bold text-slate-900 mb-6">Manage Address</h1>

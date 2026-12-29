@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { TIDY_PRO_SERVICES, type TidyProService } from '@/lib/tidyProServices'
 import { saveServicesAction } from './actions'
 import { missingPricesMessage } from '@/lib/fullServiceRates'
+import { ONBOARDING_HOME_PATH, withFromOnboarding } from '@/lib/onboardingFlow'
 
 type PricedServices = { standardCleaning: boolean; deepCleaning: boolean }
 
@@ -14,6 +15,7 @@ export default function ServicesView({
   priced,
   pricesSaved = false,
   added = null,
+  fromOnboarding = false,
 }: {
   // The service whose prices were just saved and that was added with them.
   added?: 'standard' | 'deep' | null
@@ -23,6 +25,8 @@ export default function ServicesView({
   // Whether Standard / Deep Cleaning has a base price set. Without one, the
   // Tidy Pro isn't matched to that service (they still get everything else).
   priced: PricedServices
+  // Opened from onboarding's "Build your profile" step: saving returns there.
+  fromOnboarding?: boolean
 }) {
   const [selected, setSelected] = useState<Set<TidyProService>>(() => new Set(initialServices))
   const [saved, setSaved] = useState<Set<TidyProService>>(() => new Set(initialServices))
@@ -63,6 +67,10 @@ export default function ServicesView({
       }
       setSaved(new Set(chosen))
       const needsPrices = chosen.some((s) => (s === 'standardCleaning' || s === 'deepCleaning') && !priced[s])
+      if (fromOnboarding && !needsPrices) {
+        router.push(ONBOARDING_HOME_PATH)
+        return
+      }
       setMessage({
         type: 'success',
         text: needsPrices ? 'Services saved. Next, set your Standard & Deep Cleaning prices.' : 'Services saved.',
@@ -71,7 +79,8 @@ export default function ServicesView({
   }
 
   function pricingHref(key: 'standardCleaning' | 'deepCleaning'): string {
-    return `/pro/profile/services/pricing?service=${key === 'deepCleaning' ? 'deep' : 'standard'}`
+    const href = `/pro/profile/services/pricing?service=${key === 'deepCleaning' ? 'deep' : 'standard'}`
+    return fromOnboarding ? withFromOnboarding(href) : href
   }
 
   // The pricing page only shows services that are saved as offered, so a
@@ -103,11 +112,11 @@ export default function ServicesView({
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
-        <Link href="/pro/profile" className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
+        <Link href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'} className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
             <path d="M10 12L6 8l4-4" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Back to Profile
+          {fromOnboarding ? 'Back to dashboard' : 'Back to Profile'}
         </Link>
 
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Services Provided</h1>

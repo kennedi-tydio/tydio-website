@@ -6,6 +6,7 @@ import { useRouter } from '@/app/components/NavigationSpinner'
 import { updateProfileAction, updateProfilePhotoAction } from '../actions'
 import type { PortfolioItem } from '@/lib/portfolioItems'
 import { prepareImage } from '@/lib/prepareImage'
+import { ONBOARDING_HOME_PATH, withFromOnboarding } from '@/lib/onboardingFlow'
 import CleaningPhotosSection, { type SavePendingPhotos } from './CleaningPhotosSection'
 
 function IconHome() {
@@ -58,12 +59,15 @@ type Props = {
   usesOrganicProducts: boolean
   cleaningPhotos: PortfolioItem[]
   unreadMessageCount: number
+  // Opened from onboarding's "Build your profile" step: saving returns there.
+  fromOnboarding?: boolean
 }
 
 export default function EditProfileView({
   location,
   unreadMessageCount,
   cleaningPhotos,
+  fromOnboarding = false,
   photoUrl: initialPhotoUrl,
   ...initial
 }: Props) {
@@ -169,7 +173,9 @@ export default function EditProfileView({
   }
 
   async function handleSave() {
-    if (await save()) setJustSaved(true)
+    if (!(await save())) return
+    if (fromOnboarding) router.push(ONBOARDING_HOME_PATH)
+    else setJustSaved(true)
   }
 
   // The preview renders what's saved, so save first — otherwise edits made on
@@ -180,7 +186,7 @@ export default function EditProfileView({
 
   // Same for the address page, which sends them back here once an address is saved.
   async function handleEditLocation() {
-    if (await save()) router.push('/pro/profile/address?returnTo=edit')
+    if (await save()) router.push(fromOnboarding ? withFromOnboarding('/pro/profile/address?returnTo=edit') : '/pro/profile/address?returnTo=edit')
   }
 
   return (
@@ -188,7 +194,7 @@ export default function EditProfileView({
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-44 max-w-sm mx-auto w-full safe-area-inset-bottom">
         <div className="flex items-center justify-between mb-4">
           <Link
-            href="/pro/profile"
+            href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'}
             aria-label="Back"
             className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2"
           >

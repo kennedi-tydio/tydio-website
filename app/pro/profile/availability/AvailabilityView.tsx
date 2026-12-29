@@ -7,6 +7,7 @@ import { addTimeOffAction, removeTimeOffAction, saveAvailabilityAction, setAwayA
 import { WEEKDAY_KEYS, type WeekdayKey, type WeeklyAvailability } from '@/lib/cleanerMatching'
 import TimeSelect from '@/app/components/form/TimeSelect'
 import { formatTimeOffRange as formatRange, type TimeOffRange } from '@/lib/timeOff'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 const DAY_LABELS: Record<WeekdayKey, string> = {
   sun: 'Sun',
@@ -44,13 +45,17 @@ export default function AvailabilityView({
   initialAway,
   initialTimeOff,
   todayISO,
+  fromOnboarding = false,
 }: {
   initialAvailability: WeeklyAvailability
   initialAway: boolean
   initialTimeOff: TimeOffRange[]
   todayISO: string
+  // Opened from onboarding's "Build your profile" step: saving returns there.
+  fromOnboarding?: boolean
 }) {
   const router = useRouter()
+  const returnHref = fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'
   const [availability, setAvailability] = useState<WeeklyAvailability>(initialAvailability)
   const [away, setAway] = useState(initialAway)
   const [savingAway, setSavingAway] = useState(false)
@@ -159,13 +164,13 @@ export default function AvailabilityView({
       setError(result.error)
       return
     }
-    router.push('/pro/profile')
+    router.push(returnHref)
   }
 
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
-        <Link href="/pro/profile" aria-label="Back to Profile" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4">
+        <Link href={returnHref} aria-label="Back" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4">
           <svg width="18" height="18" viewBox="0 0 16 16" fill="none">
             <path d="M10 12L6 8l4-4" stroke="#1a2332" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -365,7 +370,7 @@ export default function AvailabilityView({
         <div className="flex flex-col gap-3">
           <button
             type="button"
-            onClick={() => router.push('/pro/profile')}
+            onClick={() => router.push(returnHref)}
             disabled={saving}
             className="w-full py-3.5 rounded-xl bg-slate-100 text-sm font-semibold text-slate-500 disabled:opacity-50"
           >

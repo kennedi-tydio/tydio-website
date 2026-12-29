@@ -14,6 +14,7 @@ import { normalizeAddress, normalizeOptionalField, normalizeSignedName, safeRetu
 import { emailSignedAgreement, signCurrentAgreement } from '@/lib/legal/agreementSigning'
 import { recordLegalAcceptances } from '@/lib/legal/legalAcceptances'
 import { ICA_CONSENT_TEXT } from '@/lib/legal/contractorAgreement'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 // What the Agreements & Disclosures screen has them agree to (AgreementsView), as logged.
 const PRO_ONBOARDING_CONSENT_TEXT =
@@ -81,7 +82,7 @@ export async function acceptAgreementsAction(formData: FormData): Promise<{ erro
     })
   }
 
-  redirect(safeReturnPath(formData.get('next')) ?? '/pro/onboarding/setup')
+  redirect(safeReturnPath(formData.get('next')) ?? ONBOARDING_HOME_PATH)
 }
 
 // Sends the cleaner to Stripe Checkout. Paying queues them for the admin, who is

@@ -1,17 +1,20 @@
 import type { BackgroundCheckStage } from '@/lib/backgroundCheck'
 import { NOTIFICATION_STEP_LABEL } from '@/lib/pushRequirement'
+import { ONBOARDING_BACKGROUND_CHECK_PATH } from '@/lib/onboardingFlow'
 
 // The Tidy Pro dashboard shows onboarding one step at a time under a progress bar,
-// rather than as a long list, so a Tidy Pro who has just paid for their background
-// check sees how close they are instead of everything that's left.
+// rather than as a long list, so a Tidy Pro sees how close they are instead of
+// everything that's left. They land there straight after signing the agreement, and
+// the background check is the card's last step (see lib/onboardingFlow).
 //
 // The percentage counts every step from signup to bookable, the ones they've already
-// done included: signing the agreement and starting the background check are always
-// done by the time they reach the dashboard. The background check's approval counts
+// done included, so a new Tidy Pro starts well along. The background check's approval counts
 // as a step too (customers can't book them until it's through), but it's Tydio's to
 // finish, so it's never shown as the step to do.
 
-export type StepperStep = { label: string; href: string; fullServiceOnly?: boolean }
+// optional: offered but never needed to be booked (insurance). Not counted in the
+// percentage, and skipping it takes it off the card for good.
+export type StepperStep = { label: string; href: string; fullServiceOnly?: boolean; optional?: true }
 
 export type OnboardingStepperInput = {
   approved: boolean
@@ -23,6 +26,8 @@ export type OnboardingStepperInput = {
   // fullServicePricingSteps: counted only while outstanding, since it only applies
   // to Tidy Pros who offer Standard or Deep Cleaning.
   pricingSteps: StepperStep[]
+  // Offer the optional insurance step: they haven't uploaded proof or skipped it.
+  offerInsurance?: boolean
 }
 
 export type OnboardingStepper = {
@@ -37,22 +42,46 @@ export type OnboardingStepper = {
 
 export const FILL_OUT_CHECK_STEP: StepperStep = {
   label: 'Fill out your background check form',
-  href: '/pro/onboarding/almost-there',
+  href: ONBOARDING_BACKGROUND_CHECK_PATH,
+}
+
+// The background check comes after every profile step until it's paid for (or
+// requested), so skipping through the profile steps always reaches it.
+export const START_CHECK_STEP: StepperStep = {
+  label: 'Complete your background check',
+  href: ONBOARDING_BACKGROUND_CHECK_PATH,
+}
+
+// Comes after the background check, and is optional.
+export const INSURANCE_STEP: StepperStep = {
+  label: 'Add liability insurance (optional)',
+  href: '/pro/profile/insurance',
+  optional: true,
 }
 
 export function onboardingStepper(input: OnboardingStepperInput): OnboardingStepper {
-  const { approved, checkStage, profileSteps, profileStepTotal, pricingSteps } = input
+  const { approved, checkStage, profileSteps, profileStepTotal, pricingSteps, offerInsurance = false } = input
 
-  // Signing the agreement and paying for (or requesting) the background check.
-  const alreadyDone = 2
+  // Creating the account, verifying their email (sign-in requires it) and signing the
+  // agreement are always done by the time they see the card, so a brand-new Tidy Pro
+  // starts at about 23% rather than near zero. Paying for (or requesting) the background
+  // check adds one more; it's in the total throughout, so paying always raises the percentage.
+  const alreadyDone = 3 + (approved || checkStage !== 'not_started' ? 1 : 0)
   const formFilled = approved || checkStage === 'pending' || checkStage === 'passed'
   const formActionable = !approved && checkStage === 'link_sent'
+  const checkToStart = !approved && checkStage === 'not_started'
 
-  const totalCount = alreadyDone + 1 /* form */ + 1 /* approval */ + profileStepTotal + pricingSteps.length
+  const totalCount = 4 /* account, email, agreement, paying */ + 1 /* form */ + 1 /* approval */ + profileStepTotal + pricingSteps.length
   const doneCount =
     alreadyDone + (formFilled ? 1 : 0) + (approved ? 1 : 0) + (profileStepTotal - Math.min(profileSteps.length, profileStepTotal))
 
-  const todo = [...(formActionable ? [FILL_OUT_CHECK_STEP] : []), ...profileSteps, ...pricingSteps]
+  const todo = [
+    ...(formActionable ? [FILL_OUT_CHECK_STEP] : []),
+    ...profileSteps,
+    ...pricingSteps,
+    ...(checkToStart ? [START_CHECK_STEP] : []),
+    ...(offerInsurance ? [INSURANCE_STEP] : []),
+  ]
 
   return {
     // Rounded down, so it never says 100% while something is still left.
@@ -60,13 +89,15 @@ export function onboardingStepper(input: OnboardingStepperInput): OnboardingStep
     doneCount,
     totalCount,
     todo,
-    waitingOnCheck: !approved && !formActionable,
+    waitingOnCheck: !approved && !formActionable && !checkToStart,
   }
 }
 
 // What each step is for, in a line, so the one step on screen explains itself.
 const STEP_BLURBS: Record<string, string> = {
   [FILL_OUT_CHECK_STEP.label]: 'Checkr emailed you a link. It only takes about 6 minutes.',
+  [START_CHECK_STEP.label]: 'It only takes about 6 minutes, and it’s what lets customers book you.',
+  [INSURANCE_STEP.label]: 'Covers accidental damage and injuries on the job, and adds an Insured Cleaner badge to your profile.',
   'Set up your payout method': 'Tell us where to send your earnings. You get paid after every completed job.',
   'Choose your availability': 'Pick the days and times you want to work. Customers can only book you then.',
   'Add a profile picture': 'Customers are more likely to book a Tidy Pro they can put a face to.',

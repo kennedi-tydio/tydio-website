@@ -4,10 +4,11 @@ import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { PUSH_REQUIRED, hasPushSubscription } from '@/lib/pushRequirement'
 import NotificationsView from './NotificationsView'
+import { isFromOnboarding } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Notifications — Tydio' }
 
-export default async function ProNotificationsPage() {
+export default async function ProNotificationsPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')
 
@@ -28,6 +29,7 @@ export default async function ProNotificationsPage() {
       initialPushConsent={profile?.push_consent ?? null}
       initialEmailEnabled={profile?.email_notifications_enabled !== false}
       pushRequired={PUSH_REQUIRED && !hasPush}
+      fromOnboarding={isFromOnboarding((await searchParams).from)}
     />
   )
 }

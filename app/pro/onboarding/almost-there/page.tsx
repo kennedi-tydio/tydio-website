@@ -31,17 +31,6 @@ function IconShieldOutline() {
   )
 }
 
-function IconPeople() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1a2332" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="8" cy="9" r="3" />
-      <path d="M2 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
-      <circle cx="17" cy="8" r="2.5" />
-      <path d="M15 14.5c2.8.3 5 2.7 5 5.5" />
-    </svg>
-  )
-}
-
 function Badge({ children }: { children: React.ReactNode }) {
   return (
     <span className="flex-shrink-0 text-xs font-semibold px-3 py-1 rounded-full" style={{ color: 'var(--color-brand)', backgroundColor: '#e8f9fa' }}>
@@ -78,12 +67,6 @@ export default async function OnboardingAlmostTherePage() {
     redirect('/pro/onboarding')
   }
 
-  const { data: insuranceProfile } = await admin
-    .from('tidypro_profiles')
-    .select('insurance_status')
-    .eq('id', session.profileId)
-    .maybeSingle()
-
   const { data: profile } = await admin.from('profiles').select('email').eq('id', session.profileId).maybeSingle()
   const email = profile?.email ?? session.email
 
@@ -96,15 +79,11 @@ export default async function OnboardingAlmostTherePage() {
       ? 'Your background check was not approved.'
       : "You've submitted your background check, and it's being reviewed."
 
-  const insuranceStatus = insuranceProfile?.insurance_status ?? null
-  const insuranceBadgeLabel =
-    insuranceStatus === 'approved' ? 'Insured' : insuranceStatus === 'pending' ? 'Pending' : insuranceStatus === 'denied' ? 'Denied' : insuranceStatus === 'expired' ? 'Expired' : 'Optional'
-
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col px-6 pt-6 pb-10">
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-8">
-          <Link href="/pro/onboarding/setup" aria-label="Back" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2">
+          <Link href="/pro/dashboard" aria-label="Back" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2">
             <IconBack />
           </Link>
           <Link href="/pro/dashboard" aria-label="Close" className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -mr-2">
@@ -132,16 +111,6 @@ export default async function OnboardingAlmostTherePage() {
             </div>
             <Badge>{backgroundCheckStatusLabel(backgroundCheck)}</Badge>
           </div>
-          <Link
-            href="/pro/profile/insurance"
-            className="rounded-2xl border border-slate-100 px-4 py-4 flex items-center gap-3 shadow-sm hover:bg-slate-50 transition-colors"
-          >
-            <div className="w-9 h-9 flex items-center justify-center flex-shrink-0">
-              <IconPeople />
-            </div>
-            <p className="text-sm font-bold text-slate-900 flex-1">Purchase or upload liability insurance</p>
-            <Badge>{insuranceBadgeLabel}</Badge>
-          </Link>
         </div>
 
         <p className="text-sm font-bold mb-2" style={{ color: 'var(--color-brand)' }}>

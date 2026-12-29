@@ -102,9 +102,9 @@ describe('onboardingReminderDue', () => {
 
 describe('remainingSteps', () => {
   it('is empty once everything is done', () => expect(remainingSteps(cleaner({ bio: 'Hi' }), null, true)).toEqual([]))
-  it('lists the agreement and background check before profile steps', () => {
+  it('lists the agreement, then profile steps, then the background check last', () => {
     const steps = remainingSteps(cleaner({ terms_accepted: false, cleaner_status: 'applied' }), null, false)
-    expect(steps.map((s) => s.label)).toEqual(['Sign your contractor agreement', 'Start your background check', 'Write your bio'])
+    expect(steps.map((s) => s.label)).toEqual(['Sign your contractor agreement', 'Write your bio', 'Start your background check'])
   })
   it('does not ask for anything while a background check is pending', () => {
     const steps = remainingSteps(cleaner({ cleaner_status: 'applied', bio: 'Hi' }), { status: 'pending', requested_at: 'x', link_sent_at: 'x', submitted_at: 'x', denied_at: null }, true)
@@ -158,7 +158,7 @@ describe('sendOnboardingReminders', () => {
     expect(await sendOnboardingReminders(admin, now)).toEqual({ first: 1, final: 0, texts: 1, failed: 0 })
     expect(updates.map((u) => Object.keys(u)[0])).toEqual(['onboarding_reminder_sent_at', 'onboarding_text_sent_at'])
     expect(sms.mock.calls[0][0]).toBe('+15555550123')
-    expect(sms.mock.calls[0][1].body).toContain('Next: Start your background check (+1 more).')
+    expect(sms.mock.calls[0][1].body).toContain('Next: Write your bio (+1 more).')
   })
 
   it('texts a Tidy Pro who signed up long ago, with no email', async () => {

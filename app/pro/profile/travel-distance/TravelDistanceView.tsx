@@ -4,10 +4,14 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { MAX_TRAVEL_RADIUS_MILES } from '@/lib/cleanerMatching'
 import { saveTravelRadiusAction } from './actions'
+import { useRouter } from '@/app/components/NavigationSpinner'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 const DEFAULT_MILES = 10
 
-export default function TravelDistanceView({ initialMiles }: { initialMiles: number | null }) {
+// fromOnboarding: opened from onboarding's "Build your profile" step, so saving returns there.
+export default function TravelDistanceView({ initialMiles, fromOnboarding = false }: { initialMiles: number | null; fromOnboarding?: boolean }) {
+  const router = useRouter()
   const [miles, setMiles] = useState(initialMiles ?? DEFAULT_MILES)
   const [savedMiles, setSavedMiles] = useState(initialMiles)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
@@ -23,6 +27,7 @@ export default function TravelDistanceView({ initialMiles }: { initialMiles: num
         setMessage({ type: 'error', text: result.error })
       } else {
         setSavedMiles(miles)
+        if (fromOnboarding) return router.push(ONBOARDING_HOME_PATH)
         setMessage({ type: 'success', text: 'Travel distance saved.' })
       }
     })
@@ -31,11 +36,11 @@ export default function TravelDistanceView({ initialMiles }: { initialMiles: num
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
-        <Link href="/pro/profile" className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
+        <Link href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile'} className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
             <path d="M10 12L6 8l4-4" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Back to Profile
+          {fromOnboarding ? 'Back to dashboard' : 'Back to Profile'}
         </Link>
 
         <h1 className="text-2xl font-bold text-slate-900 mb-6">Travel Distance</h1>

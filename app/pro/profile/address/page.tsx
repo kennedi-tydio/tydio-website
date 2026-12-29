@@ -3,17 +3,26 @@ import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import AddressView from './AddressView'
+import { ONBOARDING_HOME_PATH, isFromOnboarding, withFromOnboarding } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Manage Address — Tydio' }
 
 export default async function ProAddressPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string }>
+  searchParams: Promise<{ returnTo?: string; from?: string }>
 }) {
   // Only a known page, so the param can't be used to send someone off-site.
-  const { returnTo } = await searchParams
-  const returnHref = returnTo === 'edit' ? '/pro/profile/edit' : '/pro/profile'
+  const { returnTo, from } = await searchParams
+  const fromOnboarding = isFromOnboarding(from)
+  const returnHref =
+    returnTo === 'edit'
+      ? fromOnboarding
+        ? withFromOnboarding('/pro/profile/edit')
+        : '/pro/profile/edit'
+      : fromOnboarding
+        ? ONBOARDING_HOME_PATH
+        : '/pro/profile'
 
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')

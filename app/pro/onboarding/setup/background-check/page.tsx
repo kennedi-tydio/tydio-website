@@ -8,6 +8,7 @@ import { backgroundCheckChargeCents, formatFeeCents } from '@/lib/backgroundChec
 import BackgroundCheckFeeTerms from '../../BackgroundCheckFeeTerms'
 import RefreshOnFocus from '../RefreshOnFocus'
 import StartBackgroundCheckButton from './StartBackgroundCheckButton'
+import { ONBOARDING_HOME_PATH } from '@/lib/onboardingFlow'
 
 export const metadata: Metadata = { title: 'Background Check — Tydio' }
 
@@ -42,7 +43,8 @@ export default async function OnboardingBackgroundCheckPage() {
     .maybeSingle()
 
   const stage = backgroundCheckStage(backgroundCheck)
-  if (stage === 'pending' || stage === 'passed' || stage === 'failed') redirect('/pro/onboarding/setup')
+  // Nothing left to do here once the form is in: back to the dashboard's onboarding card.
+  if (stage === 'pending' || stage === 'passed' || stage === 'failed') redirect(ONBOARDING_HOME_PATH)
 
   const chargeCents = backgroundCheckChargeCents()
 
@@ -51,8 +53,8 @@ export default async function OnboardingBackgroundCheckPage() {
       <RefreshOnFocus />
       <div className="max-w-sm mx-auto w-full flex-1 flex flex-col">
         <Link
-          href="/pro/onboarding/setup"
-          aria-label="Back"
+          href={ONBOARDING_HOME_PATH}
+          aria-label="Back to dashboard"
           className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 -ml-2 mb-4"
         >
           <IconBack />
@@ -116,6 +118,20 @@ export default async function OnboardingBackgroundCheckPage() {
                 Complete your background check
               </a>
             )}
+          </>
+        )}
+
+        {(stage === 'needs_link' || stage === 'link_sent') && (
+          <>
+            <div className="flex-1" />
+            <Link
+              href={ONBOARDING_HOME_PATH}
+              className={`w-full py-4 rounded-2xl font-semibold text-base tracking-wide text-center block mt-6 ${
+                stage === 'link_sent' && backgroundCheck?.background_check_link ? 'bg-slate-100 text-slate-600' : 'bg-brand text-white'
+              }`}
+            >
+              Continue
+            </Link>
           </>
         )}
       </div>

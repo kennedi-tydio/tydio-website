@@ -73,7 +73,7 @@ export async function uploadInsuranceDocumentAction(
   await emailAdminInsuranceUploaded(admin, session.profileId).catch((err) => console.error('Insurance admin email failed', err))
 
   revalidatePath('/pro/profile/insurance')
-  revalidatePath('/pro/onboarding/setup')
+  revalidatePath('/pro/dashboard')
   revalidatePath('/pro/onboarding/almost-there')
   return {}
 }

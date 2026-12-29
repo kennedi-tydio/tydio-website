@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import { ONBOARDING_BACKGROUND_CHECK_PATH } from '@/lib/onboardingFlow'
 import { TYDIO_ADMIN_EMAIL, emailShell, escapeHtml, sendEmail } from '@/lib/email'
 import { backgroundCheckStage } from '@/lib/backgroundCheck'
 import { missingOnboardingSteps } from '@/lib/cleanerOnboarding'
@@ -89,12 +90,14 @@ type CheckRow = { status: string; requested_at: string | null; link_sent_at: str
 export function remainingSteps(cleaner: CleanerRow, check: CheckRow | null, signedAgreement: boolean): Step[] {
   const steps: Step[] = []
   if (!cleaner.terms_accepted || !signedAgreement) steps.push({ label: 'Sign your contractor agreement', href: '/pro/onboarding' })
+  steps.push(...missingOnboardingSteps(cleaner))
+  // The background check is onboarding's last step (see lib/onboardingFlow).
   if (cleaner.cleaner_status !== 'approved') {
     const stage = backgroundCheckStage(check)
-    if (stage === 'not_started') steps.push({ label: 'Start your background check', href: '/pro/onboarding/setup' })
-    else if (stage === 'link_sent') steps.push({ label: 'Fill out your background check form', href: '/pro/onboarding/setup' })
+    if (stage === 'not_started') steps.push({ label: 'Start your background check', href: ONBOARDING_BACKGROUND_CHECK_PATH })
+    else if (stage === 'link_sent') steps.push({ label: 'Fill out your background check form', href: ONBOARDING_BACKGROUND_CHECK_PATH })
   }
-  return [...steps, ...missingOnboardingSteps(cleaner)]
+  return steps
 }
 
 function stepList(steps: Step[], siteUrl: string): string {

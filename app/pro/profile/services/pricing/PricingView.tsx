@@ -23,6 +23,7 @@ import { SQUARE_FOOTAGE_OPTIONS } from '@/lib/squareFootage'
 import type { AddOnRate } from '@/lib/fullServiceRates'
 import { saveFullServiceRatesAction } from './actions'
 import { ADD_ON_UNIT_HINT } from '@/lib/taskAddOns'
+import { ONBOARDING_HOME_PATH, withFromOnboarding } from '@/lib/onboardingFlow'
 
 // Every amount on this page is what the Tidy Pro earns. Room prices are typed
 // in dollars and kept as a percentage of the whole-home price (that's what's
@@ -62,13 +63,17 @@ export default function PricingView({
   initial,
   initialTab = 'standard',
   adding = null,
+  fromOnboarding = false,
 }: {
   offers: Record<FullServiceType, boolean>
   initialTab?: FullServiceType
   // The service they just ticked on Services Provided: saving adds it.
   adding?: FullServiceType | null
   initial: Initial
+  // Opened from onboarding's "Build your profile" step: saving returns there.
+  fromOnboarding?: boolean
 }) {
+  const servicesHref = fromOnboarding ? withFromOnboarding('/pro/profile/services') : '/pro/profile/services'
   const offered = (['standard', 'deep'] as FullServiceType[]).filter((t) => offers[t])
   const [tab, setTab] = useState<FullServiceType>(offered.includes(initialTab) ? initialTab : (offered[0] ?? 'standard'))
   const [base, setBase] = useState<Record<FullServiceType, string>>({
@@ -100,11 +105,11 @@ export default function PricingView({
 
   if (offered.length === 0) {
     return (
-      <Shell>
+      <Shell servicesHref={servicesHref}>
         <p className="text-sm text-slate-600 leading-relaxed mb-4">
           You don&apos;t offer Standard or Deep Cleaning. To set prices for them, add them on Services Provided first.
         </p>
-        <Link href="/pro/profile/services" className="text-sm font-semibold text-brand underline">
+        <Link href={servicesHref} className="text-sm font-semibold text-brand underline">
           Go to Services Provided
         </Link>
       </Shell>
@@ -189,12 +194,12 @@ export default function PricingView({
         return
       }
       // Back to Services Provided, which confirms the save.
-      router.push(`/pro/profile/services?pricesSaved=1${adding ? `&added=${adding}` : ''}`)
+      router.push(fromOnboarding ? ONBOARDING_HOME_PATH : `/pro/profile/services?pricesSaved=1${adding ? `&added=${adding}` : ''}`)
     })
   }
 
   return (
-    <Shell>
+    <Shell servicesHref={servicesHref}>
       <p className="text-sm text-slate-500 leading-relaxed mb-5">
         Every price here is <strong className="text-slate-700">what you earn</strong> for the job. Tips are extra.
       </p>
@@ -467,7 +472,7 @@ export default function PricingView({
 
       <p className="text-xs text-slate-500 text-center mt-5">
         Don&apos;t offer one of these?{' '}
-        <Link href="/pro/profile/services" className="text-brand font-semibold underline">
+        <Link href={servicesHref} className="text-brand font-semibold underline">
           Remove it from your services
         </Link>
       </p>
@@ -475,11 +480,11 @@ export default function PricingView({
   )
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, servicesHref }: { children: React.ReactNode; servicesHref: string }) {
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
-        <Link href="/pro/profile/services" className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
+        <Link href={servicesHref} className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M10 12L6 8l4-4" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

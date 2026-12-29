@@ -3,13 +3,14 @@ import { redirect } from 'next/navigation'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import AvailabilityView from './AvailabilityView'
+import { isFromOnboarding } from '@/lib/onboardingFlow'
 import type { WeeklyAvailability } from '@/lib/cleanerMatching'
 import { DEFAULT_BOOKING_TIME_ZONE, todayInZone } from '@/lib/bookingTime'
 import { normalizeTimeOff, parseTimeOff } from '@/lib/timeOff'
 
 export const metadata: Metadata = { title: 'Availability — Tydio' }
 
-export default async function AvailabilityPage() {
+export default async function AvailabilityPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const session = await getSession()
   if (!session || session.role !== 'TIDYPRO') redirect('/login')
 
@@ -32,6 +33,7 @@ export default async function AvailabilityPage() {
       initialAway={tidyPro?.is_away ?? false}
       initialTimeOff={normalizeTimeOff(parseTimeOff(tidyPro?.time_off), today)}
       todayISO={today}
+      fromOnboarding={isFromOnboarding((await searchParams).from)}
     />
   )
 }
