@@ -68,7 +68,7 @@ export default function OnboardingProgressCard({ stepper }: { stepper: Onboardin
         </p>
       )}
 
-      {complete ? null : step ? (
+      {!complete && step ? (
         <div className="mt-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-brand mb-1">Next step</p>
           <p className="text-base font-bold text-slate-900">{step.label}</p>
@@ -102,11 +102,7 @@ export default function OnboardingProgressCard({ stepper }: { stepper: Onboardin
             )
           )}
         </div>
-      ) : (
-        <Link href="/pro/onboarding/almost-there" className="mt-4 inline-block text-sm font-semibold text-brand underline">
-          Check your background check status
-        </Link>
-      )}
+      ) : null}
     </section>
   )
 }
