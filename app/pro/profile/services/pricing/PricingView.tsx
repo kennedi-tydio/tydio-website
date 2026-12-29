@@ -105,7 +105,7 @@ export default function PricingView({
 
   if (offered.length === 0) {
     return (
-      <Shell servicesHref={servicesHref}>
+      <Shell fromOnboarding={fromOnboarding}>
         <p className="text-sm text-slate-600 leading-relaxed mb-4">
           You don&apos;t offer Standard or Deep Cleaning. To set prices for them, add them on Services Provided first.
         </p>
@@ -199,7 +199,7 @@ export default function PricingView({
   }
 
   return (
-    <Shell servicesHref={servicesHref}>
+    <Shell fromOnboarding={fromOnboarding}>
       <p className="text-sm text-slate-500 leading-relaxed mb-5">
         Every price here is <strong className="text-slate-700">what you earn</strong> for the job. Tips are extra.
       </p>
@@ -480,15 +480,17 @@ export default function PricingView({
   )
 }
 
-function Shell({ children, servicesHref }: { children: React.ReactNode; servicesHref: string }) {
+// Opened from the onboarding card, the back link returns to the dashboard like
+// every other step's page does.
+function Shell({ children, fromOnboarding }: { children: React.ReactNode; fromOnboarding: boolean }) {
   return (
     <main id="main-content" className="min-h-svh bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto px-5 pt-10 pb-16 max-w-sm mx-auto w-full">
-        <Link href={servicesHref} className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
+        <Link href={fromOnboarding ? ONBOARDING_HOME_PATH : '/pro/profile/services'} className="flex items-center gap-1.5 mb-6 text-sm text-slate-500">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M10 12L6 8l4-4" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Back to Services Provided
+          {fromOnboarding ? 'Back to dashboard' : 'Back to Services Provided'}
         </Link>
         <h1 className="text-2xl font-bold text-slate-900 mb-2">Standard &amp; Deep Cleaning prices</h1>
         {children}
