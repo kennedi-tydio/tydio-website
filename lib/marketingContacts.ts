@@ -1,6 +1,8 @@
 // Keeps the Brevo marketing lists in step with Tydio accounts. Only people who
 // ticked the marketing box at signup are added (profiles.marketing_opt_in_at);
-// unsubscribes are handled by Brevo's own unsubscribe link. People whose zip is
+// unsubscribes are handled by Brevo's own unsubscribe link, and customers also
+// leave and rejoin the list with the app's email switch
+// (app/actions/notificationConsent.ts). People whose zip is
 // outside Georgia go on separate "Out of State" lists so the Atlanta campaigns
 // don't reach them.
 //

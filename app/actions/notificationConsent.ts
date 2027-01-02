@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { getSession } from '@/lib/auth/session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { userFacingError } from '@/lib/userFacingError'
+import { addMarketingContact, removeMarketingContact } from '@/lib/marketingContacts'
 import { notifyIfOnboardingComplete } from '@/lib/onboardingComplete'
 import { customerSmsPhoneUpdate, textingPhone } from '@/lib/smsPhone'
 
@@ -83,6 +84,37 @@ export async function setPushConsentAction(
   return { success: true }
 }
 
+// Takes a customer who turned email off in the app off the Brevo customer lists,
+// and puts them back when they turn it on again. They only go back on if they
+// opted in to marketing emails at some point: this switch is about booking
+// updates, so it isn't marketing consent by itself. Someone who used Brevo's own
+// unsubscribe link stays unsubscribed there even once back on the list.
+async function syncMarketingList(admin: ReturnType<typeof createAdminClient>, profileId: string, enabled: boolean): Promise<void> {
+  try {
+    const { data: profile, error } = await admin
+      .from('profiles')
+      .select('email, first_name, last_name, zip_code, marketing_opt_in_at')
+      .eq('id', profileId)
+      .maybeSingle()
+    if (error) throw error
+    if (!profile) return
+    if (!enabled) {
+      await removeMarketingContact(profile.email, 'USER')
+      return
+    }
+    if (!profile.marketing_opt_in_at) return
+    await addMarketingContact({
+      email: profile.email,
+      firstName: profile.first_name ?? '',
+      lastName: profile.last_name ?? '',
+      zipCode: profile.zip_code,
+      role: 'USER',
+    })
+  } catch (err) {
+    console.error('[Tydio] Updating Brevo marketing contact failed:', err)
+  }
+}
+
 export async function setEmailNotificationsAction(enabled: boolean): Promise<{ error: string } | { success: true }> {
   const session = await getSession()
   if (!session || (session.role !== 'USER' && session.role !== 'TIDYPRO')) return { error: 'Not authorized' }
@@ -93,6 +125,8 @@ export async function setEmailNotificationsAction(enabled: boolean): Promise<{ e
   const admin = createAdminClient()
   const { error } = await admin.from(table).update({ email_notifications_enabled: enabled }).eq('id', session.profileId)
   if (error) return { error: userFacingError(error) }
+
+  if (session.role === 'USER') await syncMarketingList(admin, session.profileId, enabled)
 
   revalidatePath(profilePathForRole(session.role))
   return { success: true }
