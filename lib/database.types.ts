@@ -1509,6 +1509,7 @@ export interface Database {
           sent_count: number
           device_count: number
           missed_count: number
+          missed: { profileId: string; reason: 'gone' | 'refused' | 'busy' | 'network' | 'removed' }[] | null
           error: string | null
           claimed_at: string | null
           created_at: string
@@ -1526,6 +1527,7 @@ export interface Database {
           sent_count?: number
           device_count?: number
           missed_count?: number
+          missed?: { profileId: string; reason: 'gone' | 'refused' | 'busy' | 'network' | 'removed' }[] | null
           error?: string | null
           claimed_at?: string | null
           created_at?: string

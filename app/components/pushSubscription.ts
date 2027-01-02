@@ -56,6 +56,25 @@ export function useNotificationPermission(): NotificationPermission | null {
   return useSyncExternalStore(subscribeToPermissionChange, getPermissionSnapshot, getPermissionServerSnapshot)
 }
 
+// This device's push subscription, made or renewed if needed. An existing one is
+// reused when the server knows it, which is how a second account on the phone
+// connects: iOS can refuse a fresh subscribe() that no tap led to. One the server
+// doesn't know was turned off or dropped as dead (lib/push.ts), so it's replaced.
+async function currentSubscription(publicKey: string): Promise<PushSubscription> {
+  const registration = await navigator.serviceWorker.ready
+  const existing = await registration.pushManager.getSubscription()
+  if (existing) {
+    const status = await getPushDeviceStatusAction(existing.endpoint)
+    if ('error' in status) throw new Error(status.error)
+    if (status.thisAccount || status.otherAccount) return existing
+    await existing.unsubscribe()
+  }
+  return registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
+  })
+}
+
 // Requests browser permission, subscribes via the service worker, and
 // records both the subscription and the consent flag. Used by both the
 // first-login consent modal and the Profile notifications settings page
@@ -73,7 +92,8 @@ export async function enablePushNotifications({ declineOnRefusal = true } = {}):
     return { error: 'Push notifications are not supported on this device.' }
   }
 
-  const permission = await Notification.requestPermission()
+  // Already allowed: don't ask again, since iOS can refuse a request no tap led to.
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
   if (permission !== 'granted') {
     if (declineOnRefusal) await setPushConsentAction('declined')
     return { error: 'Permission was not granted.' }
@@ -83,12 +103,7 @@ export async function enablePushNotifications({ declineOnRefusal = true } = {}):
   if (!publicKey) return { error: 'Push is not configured.' }
 
   try {
-    const registration = await navigator.serviceWorker.ready
-    const subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
-    })
-
+    const subscription = await currentSubscription(publicKey)
     const result = await subscribeToPushAction({
       endpoint: subscription.endpoint,
       keys: {
@@ -110,6 +125,11 @@ export async function enablePushNotifications({ declineOnRefusal = true } = {}):
 const pushPromptFlag = createDeviceFlag('tydio:push-prompt-dismissed')
 export const dismissDevicePushPrompt = pushPromptFlag.set
 export const useDevicePushPromptDismissed = pushPromptFlag.useFlag
+
+// "Not now" on the reconnect prompt: asks again on their next visit.
+const pushReconnectFlag = createDeviceFlag('tydio:push-reconnect-snoozed', 'session')
+export const snoozePushReconnect = pushReconnectFlag.set
+export const usePushReconnectSnoozed = pushReconnectFlag.useFlag
 
 // The server action removes every stored subscription for this account, which is
 // what stops its pushes. The browser's own subscription is then dropped too,

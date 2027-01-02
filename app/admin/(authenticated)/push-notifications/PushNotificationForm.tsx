@@ -3,6 +3,7 @@
 import { useActionState, useMemo, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { sendAdminPushAction, type AdminPushState } from '../../actions'
+import MissedPeople from './MissedPeople'
 import { PUSH_BODY_MAX, PUSH_TITLE_MAX, type PushAudience, type PushRecipient } from '@/lib/adminPush'
 
 const AUDIENCE_OPTIONS: { value: PushAudience; label: string }[] = [
@@ -250,6 +251,12 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
         )}
         {state?.message && <p className="text-green-600 text-xs">{state.message}</p>}
       </div>
+      {!!state?.missed?.length && (
+        <div>
+          <p className="text-sm font-semibold text-slate-900 mb-2">Missed by {state.missed.length}</p>
+          <MissedPeople people={state.missed} />
+        </div>
+      )}
     </form>
   )
 }

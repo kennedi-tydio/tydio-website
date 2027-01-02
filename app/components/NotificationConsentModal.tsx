@@ -6,10 +6,12 @@ import { setSmsConsentAction, setPushConsentAction } from '@/app/actions/notific
 import {
   dismissDevicePushPrompt,
   enablePushNotifications,
+  snoozePushReconnect,
   useDevicePushPromptDismissed,
   useDevicePushSubscribed,
   useIsStandalone,
   useNotificationPermission,
+  usePushReconnectSnoozed,
 } from '@/app/components/pushSubscription'
 import ModalShell from './ModalShell'
 import SmsOptInPrompt from './SmsOptInPrompt'
@@ -45,17 +47,21 @@ export default function NotificationConsentModal({ initialPhone, smsConsent, pus
     !devicePromptDismissed &&
     permission !== 'denied'
   // Notifications are already allowed on this device, so there's nothing to
-  // ask: subscribe quietly instead (requestPermission returns at once without a
-  // prompt). Covers iOS dropping a subscription, and a second account (e.g.
+  // ask: subscribe quietly instead. Covers iOS dropping a subscription, and a second account (e.g.
   // their Tidy Pro one) on a phone where they already turned push on.
   const silentlySubscribe =
     standalone && permission === 'granted' && (pushConsent === null || (pushConsent === 'opted_in' && deviceSubscribed === false))
+  // The quiet subscribe failed (iOS may insist on a tap), so ask for one.
+  const [needsTap, setNeedsTap] = useState(false)
+  const reconnectSnoozed = usePushReconnectSnoozed()
+  const reconnect = needsTap && silentlySubscribe && !reconnectSnoozed
   const subscribingRef = useRef(false)
   useEffect(() => {
     if (!silentlySubscribe || subscribingRef.current) return
     subscribingRef.current = true
     enablePushNotifications({ declineOnRefusal: false }).then((result) => {
       if ('success' in result) dismissDevicePushPrompt()
+      else setNeedsTap(true)
       router.refresh()
     })
   }, [silentlySubscribe, router])
@@ -70,7 +76,7 @@ export default function NotificationConsentModal({ initialPhone, smsConsent, pus
       ? 'sms'
       : !standalone && !installDismissed && !installSnoozed
         ? 'install'
-        : ((standalone && pushConsent === null) || newDevice) && permission !== null && permission !== 'granted'
+        : reconnect || (((standalone && pushConsent === null) || newDevice) && permission !== null && permission !== 'granted')
           ? 'push'
           : null
   // Set after "I've added it" so the guide closes on a pointer to the
@@ -116,22 +122,24 @@ export default function NotificationConsentModal({ initialPhone, smsConsent, pus
   async function handlePushYes() {
     setError(null)
     setWorking(true)
-    const result = await enablePushNotifications({ declineOnRefusal: !newDevice })
+    const result = await enablePushNotifications({ declineOnRefusal: !newDevice && !reconnect })
     setWorking(false)
     if ('error' in result) {
       setError(result.error)
       // Here a refusal leaves the account as is, so the step stays open
       // with the error until they tap Not now.
-      if (newDevice) return
+      if (newDevice || reconnect) return
     } else {
       // deviceSubscribed was read before subscribing; this keeps the
       // new-device prompt from reappearing after the refresh.
       dismissDevicePushPrompt()
+      setNeedsTap(false)
     }
     router.refresh()
   }
 
   async function handlePushNo() {
+    if (reconnect) return snoozePushReconnect()
     // Only this device is being declined; the account stays opted in.
     if (newDevice) return dismissDevicePushPrompt()
     setWorking(true)
@@ -197,10 +205,12 @@ export default function NotificationConsentModal({ initialPhone, smsConsent, pus
       ) : (
         <>
           <h2 id="consent-title" className="text-lg font-bold text-slate-900 mb-1">
-            {newDevice ? 'Turn on push notifications here too?' : 'Turn on push notifications?'}
+            {reconnect ? 'Reconnect push notifications' : newDevice ? 'Turn on push notifications here too?' : 'Turn on push notifications?'}
           </h2>
           <p className="text-sm text-slate-500 mb-4">
-            {newDevice
+            {reconnect
+              ? 'This phone isn’t connected to this account yet, so you won’t get its notifications. Tap Turn on to connect it.'
+              : newDevice
               ? 'Push notifications are on for your account, but not on this device yet.'
               : `Get notified about booking updates right on your home screen.${PUSH_REQUIRED ? ' For now, you need these on to book or receive bookings.' : ''}`}
           </p>
@@ -212,7 +222,7 @@ export default function NotificationConsentModal({ initialPhone, smsConsent, pus
               disabled={working}
               className="flex-1 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-600 disabled:opacity-50"
             >
-              {newDevice ? 'Not now' : 'No thanks'}
+              {newDevice || reconnect ? 'Not now' : 'No thanks'}
             </button>
             <button
               type="button"

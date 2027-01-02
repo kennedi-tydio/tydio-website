@@ -1,7 +1,7 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
-import { sendPush } from '@/lib/push'
+import { sendPushWithResults, type DeviceResult } from '@/lib/push'
 import { bookingStartInstant, DEFAULT_BOOKING_TIME_ZONE } from '@/lib/bookingTime'
-import { listPushRecipients, pickRecipients, type PushAudience } from '@/lib/adminPush'
+import { listPushRecipients, mainMissReason, pickRecipients, type PushAudience, type PushMiss } from '@/lib/adminPush'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -11,7 +11,7 @@ export const PUSH_SCHEDULE_MAX_DAYS = 365
 // Some pushes may have gone out, so it isn't retried.
 const STUCK_SENDING_MINUTES = 15
 
-export type AdminPushResult = { error: string } | { people: number; devices: number; missed: number }
+export type AdminPushResult = { error: string; missed?: PushMiss[] } | { people: number; devices: number; missed: PushMiss[] }
 
 // The admin picks a date and time in Eastern time (the business's time zone).
 export function parsePushSendAt(date: string, time: string, now: Date = new Date()): { sendAt: Date } | { error: string } {
@@ -36,19 +36,27 @@ export async function sendAdminPush(
   )
   if (recipients.length === 0) return { error: 'Nobody in that group has push notifications turned on.' }
 
-  let people = 0
+  const missed: PushMiss[] = []
   // By device, so someone with both a customer and a Tidy Pro account on one phone gets it once.
-  const sharedSends = new Map<string, Promise<boolean>>()
+  const sharedSends = new Map<string, Promise<DeviceResult>>()
   // Small batches so a big audience doesn't open hundreds of connections at once.
   for (let i = 0; i < recipients.length; i += 20) {
-    const counts = await Promise.all(
-      recipients.slice(i, i + 20).map((r) => sendPush(r.id, input.title, input.body, input.url, undefined, sharedSends).catch(() => 0))
+    await Promise.all(
+      recipients.slice(i, i + 20).map(async (r) => {
+        const results = await sendPushWithResults(r.id, input.title, input.body, input.url, undefined, sharedSends).catch(
+          (err): DeviceResult[] => {
+            console.error('[Tydio] Admin push failed:', (err as Error).message)
+            return ['network']
+          }
+        )
+        if (!results.includes(null)) missed.push({ profileId: r.id, reason: mainMissReason(results) })
+      })
     )
-    people += counts.filter((n) => n > 0).length
   }
-  if (people === 0) return { error: 'No pushes could be delivered; their devices may have unsubscribed.' }
-  const devices = (await Promise.all(sharedSends.values())).filter(Boolean).length
-  return { people, devices, missed: recipients.length - people }
+  const people = recipients.length - missed.length
+  if (people === 0) return { error: 'No pushes could be delivered.', missed }
+  const devices = (await Promise.all(sharedSends.values())).filter((r) => r === null).length
+  return { people, devices, missed }
 }
 
 // Sends every scheduled push that is due. Each one is claimed (scheduled → sending)
@@ -94,7 +102,13 @@ export async function runScheduledAdminPushes(admin: Admin, now: Date = new Date
     const finishedAt = new Date().toISOString()
     if ('error' in outcome) {
       result.failed++
-      await admin.from('admin_push_scheduled_sends').update({ status: 'failed', error: outcome.error, sent_at: finishedAt }).eq('id', id)
+      await admin.from('admin_push_scheduled_sends').update({
+        status: 'failed',
+        error: outcome.error,
+        missed_count: outcome.missed?.length ?? 0,
+        missed: outcome.missed ?? [],
+        sent_at: finishedAt,
+      }).eq('id', id)
     } else {
       result.sent++
       await admin
@@ -103,7 +117,8 @@ export async function runScheduledAdminPushes(admin: Admin, now: Date = new Date
           status: 'sent',
           sent_count: outcome.people,
           device_count: outcome.devices,
-          missed_count: outcome.missed,
+          missed_count: outcome.missed.length,
+          missed: outcome.missed,
           sent_at: finishedAt,
         })
         .eq('id', id)

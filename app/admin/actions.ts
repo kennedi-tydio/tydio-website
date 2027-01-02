@@ -13,7 +13,7 @@ import { researchAreaMarketPrice, researchStateMedianPrice } from '@/lib/marketP
 import { canSendSms, sendSmsForPayload } from '@/lib/sms'
 import { textOffWaitlist } from '@/lib/waitlistText'
 import { sendPushForPayload } from '@/lib/push'
-import { parseAdminPushForm } from '@/lib/adminPush'
+import { parseAdminPushForm, describeMisses, type MissedPerson } from '@/lib/adminPush'
 import { parsePushSendAt, sendAdminPush } from '@/lib/adminPushSend'
 import { notifyInsuranceDenied } from '@/lib/notifications'
 import { stripe } from '@/lib/stripe'
@@ -1399,7 +1399,7 @@ export async function denyBackgroundCheckAppealAction(
 
 // ─── Push Notifications ──────────────────────────────────────────────────────
 
-export type AdminPushState = { error?: string; message?: string; scheduled?: boolean }
+export type AdminPushState = { error?: string; message?: string; scheduled?: boolean; missed?: MissedPerson[] }
 
 // Sends an admin-written push to everyone, all customers, all Tidy Pros, or the
 // people ticked on /admin/push-notifications. Only subscribed devices get it.
@@ -1435,11 +1435,12 @@ export async function sendAdminPushAction(_prev: AdminPushState, formData: FormD
 
   const result = await sendAdminPush(admin, input)
   revalidatePath('/admin/push-notifications')
-  if ('error' in result) return result
+  const missed = result.missed?.length ? await describeMisses(admin, result.missed) : undefined
+  if ('error' in result) return { error: result.error, missed }
   return {
+    missed,
     message:
-      `Sent to ${result.people} ${result.people === 1 ? 'person' : 'people'} (${plural(result.devices, 'device')}).` +
-      (result.missed > 0 ? ` ${result.missed} could not be reached; their devices may have unsubscribed.` : ''),
+      `Sent to ${result.people} ${result.people === 1 ? 'person' : 'people'} (${plural(result.devices, 'device')}).`,
   }
 }
 

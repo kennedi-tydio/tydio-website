@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseAdminPushForm, pickRecipients, type PushRecipient } from './adminPush'
+import { mainMissReason, parseAdminPushForm, pickRecipients, type PushRecipient } from './adminPush'
 
 function form(fields: Record<string, string | string[]>): FormData {
   const fd = new FormData()
@@ -63,5 +63,13 @@ describe('pickRecipients', () => {
 
   it('only sends to selected ids that are actually subscribed', () => {
     expect(pickRecipients(all, 'selected', ['p1', 'unknown']).map((r) => r.id)).toEqual(['p1'])
+  })
+})
+
+describe('mainMissReason', () => {
+  it('names the cause worth retrying first', () => {
+    expect(mainMissReason(['gone', 'busy'])).toBe('busy')
+    expect(mainMissReason(['gone'])).toBe('gone')
+    expect(mainMissReason([])).toBe('removed')
   })
 })

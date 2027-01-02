@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }))
 
 import webpush from 'web-push'
-import { sendPush } from '@/lib/push'
+import { sendPush, sendPushWithResults, type DeviceResult } from '@/lib/push'
 
 const send = vi.mocked(webpush.sendNotification)
 const row = (profile_id: string, endpoint: string) => ({ profile_id, endpoint, p256dh: 'k', auth: 'a' })
@@ -37,9 +37,9 @@ describe('sendPush with two accounts on one device', () => {
   })
 
   it('sends a shared announcement once and counts both accounts as reached', async () => {
-    const shared = new Map<string, Promise<boolean>>()
-    const counts = await Promise.all(['customer', 'pro'].map((id) => sendPush(id, 't', 'b', '/', undefined, shared)))
-    expect(counts).toEqual([1, 1])
+    const shared = new Map<string, Promise<DeviceResult>>()
+    const results = await Promise.all(['customer', 'pro'].map((id) => sendPushWithResults(id, 't', 'b', '/', undefined, shared)))
+    expect(results).toEqual([[null], [null]])
     expect(send).toHaveBeenCalledTimes(1)
     expect(shared.size).toBe(1)
   })
@@ -48,5 +48,17 @@ describe('sendPush with two accounts on one device', () => {
     send.mockRejectedValue({ statusCode: 410 })
     expect(await sendPush('customer', 't', 'b', '/')).toBe(0)
     expect(state.deleted).toEqual([['endpoint', 'phone']])
+  })
+
+  it.each([
+    [{ statusCode: 410 }, 'gone'],
+    [{ statusCode: 403 }, 'refused'],
+    [{ statusCode: 429 }, 'busy'],
+    [{ statusCode: 503 }, 'busy'],
+    [new Error('ECONNRESET'), 'network'],
+  ])('says why a push missed (%o)', async (err, reason) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    send.mockRejectedValue(err)
+    expect(await sendPushWithResults('customer', 't', 'b', '/')).toEqual([reason])
   })
 })

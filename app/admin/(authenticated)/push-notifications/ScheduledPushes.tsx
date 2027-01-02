@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { Fragment, useState, useTransition } from 'react'
 import { cancelScheduledPushAction } from '../../actions'
-import type { PushAudience } from '@/lib/adminPush'
+import type { MissedPerson, PushAudience } from '@/lib/adminPush'
+import MissedPeople from './MissedPeople'
 
 // A push set to go out later, or one that recently did.
 export type ScheduledPush = {
@@ -16,6 +17,8 @@ export type ScheduledPush = {
   sentCount: number
   deviceCount: number
   missedCount: number
+  // Null for pushes sent before the names were recorded (migration 122).
+  missed: MissedPerson[] | null
   error: string | null
 }
 
@@ -81,7 +84,8 @@ export default function ScheduledPushes({ pushes }: { pushes: ScheduledPush[] })
           </thead>
           <tbody className="divide-y divide-slate-100">
             {[...upcoming, ...past].map((s) => (
-              <tr key={s.id}>
+              <Fragment key={s.id}>
+              <tr>
                 <td className="py-2.5 pr-4 text-slate-700 whitespace-nowrap">{dateTimeEastern(s.sendAt)}</td>
                 <td className="py-2.5 pr-4 text-slate-700 whitespace-nowrap">{audienceLabel(s)}</td>
                 <td className="py-2.5 pr-4 max-w-xs" title={s.body}>
@@ -116,6 +120,23 @@ export default function ScheduledPushes({ pushes }: { pushes: ScheduledPush[] })
                   )}
                 </td>
               </tr>
+              {s.missedCount > 0 && (
+                <tr className="!border-t-0">
+                  <td colSpan={5} className="pb-3">
+                    {s.missed?.length ? (
+                      <details>
+                        <summary className="cursor-pointer text-xs font-semibold text-red-600 mb-2">
+                          Who missed it and why ({s.missed.length})
+                        </summary>
+                        <MissedPeople people={s.missed} />
+                      </details>
+                    ) : (
+                      <p className="text-xs text-slate-500">Names weren&apos;t recorded for this push.</p>
+                    )}
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
