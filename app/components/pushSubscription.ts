@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { setPushConsentAction, subscribeToPushAction } from '@/app/actions/notificationConsent'
+import { getPushDeviceStatusAction, setPushConsentAction, subscribeToPushAction } from '@/app/actions/notificationConsent'
 import { userFacingError } from '@/lib/userFacingError'
 import { createDeviceFlag } from './deviceFlag'
 
@@ -111,21 +111,29 @@ const pushPromptFlag = createDeviceFlag('tydio:push-prompt-dismissed')
 export const dismissDevicePushPrompt = pushPromptFlag.set
 export const useDevicePushPromptDismissed = pushPromptFlag.useFlag
 
-// Unsubscribes this device in the browser; the server action then removes
-// every stored subscription for the profile so no device gets pushes.
+// The server action removes every stored subscription for this account, which is
+// what stops its pushes. The browser's own subscription is then dropped too,
+// unless the person's other account (customer / Tidy Pro) still uses it.
 export async function disablePushNotifications(): Promise<{ success: true } | { error: string }> {
+  const result = await setPushConsentAction('declined')
+  if ('error' in result) return result
   try {
     const registration = await navigator.serviceWorker?.getRegistration()
     const subscription = await registration?.pushManager?.getSubscription()
-    await subscription?.unsubscribe()
+    if (subscription) {
+      const status = await getPushDeviceStatusAction(subscription.endpoint)
+      if (!('error' in status) && !status.otherAccount) await subscription.unsubscribe()
+    }
   } catch {
-    // The server-side delete below is what actually stops sends.
+    // Sends have already stopped; a leftover browser subscription is harmless.
   }
-  return setPushConsentAction('declined')
+  return result
 }
 
-// Whether this browser currently holds a push subscription. Null while
-// checking, or when push isn't available here (e.g. not installed on iOS).
+// Whether this device is subscribed for the signed-in account. A subscription
+// held by the browser isn't enough: it may only be saved for the person's other
+// account. Null while checking, if the check fails, or when push isn't available
+// here (e.g. not installed on iOS).
 export function useDevicePushSubscribed(enabled: boolean): boolean | null {
   const [subscribed, setSubscribed] = useState<boolean | null>(null)
   useEffect(() => {
@@ -133,8 +141,13 @@ export function useDevicePushSubscribed(enabled: boolean): boolean | null {
     let cancelled = false
     navigator.serviceWorker.ready
       .then((registration) => registration.pushManager.getSubscription())
-      .then((subscription) => {
-        if (!cancelled) setSubscribed(subscription !== null)
+      .then(async (subscription) => {
+        if (!subscription) return false
+        const status = await getPushDeviceStatusAction(subscription.endpoint)
+        return 'error' in status ? null : status.thisAccount
+      })
+      .then((result) => {
+        if (!cancelled) setSubscribed(result)
       })
       .catch(() => {})
     return () => {

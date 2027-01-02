@@ -37,18 +37,17 @@ export async function sendAdminPush(
   if (recipients.length === 0) return { error: 'Nobody in that group has push notifications turned on.' }
 
   let people = 0
-  let devices = 0
+  // By device, so someone with both a customer and a Tidy Pro account on one phone gets it once.
+  const sharedSends = new Map<string, Promise<boolean>>()
   // Small batches so a big audience doesn't open hundreds of connections at once.
   for (let i = 0; i < recipients.length; i += 20) {
     const counts = await Promise.all(
-      recipients.slice(i, i + 20).map((r) => sendPush(r.id, input.title, input.body, input.url).catch(() => 0))
+      recipients.slice(i, i + 20).map((r) => sendPush(r.id, input.title, input.body, input.url, undefined, sharedSends).catch(() => 0))
     )
-    for (const n of counts) {
-      if (n > 0) people++
-      devices += n
-    }
+    people += counts.filter((n) => n > 0).length
   }
   if (people === 0) return { error: 'No pushes could be delivered; their devices may have unsubscribed.' }
+  const devices = (await Promise.all(sharedSends.values())).filter(Boolean).length
   return { people, devices, missed: recipients.length - people }
 }
 

@@ -268,6 +268,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
             type: 'p',
             text: 'On an iPhone, add Tydio to your home screen first, since iPhones only allow notifications from home screen apps.',
           },
+          {
+            type: 'p',
+            text: 'If you have both a customer and a Tidy Pro account, you can get notifications for both on the same phone. Sign in to each account once from your home screen app and turn them on there.',
+          },
           { type: 'link', before: 'See', target: 'add-to-home-screen', label: 'How do I add Tydio to my home screen?' },
         ],
       },

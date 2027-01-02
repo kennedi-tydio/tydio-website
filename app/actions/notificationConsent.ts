@@ -98,6 +98,24 @@ export async function setEmailNotificationsAction(enabled: boolean): Promise<{ e
   return { success: true }
 }
 
+// Which accounts this device's push subscription is saved for. The browser only
+// knows that the device is subscribed, which may be for the person's other
+// account (customer / Tidy Pro).
+export async function getPushDeviceStatusAction(
+  endpoint: string
+): Promise<{ error: string } | { thisAccount: boolean; otherAccount: boolean }> {
+  const session = await getSession()
+  if (!session || (session.role !== 'USER' && session.role !== 'TIDYPRO')) return { error: 'Not authorized' }
+
+  const admin = createAdminClient()
+  const { data, error } = await admin.from('push_subscriptions').select('profile_id').eq('endpoint', endpoint)
+  if (error) return { error: userFacingError(error) }
+  return {
+    thisAccount: data.some((row) => row.profile_id === session.profileId),
+    otherAccount: data.some((row) => row.profile_id !== session.profileId),
+  }
+}
+
 export async function subscribeToPushAction(subscription: {
   endpoint: string
   keys: { p256dh: string; auth: string }
@@ -113,7 +131,9 @@ export async function subscribeToPushAction(subscription: {
       p256dh: subscription.keys.p256dh,
       auth: subscription.keys.auth,
     },
-    { onConflict: 'endpoint' }
+    // One row per account per device: a customer and Tidy Pro account on the
+    // same phone share an endpoint, and both keep getting pushes.
+    { onConflict: 'endpoint,profile_id' }
   )
   if (error) return { error: userFacingError(error) }
 
