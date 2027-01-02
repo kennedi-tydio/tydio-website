@@ -4,6 +4,8 @@ import { useActionState, useMemo, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { sendAdminPushAction, type AdminPushState } from '../../actions'
 import MissedPeople from './MissedPeople'
+import PushPagePicker from './PushPagePicker'
+import { pushPageWarning } from '@/lib/pushPages'
 import { PUSH_BODY_MAX, PUSH_TITLE_MAX, type PushAudience, type PushRecipient } from '@/lib/adminPush'
 
 const AUDIENCE_OPTIONS: { value: PushAudience; label: string }[] = [
@@ -55,6 +57,7 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
   const [search, setSearch] = useState('')
   const [title, setTitle] = useState('Tydio')
   const [body, setBody] = useState('')
+  const [url, setUrl] = useState('')
 
   const count = useMemo(() => {
     if (audience === 'all') return recipients.length
@@ -62,6 +65,12 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
     if (audience === 'pros') return recipients.filter((r) => r.role === 'TIDYPRO').length
     return selected.size
   }, [audience, recipients, selected])
+
+  const picked = audience === 'selected' ? recipients.filter((r) => selected.has(r.id)) : []
+  const pageWarning = pushPageWarning(url, {
+    customers: audience === 'all' || audience === 'customers' || picked.some((r) => r.role === 'USER'),
+    pros: audience === 'all' || audience === 'pros' || picked.some((r) => r.role === 'TIDYPRO'),
+  })
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -190,8 +199,24 @@ export default function PushNotificationForm({ recipients }: { recipients: PushR
         <label htmlFor="push-url" className="block text-sm font-semibold text-slate-900 mb-1">
           Opens <span className="font-normal text-slate-400">(optional)</span>
         </label>
-        <input id="push-url" name="url" placeholder="/" className={inputClass} />
-        <p className="text-xs text-slate-400 mt-1">The page that opens when they tap it, like /pro or /dashboard.</p>
+        <input
+          id="push-url"
+          name="url"
+          placeholder="/"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          aria-describedby="push-url-help"
+          className={inputClass}
+        />
+        <p id="push-url-help" className="text-xs text-slate-500 mt-1">
+          The page that opens when they tap it. Pick one below, or type its path.
+        </p>
+        {pageWarning && (
+          <p role="status" className="text-xs text-amber-700 mt-1">
+            {pageWarning}
+          </p>
+        )}
+        <PushPagePicker audience={audience} value={url} onPick={setUrl} />
       </div>
 
       <fieldset>

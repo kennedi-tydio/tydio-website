@@ -41,8 +41,8 @@ describe('parseAdminPushForm', () => {
     [{ audience: 'all', title: 'T', body: '' }, 'Body is required.'],
     [{ audience: 'all', title: 'x'.repeat(61), body: 'B' }, 'Subject must be 60 characters or fewer.'],
     [{ audience: 'all', title: 'T', body: 'x'.repeat(201) }, 'Body must be 200 characters or fewer.'],
-    [{ audience: 'all', title: 'T', body: 'B', url: 'https://evil.example' }, 'Link must be a path on the site, like /pro.'],
-    [{ audience: 'all', title: 'T', body: 'B', url: '//evil.example' }, 'Link must be a path on the site, like /pro.'],
+    [{ audience: 'all', title: 'T', body: 'B', url: 'https://evil.example' }, 'Link must be a path on the site, like /pro/dashboard.'],
+    [{ audience: 'all', title: 'T', body: 'B', url: '//evil.example' }, 'Link must be a path on the site, like /pro/dashboard.'],
     [{ audience: 'selected', title: 'T', body: 'B' }, 'Select at least one person.'],
   ])('rejects %j', (fields, error) => {
     expect(parseAdminPushForm(form(fields))).toEqual({ error })

@@ -106,7 +106,7 @@ export function parseAdminPushForm(formData: FormData): AdminPushInput | { error
   if (!body) return { error: 'Body is required.' }
   if (body.length > PUSH_BODY_MAX) return { error: `Body must be ${PUSH_BODY_MAX} characters or fewer.` }
   // Same-site paths only, so a notification can't send people off to another domain.
-  if (!url.startsWith('/') || url.startsWith('//')) return { error: 'Link must be a path on the site, like /pro.' }
+  if (!url.startsWith('/') || url.startsWith('//')) return { error: 'Link must be a path on the site, like /pro/dashboard.' }
   if (audience === 'selected' && selectedIds.length === 0) return { error: 'Select at least one person.' }
 
   return { audience, selectedIds, title, body, url }
